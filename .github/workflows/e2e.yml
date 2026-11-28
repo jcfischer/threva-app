@@ -11,20 +11,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - id: versions
+        run: bun scripts/stack-versions.ts >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: the-metafactory/cortex
-          ref: v6.37.0
+          ref: ${{ steps.versions.outputs.cortex }}
           path: .e2e/cortex
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: the-metafactory/cortex-desk-adapters
-          ref: v0.2.0
+          ref: ${{ steps.versions.outputs.adapters }}
           path: .e2e/cortex-desk-adapters
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: .e2e/cortex

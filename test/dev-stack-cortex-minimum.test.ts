@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import manifest from "../package.json";
-import { checkCortexMinimum, MIN_CORTEX_TAG } from "../scripts/dev-stack-lib";
+import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG } from "../scripts/dev-stack-lib";
 
 const dirs: string[] = [];
 function repo(): string {
@@ -78,4 +79,12 @@ describe("checkCortexMinimum", () => {
     git(dir, "checkout", "-q", "v6.37.0");
     expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.37.0" });
   });
+});
+
+test("the e2e job checks out the Cortex and adapter tags the dev stack names, so raising MIN_CORTEX_TAG moves CI with it", () => {
+  const workflow = readFileSync(join(import.meta.dir, "../.github/workflows/e2e.yml"), "utf8");
+  expect(workflow).not.toMatch(/ref: v\d/);
+  const versions = Bun.spawnSync(["bun", "scripts/stack-versions.ts"], { cwd: join(import.meta.dir, "..") }).stdout.toString();
+  expect(versions).toBe(`cortex=${MIN_CORTEX_TAG}\nadapters=${CORTEX_ADAPTERS_TAG}\n`);
+  expect(manifest.devDependencies["@the-metafactory/cortex"]).toEndWith(`#${MIN_CORTEX_TAG}`);
 });
