@@ -1,5 +1,5 @@
 import { WRITE_LANDED } from "../act/use-act";
-import { newRequestId, type DeskClient } from "@desk/client";
+import type { DeskClient, RequestId } from "@desk/client";
 import type { PlaceStore } from "./note";
 
 export type AskKind = "answer" | "shorten";
@@ -101,11 +101,11 @@ export interface AskRequest {
   kind: AskKind;
   question?: string;
   passage?: string | null;
-  requestId?: string;
+  requestId: RequestId;
 }
 
 /** One ask to the outline. An answer Cortex sent with text that cannot be read counts as 200, because the write landed and a retry asks with a fresh request id. */
-export async function askAssistant({ client, row, kind, question, passage, requestId = newRequestId() }: AskRequest): Promise<AskOutcome> {
+export async function askAssistant({ client, row, kind, question, passage, requestId }: AskRequest): Promise<AskOutcome> {
   const body: Record<string, unknown> = { row, kind };
   if (kind === "answer") body.question = question;
   if (passage) body.passage = passage;

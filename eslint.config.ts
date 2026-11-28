@@ -3,6 +3,8 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 import { cortexImportRules } from "./eslint/cortex-imports.ts";
 import { threva } from "./eslint/no-comments.ts";
+import { requestIdSyntax } from "./eslint/request-ids.ts";
+import { actRetryId } from "./eslint/act-retry-id.ts";
 
 const testCarveOut = Object.fromEntries(
   [
@@ -39,7 +41,7 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    plugins: { threva },
+    plugins: { threva: { rules: { ...threva.rules, "act-retry-id": actRetryId } } },
     rules: {
       "threva/no-comments": "error",
       "@typescript-eslint/ban-ts-comment": "off",
@@ -51,6 +53,7 @@ export default defineConfig(
       ...cortexImportRules,
     },
   },
+  { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/client.ts"], rules: { "no-restricted-syntax": requestIdSyntax, "threva/act-retry-id": "error" } },
   { files: ["test/**/*.ts", "test/**/*.tsx"], rules: testCarveOut },
   { ignores: ["node_modules/", "dist/", "docs/", ".claude/", "eslint.config.ts"] },
 );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createClient, type Fetch } from "@desk/client";
+import { createClient, newRequestId, type Fetch } from "@desk/client";
 import { QueueContext } from "../src/ui/cards/act";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { buildQueue, EMPTY_SESSION, pin, skip } from "../src/ui/queue/order";
@@ -60,7 +60,7 @@ describe("client", () => {
       seen = init;
       return new Response("{}");
     };
-    await createClient(fetchStub).queue.ruling("k", "Use SQLite.");
+    await createClient(fetchStub).queue.ruling("k", "Use SQLite.", newRequestId());
     expect(seen?.method).toBe("POST");
     expect(new Headers(seen?.headers).get("content-type")).toBe("application/json");
   });

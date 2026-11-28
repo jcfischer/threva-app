@@ -1,7 +1,7 @@
 import { useReducer } from "react";
 import { useDeskAct, type DeskAct } from "../act/use-act";
 import { openSearchHit } from "./search-result";
-import type { DeskClient, DeskSearchHit } from "@desk/client";
+import { newRequestId, type DeskClient, type DeskSearchHit, type RequestId } from "@desk/client";
 import { create, filesAtOnce, propose, type Created, type Proposal } from "@desk/capture";
 import { useI18n, type I18n } from "../i18n";
 import type { Entry } from "../queue/order";
@@ -155,14 +155,14 @@ interface Outcome {
 }
 
 async function keepProposal(client: DeskClient, act: DeskAct, proposal: Proposal, send: BarSend, outcome: Outcome): Promise<void> {
-  let requestId = "";
+  const sent: { requestId: RequestId | null } = { requestId: null };
   const result = await act({ capture: "create", kind: proposal.kind, fields: proposal.fields }, (id) => {
-    requestId = id;
+    sent.requestId = id;
     return create(client, proposal, id);
   });
   if (!result.ok) { send({ type: "failed", message: result.message }); return; }
   const id = result.data.id;
-  send({ type: "created", message: outcome.message(result.data), undo: outcome.undoable(id) ? { id: String(id), requestId } : null });
+  send({ type: "created", message: outcome.message(result.data), undo: outcome.undoable(id) && sent.requestId ? { id: String(id), requestId: sent.requestId } : null });
 }
 
 export async function takeNote(client: DeskClient, text: string, send: BarSend, act: DeskAct): Promise<void> {
@@ -182,7 +182,7 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend): 
   const typed = text.trim();
   if (!typed) return;
   send({ type: "ask" });
-  const started = await client.conversations.ask(typed);
+  const started = await client.conversations.ask(typed, newRequestId());
   send(started.ok ? { type: "started" } : { type: "failed", message: started.message });
 }
 

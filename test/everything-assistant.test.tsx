@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import { EditorView } from "@codemirror/view";
-import type { Result } from "@desk/client";
+import { newRequestId, type Result } from "@desk/client";
 import { createMemoryClient, type Answer } from "@desk/memory-client";
 import { AssistantNotes, askAssistant, findPassage, layoutNotes, lineAbove, pageAfterKeep, pageAfterReplace, type OpenNote } from "../src/ui/everything/assistant";
 import { NotePage } from "../src/ui/everything/page";
@@ -55,25 +55,22 @@ describe("asking", () => {
     return client;
   };
 
-  test("sends a fresh request id with the line above as passage and reads the reply", async () => {
+  test("sends the act's request id with the line above as passage and reads the reply", async () => {
     const client = answering({ ok: true, data: { ok: true, reply: "Add a date." } });
-    expect(await askAssistant({ client, row: "r", kind: "answer", question: "what?", passage: "The plan" })).toEqual({ ok: true, reply: "Add a date." });
-    await askAssistant({ client, row: "r", kind: "answer", question: "what?", passage: "The plan" });
-    const [first, second] = client.calls;
-    expect(first).toEqual({ name: "outline.ask", args: [{ row: "r", kind: "answer", question: "what?", passage: "The plan" }, expect.any(String)] });
-    expect(second!.args[1]).toBeString();
-    expect(second!.args[1]).not.toBe(first!.args[1]);
+    const requestId = newRequestId();
+    expect(await askAssistant({ client, row: "r", kind: "answer", question: "what?", passage: "The plan", requestId })).toEqual({ ok: true, reply: "Add a date." });
+    expect(client.calls).toEqual([{ name: "outline.ask", args: [{ row: "r", kind: "answer", question: "what?", passage: "The plan" }, requestId] }]);
   });
 
   test("a shorten asks with the passage only and returns the replacement", async () => {
     const client = answering({ ok: true, data: { ok: true, reply: "Shorter.", replacement: "Plan" } });
-    expect(await askAssistant({ client, row: "r", kind: "shorten", question: "ignored", passage: "The plan" })).toEqual({ ok: true, reply: "Shorter.", replacement: "Plan" });
+    expect(await askAssistant({ client, row: "r", kind: "shorten", question: "ignored", passage: "The plan", requestId: newRequestId() })).toEqual({ ok: true, reply: "Shorter.", replacement: "Plan" });
     expect(Object.keys(client.calls[0]!.args[0] as Record<string, unknown>).sort()).toEqual(["kind", "passage", "row"]);
   });
 
   test("a refusal gives Cortex's own message and an unreadable answer gives none", async () => {
-    expect(await askAssistant({ client: answering({ ok: false, message: "No model.", status: 503 }), row: "r", kind: "answer", question: "q" })).toEqual({ ok: false, message: "No model.", status: 503 });
-    expect(await askAssistant({ client: answering({ ok: true, data: { ok: true } }), row: "r", kind: "answer", question: "q" })).toEqual({ ok: false, message: null, status: 200 });
+    expect(await askAssistant({ client: answering({ ok: false, message: "No model.", status: 503 }), row: "r", kind: "answer", question: "q", requestId: newRequestId() })).toEqual({ ok: false, message: "No model.", status: 503 });
+    expect(await askAssistant({ client: answering({ ok: true, data: { ok: true } }), row: "r", kind: "answer", question: "q", requestId: newRequestId() })).toEqual({ ok: false, message: null, status: 200 });
   });
 });
 

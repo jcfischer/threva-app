@@ -9,3 +9,10 @@ Read `README.md` first. These rules hold for every change.
 5. Reference work-graph nodes with `Refs #N` in commits and pull request text, never `closes`, `fixes` or `resolves`.
 6. User-facing text is English first, written plainly, in the voice of the prototype. Every string the UI shows comes from the typed message catalog, so German and other languages can be added without touching components. Text that Cortex returns is shown as Cortex sends it.
 7. `bun run lint` (part of `bun run check`) runs ESLint with `threva/no-comments`. Inline `eslint-disable` does nothing. Existing violations live in `eslint-suppressions.json`, which may only shrink: after fixing one, run `bun run lint --prune-suppressions`.
+
+## Rules and what enforces them
+
+| Rule | Enforced by | Proven on |
+| --- | --- | --- |
+| Every Desk write carries a request id, and the client writes it in the form its route takes. | `RequestId` in `src/ui/api/client.ts` is required on every write; `test/client-http.test.ts` pins each route's form. | #178 (a hex id sent where Cortex takes a UUID): a call site that reformats the id fails `tsc`. |
+| A retried act resends its first request id. | `threva/act-retry-id` (`eslint/act-retry-id.ts`, type-aware): inside the call passed to `act`, a `RequestId` argument must be the call's own parameter. The id is also a required argument. | #166 (queue cards minted an id per call; the My Day change dropped the retained id): an id minted inside or outside the call, held in a ref or nested in an object argument fails lint, and so does a named function passed to `act` (the lint cannot see into it). A helper called inside the call that mints its own id is not caught. A dropped id fails `tsc`. |

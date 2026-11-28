@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { newRequestId, type Result } from "@desk/client";
+import { newRequestId, type RequestId, type Result } from "@desk/client";
 
 export type ActError = { message: string | null; body?: unknown } | null;
 
-export type ActCall<T> = (requestId: string) => Promise<Result<T>>;
+export type ActCall<T> = (requestId: RequestId) => Promise<Result<T>>;
 
 /** A refused act's message and body, in the shape the error lines and the draft conflict read. */
 export const actError = (result: Extract<Result<unknown>, { ok: false }>): ActError => ({ message: result.message, body: result.body });
@@ -18,7 +18,7 @@ export function useDeskAct(refresh?: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ActError>(null);
   const inFlight = useRef(false);
-  const last = useRef<{ key: string; id: string } | null>(null);
+  const last = useRef<{ key: string; id: RequestId } | null>(null);
   async function act<T>(identity: unknown, call: ActCall<T>): Promise<Result<T>> {
     if (inFlight.current) return { ok: false, message: null, status: 0 };
     const key = JSON.stringify(identity);

@@ -1,6 +1,6 @@
 import type { Proposal } from "@desk/capture";
 
-import type { DeskSearchHit } from "@desk/client";
+import type { DeskSearchHit, RequestId } from "@desk/client";
 
 export type BarState =
   | { phase: "searching"; text: string }
@@ -10,7 +10,7 @@ export type BarState =
   | { phase: "asking"; text: string }
   | { phase: "proposed"; text: string; proposal: Proposal }
   | { phase: "creating"; text: string; proposal: Proposal }
-  | { phase: "created"; message: string; undo: { id: string; requestId: string } | null }
+  | { phase: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { phase: "talking"; text: string }
   | { phase: "conversation"; text: string }
   | { phase: "error"; text: string; message: string | null };
@@ -28,7 +28,7 @@ export type BarEvent =
   | { type: "submit" }
   | { type: "proposed"; proposal: Proposal }
   | { type: "keep" }
-  | { type: "created"; message: string; undo: { id: string; requestId: string } | null }
+  | { type: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { type: "reject" }
   | { type: "ask" }
   | { type: "started" }

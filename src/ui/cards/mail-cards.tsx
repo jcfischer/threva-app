@@ -1,6 +1,6 @@
 import { safeHref } from "@desk/safe-link";
 import { useState } from "react";
-import { asUuid, type DeskClient } from "@desk/client";
+import type { DeskClient } from "@desk/client";
 import type { DeskItem, DoneEntry, MailSweep, StudioProposal } from "@desk/types";
 import {
   MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
@@ -132,7 +132,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     await sendMail(card, client, requests.move(item.key, does.move), setDone);
   };
   const sendInvite = async (ask: InviteAsk) => {
-    const result = await card.act<{ message?: string }>({ invite: item.key, reply: ask.reply }, (requestId) => client.mail.inviteReply(item.key, ask.reply, asUuid(requestId)));
+    const result = await card.act<{ message?: string }>({ invite: item.key, reply: ask.reply }, (requestId) => client.mail.inviteReply(item.key, ask.reply, requestId));
     if (result.ok) {
       if (result.data.message) setDone(result.data.message);
       setInvite(null);

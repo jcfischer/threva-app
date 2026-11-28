@@ -110,8 +110,7 @@ function studioClient(extraOpen: readonly StudioNote[] = []) {
   const client = createMemoryClient();
   client.seed("myDay", () => ({ ok: true, data: structuredClone(outline) }));
   client.seed("studio", () => unavailable ? { ok: false, message: "Broken Studio", status: 503 } : { ok: true, data: structuredClone(studioList([thread])) });
-  client.seed("studio.act", (body: StudioAct, requestId: string) => {
-    expect(requestId).toMatch(/^[a-f0-9]+$/);
+  client.seed("studio.act", (body: StudioAct) => {
     acts.push(body);
     if (refusal) return { ok: false, message: refusal, status: 409 };
     if (body.act === "keep" || body.act === "dismiss") {
