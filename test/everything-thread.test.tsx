@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EditorView } from "@codemirror/view";
-import { createClient } from "@desk/client";
+import { createClient, type RequestId } from "@desk/client";
 import { createMemoryClient } from "@desk/memory-client";
 import type { MyDayOutline, StudioAct, StudioNote, StudioProject, StudioThread } from "@desk/types";
 import { addressedText } from "../src/ui/everything/addressed";
@@ -110,7 +110,8 @@ function studioClient(extraOpen: readonly StudioNote[] = []) {
   const client = createMemoryClient();
   client.seed("myDay", () => ({ ok: true, data: structuredClone(outline) }));
   client.seed("studio", () => unavailable ? { ok: false, message: "Broken Studio", status: 503 } : { ok: true, data: structuredClone(studioList([thread])) });
-  client.seed("studio.act", (body: StudioAct) => {
+  client.seed("studio.act", (body: StudioAct, requestId: RequestId) => {
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     acts.push(body);
     if (refusal) return { ok: false, message: refusal, status: 409 };
     if (body.act === "keep" || body.act === "dismiss") {

@@ -43,8 +43,9 @@ const GROUPS = {
 } as const satisfies CallLists;
 
 const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;
-type Unlisted = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
-export const everyCallListed: [Unlisted] extends [never] ? true : Unlisted = true;
+type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups>;
+type UnlistedGroupCalls = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
+export const everyCallListed: [UnlistedCalls, UnlistedGroupCalls] extends [never, never] ? true : [UnlistedCalls, UnlistedGroupCalls] = true;
 
 const FLAT = ["desk", "rules", "contract", "search"] as const satisfies readonly (keyof DeskClient)[];
 
