@@ -27,3 +27,8 @@ const named = (requestId: RequestId) => client.queue.ruling("k", "t", requestId)
 export const namedFunction = () => act({ ruling: "k" }, named);
 
 export const nestedHandedOver = () => act({ capture: "undo" }, async (requestId) => client.capture.undo({ id: "c1", requestId }));
+
+export const destructuredRename = (options: { requestId: RequestId }) => act({ ruling: "k" }, async (requestId) => {
+  const { requestId: _held } = options;
+  return client.queue.ruling("k", "t", requestId);
+});

@@ -55,6 +55,7 @@ export const actRetryId: Rule.RuleModule = {
    },
    Property(property: Property) {
     const fn = thunks.at(-1);
+    if ((property as Property & { parent?: Node }).parent?.type === "ObjectPattern") return;
     if (fn && property.value.type !== "AssignmentPattern" && property.value.type !== "ObjectPattern" && property.value.type !== "ArrayPattern" && property.value.type !== "RestElement") check(fn, property.value);
    },
    "CallExpression:exit"(call: CallExpression) {
