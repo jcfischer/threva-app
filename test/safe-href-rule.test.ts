@@ -22,12 +22,19 @@ async function flagged(): Promise<{ line: number; message: string }[]> {
 }
 
 describe("threva/safe-href", () => {
-  test("refuses an unchecked URL in href or window.open (the shape of #42 and #46) and a hand-made SafeHref, and allows checked, constant and literal targets", async () => {
+  test("refuses an unchecked URL at every navigation sink (href, formAction, a frame's src, open, location, .href) and any cast that makes a SafeHref, and allows checked, constant and literal targets and an image's src", async () => {
     const messages = await flagged();
     expect(messages).toEqual([
       { line: 7, message: SAFE_HREF_MESSAGE },
       { line: 8, message: SAFE_HREF_MESSAGE },
       { line: 9, message: SAFE_HREF_CAST_MESSAGE },
+      { line: 16, message: SAFE_HREF_CAST_MESSAGE },
+      { line: 17, message: SAFE_HREF_CAST_MESSAGE },
+      { line: 18, message: SAFE_HREF_MESSAGE },
+      { line: 19, message: SAFE_HREF_MESSAGE },
+      { line: 20, message: SAFE_HREF_MESSAGE },
+      { line: 21, message: SAFE_HREF_MESSAGE },
+      { line: 22, message: SAFE_HREF_MESSAGE },
     ]);
   }, 30_000);
 });
