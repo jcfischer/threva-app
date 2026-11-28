@@ -20,3 +20,10 @@ export const handedOverNamedOtherwise = () => card.act({ ruling: "k" }, async (i
 export const noIdNeeded = () => act({ action: "a" }, () => client.queue.action("a", "k"));
 
 export const freshOutsideAnAct = () => client.myDay.change("2026-11-28", { op: "done", id: "t" }, newRequestId());
+
+export const nestedInObject = () => act({ capture: "undo" }, async () => client.capture.undo({ id: "c1", requestId: newRequestId() }));
+
+const named = (requestId: RequestId) => client.queue.ruling("k", "t", requestId);
+export const namedFunction = () => act({ ruling: "k" }, named);
+
+export const nestedHandedOver = () => act({ capture: "undo" }, async (requestId) => client.capture.undo({ id: "c1", requestId }));
