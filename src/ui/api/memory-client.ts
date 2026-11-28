@@ -6,14 +6,33 @@ export interface LoggedCall {
   args: unknown[];
 }
 
-export type Answer = Result<unknown> | ((...args: never[]) => Result<unknown> | Promise<Result<unknown>>);
+type Fn = (...args: never[]) => Promise<Result<unknown>>;
+type Calls<G> = { [K in keyof G & string]: G[K] extends Fn ? K : never }[keyof G & string];
+type Groups = keyof typeof GROUPS | keyof typeof CALLABLE_GROUPS;
+type Bare = (typeof FLAT)[number] | keyof typeof CALLABLE_GROUPS;
+type Lists = typeof GROUPS & typeof CALLABLE_GROUPS;
+export type CallName = Bare | { [G in Groups]: `${G}.${Lists[G][number]}` }[Groups];
+
+type CallOf<N extends CallName> =
+  N extends `${infer G extends Groups}.${infer K}` ? K extends keyof DeskClient[G] ? DeskClient[G][K] : never
+  : N extends keyof DeskClient ? DeskClient[N] : never;
+
+type Reply<F> = F extends (...args: never[]) => Promise<infer R> ? R : never;
+type Params<F> = F extends (...args: infer A) => unknown ? A : never;
+
+export type ReplyOf<N extends CallName> = Reply<CallOf<N>>;
+
+export type Answer<N extends CallName = CallName> = ReplyOf<N> | ((...args: Params<CallOf<N>>) => ReplyOf<N> | Promise<ReplyOf<N>>);
 
 export interface MemoryClient extends DeskClient {
   calls: LoggedCall[];
-  seed(name: string, answer: Answer): void;
+  seed<N extends CallName>(name: N, answer: Answer<N>): void;
+  seedOffContract(name: CallName, answer: unknown): void;
 }
 
 const UNSEEDED: Result<never> = { ok: false, message: null, status: 0 };
+
+type CallLists = { readonly [G in keyof DeskClient]?: readonly (keyof DeskClient[G] & string)[] };
 
 const GROUPS = {
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
@@ -21,10 +40,14 @@ const GROUPS = {
   capture: ["ask", "create", "undo"],
   conversations: ["ask"],
   outline: ["ask"],
-} as const;
+} as const satisfies CallLists;
 
-const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const;
-const FLAT = ["desk", "rules", "contract", "search"] as const;
+const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;
+type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups>;
+type UnlistedGroupCalls = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
+export const everyCallListed: [UnlistedCalls, UnlistedGroupCalls] extends [never, never] ? true : [UnlistedCalls, UnlistedGroupCalls] = true;
+
+const FLAT = ["desk", "rules", "contract", "search"] as const satisfies readonly (keyof DeskClient)[];
 
 export function createMemoryClient(): MemoryClient {
   const calls: LoggedCall[] = [];
@@ -42,5 +65,6 @@ export function createMemoryClient(): MemoryClient {
   for (const [group, names] of Object.entries(CALLABLE_GROUPS)) {
     client[group] = Object.assign(named(group), Object.fromEntries(names.map((name) => [name, named(`${group}.${name}`)])));
   }
-  return Object.assign(client as unknown as DeskClient, { calls, seed: (name: string, answer: Answer) => void answers.set(name, answer) });
+  return Object.assign(client as unknown as DeskClient, { calls, seed: ((name: CallName, answer: Answer) => void answers.set(name, answer)) as MemoryClient["seed"],
+    seedOffContract: (name: CallName, answer: unknown) => void answers.set(name, answer as Answer) });
 }

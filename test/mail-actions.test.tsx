@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import type { Result } from "@desk/client";
-import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
+import { createMemoryClient, type MemoryClient, type ReplyOf } from "@desk/memory-client";
 import type { DeskAction, DeskItem } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { MailCard, SweepCard, UndoLine } from "../src/ui/cards/mail-cards";
@@ -17,8 +17,9 @@ const mail = (actions: DeskAction[], overrides: Partial<DeskItem> = {}): DeskIte
 
 let dom: MountedDom;
 let client: MemoryClient;
-const ok = (data: Record<string, unknown> = {}): Result<unknown> => ({ ok: true, data: { ok: true, ...data } });
-const refused = (message: string, status: number): Result<unknown> => ({ ok: false, message, status });
+const ok = (data: Record<string, unknown> = {}) => ({ ok: true as const, data: { ok: true, ...data } });
+const accepted = (message?: string): ReplyOf<"mail.inviteReply"> => ({ ok: true, data: message === undefined ? {} : { message } });
+const refused = (message: string, status: number): Result<never> => ({ ok: false, message, status });
 const sends = () => client.calls.filter((c) => c.name === "mail.send").map((c) => c.args[0]);
 const invites = () => client.calls.filter((c) => c.name === "mail.inviteReply").map((c) => c.args);
 
@@ -26,7 +27,7 @@ beforeEach(() => {
   dom = mountDom();
   client = createMemoryClient();
   client.seed("mail.send", ok());
-  client.seed("mail.inviteReply", ok());
+  client.seed("mail.inviteReply", accepted());
 });
 afterEach(async () => {
   await dom.cleanup();
@@ -132,7 +133,7 @@ describe("the mail actions Cortex lists", () => {
     expect(dom.container.textContent).toContain("This sends your answer to the organizer.");
     await click("Send the acceptance");
     expect(dom.container.querySelector('[role="alert"]')?.textContent).toBe("The reply command timed out.");
-    client.seed("mail.inviteReply", ok({ message: "Accepted. The event is in your calendar." }));
+    client.seed("mail.inviteReply", accepted("Accepted. The event is in your calendar."));
     await click("Send the acceptance");
     expect(dom.container.textContent).toContain("Accepted. The event is in your calendar.");
     expect(dom.container.textContent).not.toContain("This sends your answer");
