@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Result } from "@desk/client";
-import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
+import { createMemoryClient, type MemoryClient, type ReplyOf } from "@desk/memory-client";
 import type { StudioNote } from "@desk/types";
 import { Desk } from "../src/ui/desk/desk";
 import { OpenCard, openPlacement, OPEN_CARD_GAP, OPEN_CARD_MAX, OPEN_CARD_MIN, type Frame } from "../src/ui/desk/open-card";
@@ -254,8 +254,8 @@ describe("acts on an opened note", () => {
   });
 
   test("a finished act closes only its own card, not one opened while it was in flight", async () => {
-    let release!: (value: Result<{ message?: string }>) => void;
-    const pending = new Promise<Result<{ message?: string }>>((resolve) => { release = resolve; });
+    let release!: (value: ReplyOf<"studio.act">) => void;
+    const pending = new Promise<ReplyOf<"studio.act">>((resolve) => { release = resolve; });
     await withDesk(async (container, click) => {
       await openHistory(container, "Hire one now");
       const keep = button(container, "right", "Take it as my stand");

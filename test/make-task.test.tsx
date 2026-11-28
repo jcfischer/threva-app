@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { DayView } from "../src/ui/app";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { Result } from "@desk/client";
-import type { DeskItem } from "@desk/types";
+import type { DeskItem, MyDayChange } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { MailCard } from "../src/ui/cards/mail-cards";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
@@ -11,6 +11,7 @@ import { EntryCard } from "../src/ui/queue/queue-view";
 import { EMPTY_SESSION } from "../src/ui/queue/order";
 import { DAY, item, NOW, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
+import { outlineFixture } from "./fixtures/outline";
 
 const FINGERPRINT = "a".repeat(64);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -20,17 +21,17 @@ const sensor = (overrides: Partial<DeskItem> = {}) => item({ key: "sensor:1", ki
 
 let dom: MountedDom;
 let client: MemoryClient;
-let reply: () => Result<unknown>;
+let reply: () => Result<MyDayChange>;
 let added: string[];
 let refreshed: number;
 
 beforeEach(() => {
   dom = mountDom();
   client = createMemoryClient();
-  client.seedOffContract("myDay.change", () => reply());
+  client.seed("myDay.change", () => reply());
   added = [];
   refreshed = 0;
-  reply = () => ({ ok: true, data: { view: {} } });
+  reply = () => ({ ok: true, data: { view: outlineFixture() } });
 });
 afterEach(async () => {
   await dom.cleanup();

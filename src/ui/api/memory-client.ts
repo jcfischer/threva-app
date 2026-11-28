@@ -9,8 +9,8 @@ export interface LoggedCall {
 type Fn = (...args: never[]) => Promise<Result<unknown>>;
 type Calls<G> = { [K in keyof G & string]: G[K] extends Fn ? K : never }[keyof G & string];
 type Grouped<P extends string, G> = { [K in Calls<G>]: `${P}.${K}` }[Calls<G>];
-type Bare = "desk" | "rules" | "contract" | "search" | "myDay" | "studio";
-type Groups = "queue" | "mail" | "myDay" | "capture" | "studio" | "conversations" | "outline";
+type Groups = keyof typeof GROUPS | keyof typeof CALLABLE_GROUPS;
+type Bare = (typeof FLAT)[number] | keyof typeof CALLABLE_GROUPS;
 export type CallName = Bare | { [G in Groups]: Grouped<G, DeskClient[G]> }[Groups];
 
 type CallOf<N extends CallName> =
@@ -19,6 +19,8 @@ type CallOf<N extends CallName> =
 
 type Reply<F> = F extends (...args: never[]) => Promise<infer R> ? R : never;
 type Params<F> = F extends (...args: infer A) => unknown ? A : never;
+
+export type ReplyOf<N extends CallName> = Reply<CallOf<N>>;
 
 export type Answer<N extends CallName = CallName> = Reply<CallOf<N>> | ((...args: Params<CallOf<N>>) => Reply<CallOf<N>> | Promise<Reply<CallOf<N>>>);
 
@@ -30,16 +32,18 @@ export interface MemoryClient extends DeskClient {
 
 const UNSEEDED: Result<never> = { ok: false, message: null, status: 0 };
 
+type CallLists = { readonly [G in keyof DeskClient]?: readonly (keyof DeskClient[G] & string)[] };
+
 const GROUPS = {
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
   mail: ["rules", "rule", "send", "inviteReply", "studioAdd"],
   capture: ["ask", "create", "undo"],
   conversations: ["ask"],
   outline: ["ask"],
-} as const;
+} as const satisfies CallLists;
 
-const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const;
-const FLAT = ["desk", "rules", "contract", "search"] as const;
+const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;
+const FLAT = ["desk", "rules", "contract", "search"] as const satisfies readonly (keyof DeskClient)[];
 
 export function createMemoryClient(): MemoryClient {
   const calls: LoggedCall[] = [];
