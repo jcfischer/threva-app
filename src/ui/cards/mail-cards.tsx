@@ -1,4 +1,4 @@
-import { safeHref } from "@desk/safe-link";
+import { safeHref, type SafeHref } from "@desk/safe-link";
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskItem, DoneEntry, MailSweep, StudioProposal } from "@desk/types";
@@ -12,7 +12,7 @@ import { sweepEnter } from "../queue/keys";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
-function mailLink(item: DeskItem): string | undefined {
+function mailLink(item: DeskItem): SafeHref | undefined {
   return item.detail.links.map((l) => safeHref(l.url)).find(Boolean) ?? item.actions.map((a) => safeHref(a.url)).find(Boolean);
 }
 

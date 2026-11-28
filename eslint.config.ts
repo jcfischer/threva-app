@@ -5,6 +5,7 @@ import { cortexImportRules } from "./eslint/cortex-imports.ts";
 import { threva } from "./eslint/no-comments.ts";
 import { requestIdSyntax } from "./eslint/request-ids.ts";
 import { actRetryId } from "./eslint/act-retry-id.ts";
+import { safeHrefRule } from "./eslint/safe-href.ts";
 
 const testCarveOut = Object.fromEntries(
   [
@@ -41,7 +42,7 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    plugins: { threva: { rules: { ...threva.rules, "act-retry-id": actRetryId } } },
+    plugins: { threva: { rules: { ...threva.rules, "act-retry-id": actRetryId, "safe-href": safeHrefRule } } },
     rules: {
       "threva/no-comments": "error",
       "@typescript-eslint/ban-ts-comment": "off",
@@ -54,6 +55,7 @@ export default defineConfig(
     },
   },
   { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/client.ts"], rules: { "no-restricted-syntax": requestIdSyntax, "threva/act-retry-id": "error" } },
+  { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/safe-link.ts"], rules: { "threva/safe-href": "error" } },
   { files: ["test/**/*.ts", "test/**/*.tsx"], rules: testCarveOut },
   { ignores: ["node_modules/", "dist/", "docs/", ".claude/", "eslint.config.ts"] },
 );

@@ -1,3 +1,5 @@
+import { constantHref, underHref, type SafeHref } from "@desk/safe-link";
+
 declare const THREVA_SOURCE_DIR: string | undefined;
 declare const CORTEX_TAG: string | undefined;
 declare const THREVA_TAG: string | undefined;
@@ -19,7 +21,7 @@ export const buildInfo: BuildInfo = {
   cortexTag: present(typeof CORTEX_TAG === "undefined" ? undefined : CORTEX_TAG),
 };
 
-export const THREVA_REPO = "https://github.com/jcfischer/threva-app";
-export const CORTEX_REPO = "https://github.com/the-metafactory/cortex";
+export const THREVA_REPO = constantHref("https://github.com/jcfischer/threva-app");
+export const CORTEX_REPO = constantHref("https://github.com/the-metafactory/cortex");
 
-export const releaseUrl = (repo: string, tag: string): string => `${repo}/releases/tag/${encodeURIComponent(tag)}`;
+export const releaseUrl = (repo: SafeHref, tag: string): SafeHref => underHref(repo, "releases", "tag", tag);

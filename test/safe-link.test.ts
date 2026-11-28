@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { safeHref } from "@desk/safe-link";
 
 test("allows web and Apple Mail links", () => {
-  expect(safeHref("https://example.org/brief")).toBe("https://example.org/brief");
-  expect(safeHref("http://example.org")).toBe("http://example.org");
-  expect(safeHref("message:%3Cid@example.org%3E")).toBe("message:%3Cid@example.org%3E");
+  expect<string | undefined>(safeHref("https://example.org/brief")).toBe("https://example.org/brief");
+  expect<string | undefined>(safeHref("http://example.org")).toBe("http://example.org");
+  expect<string | undefined>(safeHref("message:%3Cid@example.org%3E")).toBe("message:%3Cid@example.org%3E");
 });
 
 test("refuses script, data and unparseable links", () => {

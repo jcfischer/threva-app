@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { newRequestId, type DeskClient } from "@desk/client";
+import type { SafeHref } from "@desk/safe-link";
 import type { AreaShare, MyDayOutline, OutlineCommand, OutlineRow } from "@desk/types";
 import { useI18n } from "../i18n";
 import { destinations, dropMove, moveTo, pathTo, stepMove, type Move } from "./moves";
@@ -28,7 +29,7 @@ const placeStore = (): PlaceStore => {
 
 const everyRow = (row: OutlineRow): OutlineRow[] => [row, ...row.children.flatMap(everyRow)];
 
-function TitleLink({ href, text, className }: { href: string; text: string; className?: string }) {
+function TitleLink({ href, text, className }: { href: SafeHref; text: string; className?: string }) {
   return <a className={className} href={href} target="_blank" rel="noreferrer">{text}</a>;
 }
 
