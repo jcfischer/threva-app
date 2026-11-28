@@ -8,6 +8,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { tags } from "@lezer/highlight";
 import { findPassage } from "./assistant";
 import { findLinks } from "./links";
+import { safeHref } from "@desk/safe-link";
 
 const HIDDEN = new Set(["HeaderMark", "QuoteMark", "EmphasisMark", "StrikethroughMark", "CodeMark", "CodeInfo", "LinkMark", "URL"]);
 const HEADINGS = new Map([["ATXHeading1", "cm-note-h1"], ["SetextHeading1", "cm-note-h1"], ["ATXHeading2", "cm-note-h2"], ["SetextHeading2", "cm-note-h2"], ["ATXHeading3", "cm-note-h3"]]);
@@ -148,7 +149,7 @@ function linkMarks(view: EditorView, hint: string): DecorationSet {
 
 function openLink(event: MouseEvent, view: EditorView): boolean {
   if (event.button !== 0) return false;
-  const href = (event.target as Partial<Element> | null)?.closest?.(".cm-note-link")?.getAttribute("data-href");
+  const href = safeHref((event.target as Partial<Element> | null)?.closest?.(".cm-note-link")?.getAttribute("data-href"));
   if (!href || !(event.metaKey || event.ctrlKey || !view.hasFocus)) return false;
   event.preventDefault();
   window.open(href, "_blank", "noreferrer");

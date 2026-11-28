@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { safeHref } from "@desk/safe-link";
+import { safeHref, type SafeHref } from "@desk/safe-link";
 import type { DeskItem, DeskMention } from "@desk/types";
 import { useI18n } from "../i18n";
 import type { ActError, useAct } from "./act";
@@ -28,7 +28,7 @@ export function Mentioned({ text, mentions = [] }: { text: string; mentions?: re
   const parts: ReactNode[] = [];
   let rest = 0;
   while (safe.length > 0) {
-    let best: { at: number; text: string; url: string } | null = null;
+    let best: { at: number; text: string; url: SafeHref } | null = null;
     for (const m of safe) {
       const at = text.indexOf(m.text, rest);
       if (at >= 0 && (!best || at < best.at || (at === best.at && m.text.length > best.text.length))) best = { at, ...m };

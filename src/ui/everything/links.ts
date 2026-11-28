@@ -1,12 +1,12 @@
-import { safeHref } from "@desk/safe-link";
+import { safeHref, type SafeHref } from "@desk/safe-link";
 
 export interface TextLink {
   from: number;
   to: number;
-  href: string;
+  href: SafeHref;
 }
 
-export type TitlePart = { text: string; href?: undefined } | { text: string; href: string };
+export type TitlePart = { text: string; href?: undefined } | { text: string; href: SafeHref };
 
 const MARKDOWN_LABEL = String.raw`\[([^\]\n]*)\]`;
 const MARKDOWN_TARGET_WITH_ONE_LEVEL_OF_PARENTHESES = String.raw`\(((?:[^()\s]|\([^()\s]*\))+)\)`;

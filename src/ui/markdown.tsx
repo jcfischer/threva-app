@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Autolink, parser, Strikethrough } from "@lezer/markdown";
-import { safeHref } from "@desk/safe-link";
+import { safeHref, type SafeHref } from "@desk/safe-link";
 
 const markdown = parser.configure([Autolink, Strikethrough]);
 type SyntaxNode = ReturnType<typeof markdown.parse>["topNode"];
@@ -29,7 +29,7 @@ export function Markdown({ text }: { text: string }) {
     const url = node.getChild("URL");
     return url ? slice(url.from, url.to) : undefined;
   };
-  const anchor = (key: number, href: string, label: ReactNode) => <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>;
+  const anchor = (key: number, href: SafeHref, label: ReactNode) => <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>;
   const refKey = (label: string) => label.replace(/^\[|\]$/g, "").trim().replace(/\s+/g, " ").toLowerCase();
   // Definitions like [1]: https://… anywhere in the text, for links written as [label][1] or [label].
   const references = new Map<string, string>();
