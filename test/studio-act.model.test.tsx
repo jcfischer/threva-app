@@ -23,7 +23,8 @@ interface Click { thread: Thread; showing: number; at: number; conflict: string 
 interface Send { click: Click; revision: string | null; requestId: string; identity: string; settle: (result: Result<unknown>) => void }
 
 const park = (thread: Thread): StudioAct => ({ act: "park", thread });
-const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });
+const drain = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const flush = () => act(drain);
 
 class World {
   readonly client = createMemoryClient();
@@ -36,7 +37,6 @@ class World {
   edits = 0;
   reads: Read[] = [];
   conflicts: { showing: number; clickShowing: number; value: string }[] = [];
-  clicks: Click[] = [];
   sends: Send[] = [];
   inFlight: Send | null = null;
   clicked: Click | null = null;
@@ -118,12 +118,11 @@ class World {
       case "click": {
         const conflict = [...this.conflicts].reverse().find((c) => c.showing === this.showing && c.clickShowing === this.showing)?.value ?? null;
         const click: Click = { thread: step.thread, showing: this.showing, at: this.time, conflict };
-        this.clicks.push(click);
         const run = this.run!;
         const sendsBefore = this.sends.length;
         const busy = this.inFlight !== null || this.clicked !== null;
         if (!busy) this.clicked = click;
-        await act(async () => { void run(park(step.thread)); for (let i = 0; i < 12; i++) await Promise.resolve(); });
+        await act(async () => { void run(park(step.thread)); await drain(); });
         if (busy && this.sends.length !== sendsBefore) this.violations.push(`a click on ${step.thread} while an act was in flight sent a second request`);
         break;
       }

@@ -48,12 +48,12 @@ for c in 6c89667 f0355f5 4d571e3 f0a6a18; do
   git show "${c}:src/ui/studio/act.ts" > src/ui/studio/act.ts
   git show "${c}:src/ui/studio/draft.ts" > src/ui/studio/draft.ts
   echo "== ${c}"
-  bun test test/studio-act.model.test.tsx -t topic 2>&1 | grep -E "pass|fail" | head -2
+  bun test test/studio-act.model.test.tsx -t topic 2>&1 | grep -E "violations:" || echo "NOT CAUGHT: no violation reported"
 done
 git checkout -- src/ui/studio/act.ts src/ui/studio/draft.ts
 ```
 
-`6c89667` read the revision at the act, `f0355f5` resent a stale revision after a 409, `4d571e3` let a late 409 overwrite the next topic's revision, and `f0a6a18` read the draft again at the act. The shared mode catches the topic-less leak: drop `&& studio.thread === thread` from `src/ui/studio/act.ts` and run `-t shared`.
+Each commit must print a `violations:` line. A plain failure is not enough, because an import or runtime error against the newer code also fails the test without the model catching anything. `6c89667` read the revision at the act, `f0355f5` resent a stale revision after a 409, `4d571e3` let a late 409 overwrite the next topic's revision, and `f0a6a18` read the draft again at the act. The shared mode catches the topic-less leak: drop `&& studio.thread === thread` from `src/ui/studio/act.ts` and run `-t shared`.
 
 ## What it does not cover
 
