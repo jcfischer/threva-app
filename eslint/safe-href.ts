@@ -17,6 +17,10 @@ const TYPE_FLAG_NULL = 65536;
 const NAVIGATING_ATTRIBUTES = new Set(["href", "formAction", "action"]);
 const FRAMES = new Set(["iframe", "frame", "embed", "object"]);
 const WINDOWS = new Set(["window", "globalThis", "self"]);
+const LOCATION = new Set(["location"]);
+const OPEN = new Set(["open"]);
+const NAVIGATE = new Set(["assign", "replace"]);
+const HREF = new Set(["href"]);
 
 const nameOf = (name: JsxName | undefined): string | undefined => (typeof name?.name === "string" ? name.name : undefined);
 
@@ -25,9 +29,10 @@ const isSafeHref = (type: ts.Type): boolean =>
 
 const isNamed = (node: Expression | Super, names: Set<string>): boolean => node.type === "Identifier" && names.has(node.name);
 
-const isLocation = (node: Expression | Super): boolean =>
- (node.type === "Identifier" && node.name === "location") ||
- (node.type === "MemberExpression" && node.property.type === "Identifier" && node.property.name === "location");
+const member = (node: Expression | Super | Node, names: Set<string>): node is Expression & { type: "MemberExpression" } =>
+ node.type === "MemberExpression" && node.property.type === "Identifier" && names.has(node.property.name);
+
+const isLocation = (node: Expression | Super | Node): boolean => (node.type === "Identifier" && node.name === "location") || member(node, LOCATION);
 
 export const safeHrefRule: Rule.RuleModule = {
  meta: { type: "problem", docs: { description: "Every navigation target passed safeHref" }, messages: { unsafe: SAFE_HREF_MESSAGE, cast: SAFE_HREF_CAST_MESSAGE }, schema: [] },
@@ -46,7 +51,11 @@ export const safeHrefRule: Rule.RuleModule = {
    (type.isUnionOrIntersection() && type.types.some(carriesSafeHref)) ||
    checker.getPropertiesOfType(type).some((p) => !p.getName().includes("safeHrefBrand") && isSafeHref(checker.getTypeOfSymbol(p)));
   const target = (node: Node | undefined) => { if (node && !safe(node)) context.report({ node, messageId: "unsafe" }); };
-  const cast = (raw: unknown) => { if (carriesSafeHref(typeOf(raw as Node))) context.report({ node: raw as Node, messageId: "cast" }); };
+  const cast = (raw: unknown) => {
+   const assertion = raw as { typeAnnotation: { type: string; typeName?: { type: string; name?: string } } };
+   const asConst = assertion.typeAnnotation.type === "TSTypeReference" && assertion.typeAnnotation.typeName?.name === "const";
+   if (!asConst && carriesSafeHref(typeOf(raw as Node))) context.report({ node: raw as Node, messageId: "cast" });
+  };
   return {
    JSXAttribute(raw: unknown) {
     const attribute = raw as JsxAttribute;
@@ -59,15 +68,13 @@ export const safeHrefRule: Rule.RuleModule = {
     const { callee } = call;
     const url = call.arguments.at(0);
     if (!url || url.type === "SpreadElement") return;
-    const opens = (callee.type === "Identifier" && callee.name === "open") ||
-     (callee.type === "MemberExpression" && callee.property.type === "Identifier" && callee.property.name === "open" && isNamed(callee.object, WINDOWS));
-    const assigns = callee.type === "MemberExpression" && callee.property.type === "Identifier" && (callee.property.name === "assign" || callee.property.name === "replace") && isLocation(callee.object);
+    const opens = (callee.type === "Identifier" && callee.name === "open") || (member(callee, OPEN) && isNamed(callee.object, WINDOWS));
+    const assigns = member(callee, NAVIGATE) && isLocation(callee.object);
     if (opens || assigns) target(url);
    },
    AssignmentExpression(assignment: AssignmentExpression) {
     const { left } = assignment;
-    const toHref = left.type === "MemberExpression" && left.property.type === "Identifier" && left.property.name === "href";
-    if (toHref || (left.type !== "MemberExpression" && left.type === "Identifier" && left.name === "location") || (left.type === "MemberExpression" && isLocation(left))) target(assignment.right);
+    if (member(left, HREF) || isLocation(left)) target(assignment.right);
    },
    TSAsExpression: cast,
    TSTypeAssertion: cast,

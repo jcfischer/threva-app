@@ -22,3 +22,8 @@ export const assignedLocation = () => { window.location.href = material.href; };
 export const frame = <iframe src={material.href} />;
 export const image = <img src={material.href} alt="" />;
 export const checkedAssign = (anchor: HTMLAnchorElement) => { if (checked) anchor.href = checked; };
+export const submit = <button formAction={material.href}>send</button>;
+export const form = <form action={material.href} />;
+export const viaSelf = () => self.open(material.href);
+export const replaced = () => { location.replace(material.href); };
+export const constant2 = { href: checked } as const;
