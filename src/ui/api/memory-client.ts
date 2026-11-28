@@ -8,10 +8,10 @@ export interface LoggedCall {
 
 type Fn = (...args: never[]) => Promise<Result<unknown>>;
 type Calls<G> = { [K in keyof G & string]: G[K] extends Fn ? K : never }[keyof G & string];
-type Grouped<P extends string, G> = { [K in Calls<G>]: `${P}.${K}` }[Calls<G>];
 type Groups = keyof typeof GROUPS | keyof typeof CALLABLE_GROUPS;
 type Bare = (typeof FLAT)[number] | keyof typeof CALLABLE_GROUPS;
-export type CallName = Bare | { [G in Groups]: Grouped<G, DeskClient[G]> }[Groups];
+type Lists = typeof GROUPS & typeof CALLABLE_GROUPS;
+export type CallName = Bare | { [G in Groups]: `${G}.${Lists[G][number]}` }[Groups];
 
 type CallOf<N extends CallName> =
   N extends `${infer G extends Groups}.${infer K}` ? K extends keyof DeskClient[G] ? DeskClient[G][K] : never
@@ -22,7 +22,7 @@ type Params<F> = F extends (...args: infer A) => unknown ? A : never;
 
 export type ReplyOf<N extends CallName> = Reply<CallOf<N>>;
 
-export type Answer<N extends CallName = CallName> = Reply<CallOf<N>> | ((...args: Params<CallOf<N>>) => Reply<CallOf<N>> | Promise<Reply<CallOf<N>>>);
+export type Answer<N extends CallName = CallName> = ReplyOf<N> | ((...args: Params<CallOf<N>>) => ReplyOf<N> | Promise<ReplyOf<N>>);
 
 export interface MemoryClient extends DeskClient {
   calls: LoggedCall[];
@@ -43,6 +43,9 @@ const GROUPS = {
 } as const satisfies CallLists;
 
 const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;
+type Unlisted = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
+export const everyCallListed: [Unlisted] extends [never] ? true : Unlisted = true;
+
 const FLAT = ["desk", "rules", "contract", "search"] as const satisfies readonly (keyof DeskClient)[];
 
 export function createMemoryClient(): MemoryClient {
