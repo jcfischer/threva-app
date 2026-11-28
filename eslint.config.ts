@@ -3,6 +3,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 import { cortexImportRules } from "./eslint/cortex-imports.ts";
 import { threva } from "./eslint/no-comments.ts";
+import { requestIdSyntax } from "./eslint/request-ids.ts";
 
 const testCarveOut = Object.fromEntries(
   [
@@ -51,6 +52,7 @@ export default defineConfig(
       ...cortexImportRules,
     },
   },
+  { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/client.ts"], rules: { "no-restricted-syntax": requestIdSyntax } },
   { files: ["test/**/*.ts", "test/**/*.tsx"], rules: testCarveOut },
   { ignores: ["node_modules/", "dist/", "docs/", ".claude/", "eslint.config.ts"] },
 );

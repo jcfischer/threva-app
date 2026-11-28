@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createClient, type DeskClient } from "@desk/client";
+import { createClient, newRequestId, type DeskClient, type RequestId } from "@desk/client";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { cortexUrl } from "../src/cortex-origin";
 import { setup } from "../src/cli/setup";
@@ -24,9 +24,9 @@ function stub(respond: () => Response = () => Response.json({ ok: true })) {
 }
 
 const DASHED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const PLAIN = /^[0-9a-f]{32}$/;
 const act = { kind: "close", thread: "t", outcome: "done" } as never;
-const ID = "11111111-2222-3333-4444-555555555555";
+const ID = "11111111-2222-3333-4444-555555555555" as RequestId;
+const HEX = "11111111222233334444555555555555";
 
 type Case = [string, (c: DeskClient) => unknown, string, string, Record<string, unknown> | undefined];
 
@@ -46,7 +46,7 @@ const reads: Case[] = [
 ];
 
 const writes: Case[] = [
-  ["queue.ruling", (c) => c.queue.ruling("k", "yes", ID), "POST", "/api/desk/ruling", { key: "k", text: "yes", requestId: ID }],
+  ["queue.ruling", (c) => c.queue.ruling("k", "yes", ID), "POST", "/api/desk/ruling", { key: "k", text: "yes", requestId: HEX }],
   ["queue.action", (c) => c.queue.action("a", "k"), "POST", "/api/desk/action", { action: "a", key: "k" }],
   [
     "queue.interruptionFeedback",
@@ -66,17 +66,16 @@ const writes: Case[] = [
   ],
   [
     "mail.studioAdd",
-    (c) => c.mail.studioAdd("k", "slug", "why", "abc12345"),
+    (c) => c.mail.studioAdd("k", "slug", "why", ID),
     "POST",
     "/api/desk/mail",
-    { action: "studio.add", key: "k", requestId: "abc12345", thread: "slug", includeText: false, reason: "why" },
+    { action: "studio.add", key: "k", requestId: HEX, thread: "slug", includeText: false, reason: "why" },
   ],
   ["myDay.change", (c) => c.myDay.change("2026-11-16", { op: "todo", key: "k", fingerprint: "f" } as never, ID), "POST", "/api/desk/my-day", { date: "2026-11-16", requestId: ID, command: { op: "todo", key: "k", fingerprint: "f" } }],
-  ["changeMyDay", (c) => c.changeMyDay("2026-11-16", { op: "todo", key: "k", fingerprint: "f" } as never), "POST", "/api/desk/my-day", undefined],
   ["capture.ask", (c) => c.capture.ask("hi"), "POST", "/api/desk/ask", { text: "hi" }],
-  ["capture.create", (c) => c.capture.create("capture", { text: "x" }, "abc12345"), "POST", "/api/desk/create", { requestId: "abc12345", kind: "capture", fields: { text: "x" } }],
-  ["capture.undo", (c) => c.capture.undo({ id: "capture-1", requestId: "r1" }), "POST", "/api/desk/capture/undo", { id: "capture-1", requestId: "r1" }],
-  ["studio.act", (c) => c.studio.act(act, "abc12345"), "POST", "/api/desk/studio/act", { ...(act as object), requestId: "abc12345" }],
+  ["capture.create", (c) => c.capture.create("capture", { text: "x" }, ID), "POST", "/api/desk/create", { requestId: HEX, kind: "capture", fields: { text: "x" } }],
+  ["capture.undo", (c) => c.capture.undo({ id: "capture-1", requestId: ID }), "POST", "/api/desk/capture/undo", { id: "capture-1", requestId: HEX }],
+  ["studio.act", (c) => c.studio.act(act, ID), "POST", "/api/desk/studio/act", { ...(act as object), requestId: HEX }],
   ["conversations.ask", (c) => c.conversations.ask("q", ID), "POST", "/api/conversations/asks", { text: "q", startId: ID }],
   ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer", question: "q" }, ID), "POST", "/api/desk/outline/ask", { requestId: ID, row: "r", kind: "answer", question: "q" }],
 ];
@@ -95,33 +94,11 @@ describe("HTTP adapter sends what the call sites send", () => {
 });
 
 describe("request ids", () => {
-  const minted: [string, (c: DeskClient) => unknown, RegExp][] = [
-    ["myDay.change", (c) => c.myDay.change("2026-11-16", {} as never), DASHED],
-    ["mail.inviteReply", (c) => c.mail.inviteReply("k", "accept"), DASHED],
-    ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer" }), DASHED],
-    ["conversations.ask", (c) => c.conversations.ask("q"), DASHED],
-    ["queue.ruling", (c) => c.queue.ruling("k", "t"), PLAIN],
-    ["mail.studioAdd", (c) => c.mail.studioAdd("k", null), PLAIN],
-    ["capture.create", (c) => c.capture.create("capture", {}), PLAIN],
-    ["studio.act", (c) => c.studio.act(act), PLAIN],
-  ];
-  for (const [name, run, format] of minted) {
-    test(`${name} mints a fresh id in the route's format`, async () => {
-      const { client, sent } = stub();
-      await run(client);
-      await run(client);
-      const ids = sent.map((s) => String(s.body?.requestId ?? s.body?.startId));
-      expect(ids[0]).toMatch(format);
-      expect(ids[1]).toMatch(format);
-      expect(ids[0]).not.toBe(ids[1]);
-    });
-  }
-
-  test("a given id is sent as it is", async () => {
-    const { client, sent } = stub();
-    await client.studio.act(act, "keep-this-id");
-    await client.myDay.change("2026-11-16", {} as never, ID);
-    expect(sent.map((s) => s.body?.requestId)).toEqual(["keep-this-id", ID]);
+  test("newRequestId mints a fresh UUID each time", () => {
+    const [a, b] = [newRequestId(), newRequestId()];
+    expect(a).toMatch(DASHED);
+    expect(b).toMatch(DASHED);
+    expect(a).not.toBe(b);
   });
 });
 
@@ -141,7 +118,7 @@ describe("failures", () => {
 
   test("an error response carries Cortex's text", async () => {
     const { client } = stub(() => Response.json({ error: "No." }, { status: 503 }));
-    expect(await client.conversations.ask("x")).toMatchObject({ ok: false, message: "No.", status: 503 });
+    expect(await client.conversations.ask("x", ID)).toMatchObject({ ok: false, message: "No.", status: 503 });
   });
 });
 
@@ -164,7 +141,7 @@ describe("memory adapter", () => {
   test("a seeded function sees the arguments", async () => {
     const memory = createMemoryClient();
     memory.seed("conversations.ask", (text: string) => ({ ok: false, message: text, status: 404 }));
-    expect(await memory.conversations.ask("c9")).toEqual({ ok: false, message: "c9", status: 404 });
+    expect(await memory.conversations.ask("c9", ID)).toEqual({ ok: false, message: "c9", status: 404 });
   });
 });
 
@@ -187,13 +164,13 @@ test("write client sends UUID, date, revision and the command over HTTP, and pre
     { op: "outline-complete", revision: 12, id: "due", confirm: true } as const,
     { op: "outline-reopen", revision: 12, id: "done", confirm: true } as const,
   ]) {
-    expect(await client.changeMyDay(DATE, command)).toMatchObject({ ok: false, status: 409, message: "The outline changed. Your draft is kept." });
+    expect(await client.myDay.change(DATE, command, ID)).toMatchObject({ ok: false, status: 409, message: "The outline changed. Your draft is kept." });
     const call = calls.at(-1)!;
     expect(call.url).toBe("/api/desk/my-day");
     expect(call.init?.method).toBe("POST");
     const body = JSON.parse(call.init!.body as string);
     expect(body).toMatchObject({ date: DATE, command });
-    expect(body.requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(body.requestId).toBe(ID);
   }
 });
 

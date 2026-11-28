@@ -1,4 +1,4 @@
-import type { DeskClient, Result } from "./client";
+import { newRequestId, type DeskClient, type RequestId, type Result } from "./client";
 
 export const NOT_A_CARD = 422;
 
@@ -25,7 +25,7 @@ export function propose(client: DeskClient, text: string): Promise<Result<{ prop
   return client.capture.ask<{ proposal: Proposal }>(text);
 }
 
-export function create(client: DeskClient, proposal: Proposal, requestId?: string): Promise<Result<Created>> {
+export function create(client: DeskClient, proposal: Proposal, requestId: RequestId): Promise<Result<Created>> {
   return client.capture.create<Created>(proposal.kind, proposal.fields, requestId);
 }
 
@@ -35,5 +35,5 @@ export async function captureText(client: DeskClient, text: string): Promise<Res
   const { proposal } = asked.data;
   if (proposal.kind === "conversation") return { ok: false, message: null, status: NOT_A_CARD };
   if (proposal.problem) return { ok: false, message: proposal.problem, status: 409 };
-  return create(client, proposal);
+  return create(client, proposal, newRequestId());
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { OutlineCommand, OutlineRow } from "@desk/types";
+import type { MyDayChange, MyDayCommand, OutlineCommand, OutlineRow } from "@desk/types";
+import type { Result } from "@desk/client";
 import { liftSelection, liftTitle, withoutSelection } from "../src/ui/everything/lift";
 
 describe("liftTitle", () => {
@@ -43,10 +44,12 @@ function client(results: ({ ok: true } | { ok: false; message: string | null })[
   const commands: OutlineCommand[] = [];
   return {
     commands,
-    changeMyDay: async (_date: string, command: OutlineCommand) => {
-      commands.push(command);
-      const next = results.shift()!;
-      return next.ok ? { ok: true as const, data: { view: view(10 + commands.length) } } : { ok: false as const, message: next.message, status: 400 };
+    myDay: {
+      change: async (_date: string, command: MyDayCommand) => {
+        commands.push(command as OutlineCommand);
+        const next = results.shift()!;
+        return next.ok ? { ok: true as const, data: { view: view(10 + commands.length) } } as unknown as Result<MyDayChange> : { ok: false as const, message: next.message, status: 400 };
+      },
     },
   };
 }

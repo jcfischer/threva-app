@@ -19,8 +19,6 @@ export function useQueue(): QueueContextValue {
   return value;
 }
 
-const dashed = (id: string): string => id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
-
 export type ActError = SharedActError;
 
 function canMakeTask(item: DeskItem): boolean {
@@ -32,7 +30,7 @@ export function useAct(enter?: EnterAct) {
   const { busy, error, act, isInFlight } = useDeskAct(refresh);
   const changeMyDay = (command: MyDayCommand) =>
     act<MyDayChange>({ myDay: myDayDate, command }, async (requestId) =>
-      myDayDate ? client.myDay.change(myDayDate, command, dashed(requestId)) : { ok: false, message: null, status: 0 },
+      myDayDate ? client.myDay.change(myDayDate, command, requestId) : { ok: false, message: null, status: 0 },
     );
   const makeTask = async (item: DeskItem) => {
     if (!item.todoFingerprint || isInFlight()) return;

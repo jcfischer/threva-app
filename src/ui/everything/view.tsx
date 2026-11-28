@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import type { DeskClient } from "@desk/client";
+import { newRequestId, type DeskClient } from "@desk/client";
 import type { AreaShare, MyDayOutline, OutlineCommand, OutlineRow } from "@desk/types";
 import { useI18n } from "../i18n";
 import { destinations, dropMove, moveTo, pathTo, stepMove, type Move } from "./moves";
@@ -77,7 +77,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const latest = useRef({ client, onChange, t });
   const [saver] = useState(() => new NoteSaver({
     save: async (row, note, revision, date) => {
-      const result = await latest.current.client.changeMyDay(date, { op: "outline-edit", revision, id: row.id, details: detailsOf(row, date, note), yes: false });
+      const result = await latest.current.client.myDay.change(date, { op: "outline-edit", revision, id: row.id, details: detailsOf(row, date, note), yes: false }, newRequestId());
       if (!result.ok) return { ok: false, message: result.message ?? latest.current.t("error.network") };
       setDay(result.data.view);
       latest.current.onChange();
@@ -141,7 +141,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     setBusy(true);
     setError(null);
     try {
-      const result = await client.changeMyDay(snapshot.date, command);
+      const result = await client.myDay.change(snapshot.date, command, newRequestId());
       if (result.ok) {
         setDay(result.data.view);
         onChange();
@@ -165,7 +165,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     writing.current = true;
     ++readVersion.current;
     try {
-      const result = await client.changeMyDay(snapshot.date, { op: "outline-edit", revision: saver.revision, id: row.id, details: timeDetails(row, snapshot.date, draft, row.id in texts ? texts[row.id] : row.note ?? ""), yes: false });
+      const result = await client.myDay.change(snapshot.date, { op: "outline-edit", revision: saver.revision, id: row.id, details: timeDetails(row, snapshot.date, draft, row.id in texts ? texts[row.id] : row.note ?? ""), yes: false }, newRequestId());
       if (result.ok) {
         setDay(result.data.view);
         onChange();
