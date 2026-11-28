@@ -15,4 +15,4 @@ Read `README.md` first. These rules hold for every change.
 | Rule | Enforced by | Proven on |
 | --- | --- | --- |
 | Every Desk write carries a request id, and the client writes it in the form its route takes. | `RequestId` in `src/ui/api/client.ts` is required on every write; `test/client-http.test.ts` pins each route's form. | #178 (a hex id sent where Cortex takes a UUID): a call site that reformats the id fails `tsc`. |
-| A retried act resends its first request id. | `no-restricted-syntax` from `eslint/request-ids.ts`; the id is a required argument. | #166 (queue cards minted an id per call; the My Day change dropped the retained id): both shapes fail lint or `tsc`. |
+| A retried act resends its first request id. | `threva/act-retry-id` (`eslint/act-retry-id.ts`, type-aware): inside the call passed to `act`, a `RequestId` argument must be the call's own parameter. The id is also a required argument. | #166 (queue cards minted an id per call; the My Day change dropped the retained id): an id minted inside or outside the call, or held in a ref, fails lint; a dropped id fails `tsc`. |
