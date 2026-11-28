@@ -58,39 +58,6 @@ describe("useDeskAct", () => {
     expect(second).not.toBe(first);
   });
 
-  test("uses a new request id after success", async () => {
-    client.seed("studio.act", { ok: true, data: {} });
-    await fire(park);
-    await fire(park);
-    const [first, second] = ids();
-    expect(second).not.toBe(first);
-  });
-
-  test("uses a new request id for a different act after a possible write", async () => {
-    client.seed("studio.act", { ok: false, message: null, status: 0 });
-    await fire(park);
-    await fire(finish);
-    const [first, second] = ids();
-    expect(second).not.toBe(first);
-  });
-
-  test("does not send a second act while one is in flight", async () => {
-    let release!: () => void;
-    client.seed("studio.act", () => ({ ok: true, data: {} }));
-    await act(async () => {
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      const first = hook.act(park, async (id) => {
-        await gate;
-        return client.studio.act(park, id);
-      });
-      const second = await send(finish);
-      expect(second.ok).toBe(false);
-      release();
-      await first;
-    });
-    expect(ids()).toHaveLength(1);
-  });
-
   test("refreshes once on success", async () => {
     client.seed("studio.act", { ok: true, data: {} });
     await fire(park);

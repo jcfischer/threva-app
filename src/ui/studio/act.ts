@@ -16,7 +16,7 @@ export function useStudioAct(thread: string | null = null) {
     const shown = revision.current;
     const result = await act(studio, async (requestId) => client.studio.act(withDraftRevision(studio, await shown), requestId));
     const next = refusedRevision(result);
-    if (next !== null && revision.current === shown) revision.current = Promise.resolve(next);
+    if (next !== null && revision.current === shown && studio.thread === thread) revision.current = Promise.resolve(next);
     return result;
   };
   return { busy, error, run };
