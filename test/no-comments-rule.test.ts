@@ -14,7 +14,7 @@ const flagged = (code: string) =>
   .map((m) => m.line);
 
 describe("threva/no-comments", () => {
- test("flags narration, banners, corpses and doc comments on private code", () => {
+ test("flags narration, banners, corpses and doc comments", () => {
   const code = [
    "// Lauren said never call this twice",
    "const a = 1; // bump",
@@ -27,16 +27,15 @@ describe("threva/no-comments", () => {
   expect(flagged(code)).toEqual([1, 2, 3, 4, 5]);
  });
 
- test("keeps doc comments on exports, URLs, references, prettier-ignore and a license header", () => {
+ test("flags a doc comment on an export, which restates the name and the type", () => {
+  expect(flagged('/** Parses a node id. */\nexport function parse(id: string) { return id; }\n/** The default lane. */\nexport const LANE = "headless";\n')).toEqual([1, 3]);
+ });
+
+ test("keeps URLs, references, prettier-ignore and a license header", () => {
   const code = [
    "// SPDX-License-Identifier: MIT",
    '/// <reference types="bun-types" />',
-   "/** Parses a node id. */",
    "export function parse(id: string) { return id; }",
-   "/** The default lane. */",
-   'export const LANE = "headless";',
-   "/** Default export. */",
-   "export default LANE;",
    "// git drops the trailer here: https://github.com/git/git/issues/1",
    "// prettier-ignore",
    "const grid = [1,0,",

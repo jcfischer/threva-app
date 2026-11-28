@@ -6,7 +6,6 @@ export const TITLE_LIMIT = 300;
 
 const marks = /^\s*(?:>\s*|#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/;
 
-/** The first line of the selection with text, without its leading list, heading or quote marks, cut to 300 characters. */
 export function liftTitle(selection: string): string {
   for (const line of selection.split(/\r?\n/)) {
     let text = line;
@@ -17,7 +16,6 @@ export function liftTitle(selection: string): string {
   return "";
 }
 
-/** The page without the selected range; a run of more than one empty line left where it was is closed. */
 export function withoutSelection(page: string, from: number, to: number): string {
   const before = page.slice(0, from);
   const after = page.slice(to);
@@ -49,7 +47,6 @@ export type LiftOutcome =
   | { state: "lifted"; title: string; page: string; view: MyDayOutline }
   | { state: "kept"; title: string; page: string; message: string; view: MyDayOutline };
 
-/** Adds the selection as a task row inside the opened row, then saves the page without it. Nothing is rolled back. */
 export async function liftSelection({ client, date, revision, parent, page, from, to, fallback }: LiftRequest): Promise<LiftOutcome> {
   const title = liftTitle(page.slice(from, to));
   if (!title) return { state: "empty" };

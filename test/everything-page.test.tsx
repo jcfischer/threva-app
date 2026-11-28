@@ -63,7 +63,6 @@ describe("what a page says about its text", () => {
   });
 });
 
-/** A timer the test fires by hand, so the pause is checked without waiting. */
 function fakeTimer() {
   let armed: { callback: () => void } | null = null;
   const delays: number[] = [];

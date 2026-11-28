@@ -22,7 +22,6 @@ export function findThread(studio: StudioList | null, slug: string): StudioThrea
   return data ? [...data.active, ...(data.parked ?? []), ...(data.closed ?? [])].find((thread) => thread.slug === slug) : undefined;
 }
 
-/** The text up to its first sentence end, or all of it when it has none. */
 export function firstSentence(text: string): string {
   const flat = text.trim().replace(/\s+/g, " ");
   const end = flat.search(/[.!?](\s|$)/);
@@ -46,12 +45,10 @@ export function materialCards(material: readonly StudioMaterial[]): Extract<Desk
   return material.map((m, index) => ({ side: "left" as const, id: `m${index}`, index, label: m.label, kind: m.kind, href: m.href }));
 }
 
-/** The small cards of a desk: material on the left, notes on the right, newest first. */
 export function deskCards(thread: StudioThread): DeskCard[] {
   return [...materialCards(thread.material ?? []), ...noteCards(thread)];
 }
 
-/** The thing a parked card stands for, or null when it has left the desk since the click. */
 export function openThing(thread: StudioThread, id: string | null): OpenThing | null {
   if (id === null) return null;
   if (id.startsWith("m")) {

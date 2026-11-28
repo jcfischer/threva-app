@@ -27,12 +27,10 @@ const BY_TYPE: Record<StudioThreadType, readonly StudioOutcome[]> = {
   topic: ["decided", "shipped", "dropped"],
 };
 
-/** Cortex's three types, with a thread that carries none read as a question. */
 export function threadType(thread: Pick<StudioThread, "type">): StudioThreadType {
   return thread.type ?? "question";
 }
 
-/** The ways a thread of this type can end. */
 export function outcomesFor(type: StudioThreadType): readonly StudioOutcome[] {
   return BY_TYPE[type];
 }
@@ -44,7 +42,6 @@ export interface CloseFields {
   reviewOn: string;
 }
 
-/** The close act for the form, or null while it lacks what Cortex asks for that type: a text, and for a decision also what you expect and a review date. */
 export function closeAct(thread: string, f: CloseFields, type: StudioThreadType = "question"): StudioAct | null {
   if (!outcomesFor(type).includes(f.outcome)) return null;
   const text = f.text.trim();
@@ -62,7 +59,6 @@ export interface CloseTopicFormProps {
   onCancel: () => void;
 }
 
-/** Finishing a thread: the outcomes its type allows, the text they ask for, and for a decision what you expect and a review date. */
 export function CloseTopicForm({ thread, busy, run, onCancel }: CloseTopicFormProps) {
   const { t } = useI18n();
   const type = threadType(thread);

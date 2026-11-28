@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { DeskAction, DeskLink, MailSweep } from "@desk/types";
 import { createI18n } from "../src/ui/i18n";
-import { actionText, linkText, sweepText } from "../src/ui/i18n/served";
+import type { DeskPhrase } from "@the-metafactory/cortex/desk-api";
+import { actionText, linkText, phraseText, sweepText } from "../src/ui/i18n/served";
 
 const en = createI18n("en");
 const de = createI18n("de");
@@ -90,4 +91,8 @@ describe("actions", () => {
   test("an unknown action falls back to its code, as Cortex's own Desk does", () => {
     expect(actionText(action({ id: "ranger.mystery" }), en)).toBe("ranger.mystery");
   });
+});
+
+test("a label phrase whose code this catalog does not carry has no English, so the caller falls back", () => {
+  expect(phraseText({ code: "a.code-from-a-later-minor", params: {} } as unknown as DeskPhrase, en)).toBeNull();
 });

@@ -13,7 +13,6 @@ export function lineRemovalRange(from: number, to: number, length: number) {
   return { from: to === length && from > 0 ? from - 1 : from, to: to < length ? to + 1 : to };
 }
 
-/** Thread addressing is shared by the rich editor and its plain Markdown fallback. */
 export function useAddressedLines(name: string | null, hint: string, send: (text: string) => Promise<boolean>) {
   const pending = useRef<{ from: number; to: number; text: string } | null>(null);
   const lineDecoration = useMemo<LineDecoration>(() => ({

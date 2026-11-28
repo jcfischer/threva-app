@@ -17,7 +17,6 @@ export interface ThreadEntry {
   text: string;
 }
 
-/** The notes Cortex serves as kept join the user's responses on the page. */
 export function orderedThreadEntries(thread: StudioThread): ThreadEntry[] {
   return [
     ...thread.responses.map(response => ({ at: response.at, author: "you" as const, text: response.text })),

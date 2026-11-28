@@ -21,7 +21,6 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return list;
 }
 
-/** Renders Markdown as React elements. Raw HTML stays text, and only links that pass safeHref become links. */
 export function Markdown({ text }: { text: string }) {
   const tree = markdown.parse(text);
   const slice = (from: number, to: number) => text.slice(from, to);

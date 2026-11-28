@@ -34,7 +34,6 @@ function rhythm(repeat: NonNullable<OutlineRow["repeat"]>, i18n: I18n): string {
   return text;
 }
 
-/** Classify without formatting; return dates are supplied by Cortex. */
 export function rowState(row: OutlineRow, today: string): RowState {
   if (row.done) {
     if (!row.repeat || row.recurrence?.finished) return { kind: "done", state: "done" };
@@ -45,7 +44,6 @@ export function rowState(row: OutlineRow, today: string): RowState {
   return { kind: "open", state: "open" };
 }
 
-/** Display only: return dates are supplied by Cortex, never calculated here. */
 export function rowTime(row: OutlineRow, today: string, i18n: I18n = createI18n("en")): RowTime {
   const classification = rowState(row, today);
   const { state, back } = classification;

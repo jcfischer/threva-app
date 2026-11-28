@@ -19,7 +19,6 @@ export interface Span {
   to: number;
 }
 
-/** Where the quoted text stands in the page: the first exact match, else the first match ignoring edge whitespace. */
 export function findPassage(page: string, passage: string | null): Span | null {
   if (!passage) return null;
   const exact = page.indexOf(passage);
@@ -30,7 +29,6 @@ export function findPassage(page: string, passage: string | null): Span | null {
   return at === -1 ? null : { from: at, to: at + trimmed.length };
 }
 
-/** The nearest line above `before` that has text, or null when there is none. */
 export function lineAbove(page: string, before: number): string | null {
   const lines = page.slice(0, Math.max(0, before)).split("\n");
   lines.pop();
@@ -46,13 +44,11 @@ const lineEnd = (page: string, at: number) => {
   return end === -1 ? page.length : end;
 };
 
-/** The quote Keep writes: the assistant's name and the date in bold, then the answer, every line quoted. */
 export function keptQuote(name: string, date: string, reply: string): string {
   const body = reply.trim().split(/\r?\n/).map(line => (line ? `> ${line}` : ">"));
   return [`> **${name}, ${date}**`, ...body].join("\n");
 }
 
-/** The page after Keep: the quote below the line of its passage, or at the end when the passage is gone. */
 export function pageAfterKeep(page: string, note: Pick<OpenNote, "passage" | "reply">, name: string, date: string): string {
   const quote = keptQuote(name, date, note.reply);
   const span = findPassage(page, note.passage);
@@ -64,7 +60,6 @@ export function pageAfterKeep(page: string, note: Pick<OpenNote, "passage" | "re
   return `${before}${gap}${quote}${after === "" ? "" : after.startsWith("\n\n") ? "" : "\n"}${after}`;
 }
 
-/** The page after Replace, or null when the passage is no longer in it. */
 export function pageAfterReplace(page: string, note: Pick<OpenNote, "passage" | "replacement">): string | null {
   const span = findPassage(page, note.passage);
   if (!span || note.replacement === undefined) return null;
@@ -77,7 +72,6 @@ export interface Slot {
   height: number;
 }
 
-/** Margin notes in page order, each pushed below the one before it; a note without a place stands last. */
 export function layoutNotes(slots: readonly Slot[], gap = 8): { tops: Record<string, number>; bottom: number } {
   const ordered = slots.map((slot, index) => ({ slot, index }))
     .sort((a, b) => (a.slot.top === null ? 1 : 0) - (b.slot.top === null ? 1 : 0) || (a.slot.top ?? 0) - (b.slot.top ?? 0) || a.index - b.index);
@@ -104,7 +98,6 @@ export interface AskRequest {
   requestId: RequestId;
 }
 
-/** One ask to the outline. An answer Cortex sent with text that cannot be read counts as 200, because the write landed and a retry asks with a fresh request id. */
 export async function askAssistant({ client, row, kind, question, passage, requestId }: AskRequest): Promise<AskOutcome> {
   const body: Record<string, unknown> = { row, kind };
   if (kind === "answer") body.question = question;
@@ -126,7 +119,6 @@ const isNote = (value: unknown): value is OpenNote => {
     && (note.replacement === undefined || typeof note.replacement === "string") && typeof note.at === "string";
 };
 
-/** A row's open notes, held in the browser's storage. */
 export class AssistantNotes {
   readonly #storage: PlaceStore;
 
@@ -171,7 +163,6 @@ export class AssistantNotes {
   }
 }
 
-/** The date a kept quote carries: the local day as YYYY-MM-DD. */
 export function localDate(at: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;

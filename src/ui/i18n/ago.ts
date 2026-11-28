@@ -2,7 +2,6 @@ import type { I18n } from "./index";
 
 const MINUTE = 60_000;
 
-/** How long ago a time was, in the shortest words the catalog has: "just now", "12 min ago", "3 h ago", "2 d ago". */
 export function ago(i18n: Pick<I18n, "t">, at: string, now: number): string {
   const ms = now - Date.parse(at);
   if (Number.isNaN(ms)) return at;

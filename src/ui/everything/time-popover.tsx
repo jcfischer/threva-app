@@ -78,7 +78,6 @@ export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; o
   </form>;
 }
 
-/** The page's fields for time, next to its other details. */
 export function TimeSection({ row, onSave }: { row: OutlineRow; onSave: SaveTime }) {
   const { t } = useI18n();
   const id = useId();
@@ -88,7 +87,6 @@ export function TimeSection({ row, onSave }: { row: OutlineRow; onSave: SaveTime
   </section>;
 }
 
-/** The margin time of a row; clicking it opens the three fields. Escape and a click outside close it without saving. */
 export function TimeMargin({ row, margin, className, onSave }: { row: OutlineRow; margin: string; className: string; onSave: SaveTime }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);

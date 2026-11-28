@@ -45,7 +45,6 @@ export interface PagePassage {
   text: string;
 }
 
-/** What the page around the editor may do to the text: read it, or change it as one edit that is saved at once. */
 export interface PageController {
   read(): string;
   apply(change: (page: string) => string | null): boolean;

@@ -252,3 +252,16 @@ describe("the assistant on a page", () => {
     expect(replace().disabled).toBe(true);
   }));
 });
+
+test("the margin's buttons follow the editor in the tab order", async () => {
+  const storage = memoryStorage();
+  new AssistantNotes(storage).add("r", note());
+  const { element } = page({ storage });
+  await surface(async (container, render) => {
+    await render(element("The plan"));
+    const editor = container.querySelector(".cm-content")!;
+    const buttons = [...container.querySelectorAll(".assist-margin button")];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) expect(editor.compareDocumentPosition(button) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
