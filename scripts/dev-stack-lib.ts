@@ -7,6 +7,8 @@ export const DEFAULT_PORT = 8790;
 
 export const MIN_CORTEX_TAG = "v6.37.0";
 
+export const CORTEX_ADAPTERS_TAG = "v0.2.0";
+
 export function checkCortexMinimum(cortexDir: string, minTag: string = MIN_CORTEX_TAG): Checked<string> {
   const git = (...args: string[]) => spawnSync("git", ["-C", cortexDir, ...args], { encoding: "utf8" });
   const describe = git("describe", "--tags", "--always");
