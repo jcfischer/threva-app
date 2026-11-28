@@ -34,7 +34,6 @@ function dayBounds(now: number): { start: number; end: number } {
   return { start: start.getTime(), end: end.getTime() };
 }
 
-/** The local calendar date as Cortex writes a Studio `closed` date, `YYYY-MM-DD`. */
 export function localDate(now: number): string {
   const d = new Date(now);
   const pad = (n: number): string => String(n).padStart(2, "0");

@@ -4,7 +4,6 @@ import { useDeskAct } from "../act/use-act";
 import { useQueue } from "../cards/act";
 import { readDraftRevision, refusedRevision, withDraftRevision } from "./draft";
 
-/** The Studio acts, carrying the draft revision of the topic whose slug is given, read once when that topic loads. */
 export function useStudioAct(thread: string | null = null) {
   const { client, refresh } = useQueue();
   const { busy, error, act } = useDeskAct(refresh);

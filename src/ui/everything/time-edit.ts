@@ -21,7 +21,6 @@ export const NEW_REPEAT: RepeatDraft = { mode: "calendar", unit: "week", interva
 
 const sorted = (days: readonly number[]) => [...days].sort((a, b) => a - b);
 
-/** The fields as the row shows them now. An existing repeat that carries no mode keeps completion counting. */
 export function draftOf(row: OutlineRow): TimeDraft {
   const repeat = row.repeat;
   return {
@@ -41,7 +40,6 @@ export function isChanged(row: OutlineRow, draft: TimeDraft): boolean {
   return now.start !== draft.start || now.away !== draft.away || !sameRepeat(now.repeat, draft.repeat);
 }
 
-/** The whole repeat object: the edited rhythm and rule, with `count` and `until` exactly as Cortex returned them. */
 export function repeatBody(row: OutlineRow, draft: RepeatDraft): NonNullable<OutlineDetails["repeat"]> {
   const kept = row.repeat;
   return {
@@ -54,7 +52,6 @@ export function repeatBody(row: OutlineRow, draft: RepeatDraft): NonNullable<Out
   };
 }
 
-/** The row's own details plus only the time fields that changed: a cleared date is "", a cleared repeat is null, an untouched field is left out. */
 export function timeDetails(row: OutlineRow, date: string, draft: TimeDraft, note: string = row.note ?? ""): OutlineDetails {
   const now = draftOf(row);
   return {

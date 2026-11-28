@@ -31,7 +31,6 @@ interface Sent {
   text: string;
 }
 
-/** A row's page: the row's note as Markdown above the rows inside it, with a quiet line of what the save did. */
 export function NotePage({ row, text, place, notice, clean = true, onType, onLeave, onLift, client, notes: store, assistantName }: NotePageProps) {
   const { t, tn } = useI18n();
   const [length, setLength] = useState(text.length);

@@ -26,7 +26,6 @@ function withoutSentenceEnd(bareUrl: string): string {
   }
 }
 
-/** The links in a text whose targets pass the safe-link rules, in order. */
 export function findLinks(text: string): TextLink[] {
   const found: TextLink[] = [];
   for (const match of text.matchAll(MARKDOWN_LINK_OR_BARE_URL)) {
@@ -39,7 +38,6 @@ export function findLinks(text: string): TextLink[] {
   return found;
 }
 
-/** A row title split into plain text and its http and https URLs, which are the only links a title shows. */
 export function titleParts(title: string): TitlePart[] {
   const parts: TitlePart[] = [];
   let at = 0;

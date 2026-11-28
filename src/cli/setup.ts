@@ -114,7 +114,6 @@ export interface StackPaths {
   finished: string;
 }
 
-/** `finished` marks a setup that reached the running service, so a re-run after a failed attempt still counts as a fresh stack. */
 export function stackPaths(home: string): StackPaths {
   const dir = join(home, ".config", "metafactory", "cortex", STACK_SLUG);
   return { dir, pointer: join(dir, `${STACK_SLUG}.yaml`), finished: join(dir, ".setup-finished") };

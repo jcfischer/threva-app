@@ -22,7 +22,6 @@ function parsePush(text: string): PushRequest | null {
   }
 }
 
-/** Reads one Cortex push request on stdin and publishes it to an ntfy topic URL. */
 export async function ntfy(argv: readonly string[], deps: NtfyDeps): Promise<{ code: number; error?: string }> {
   const topicUrl = argv[0];
   if (argv.length !== 1 || !topicUrl || !isNtfyTopicUrl(topicUrl)) return { code: 2, error: "Usage: threva ntfy <https://server/topic>" };

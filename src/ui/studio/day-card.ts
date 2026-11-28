@@ -1,13 +1,11 @@
 import type { StudioNote, StudioThread } from "@desk/types";
 import { newestNote, servedNotes } from "./served";
 
-/** The lines a waiting note takes on the Day card before "Show all" offers the rest. */
 export const NOTE_LINES = 6;
 
 
 const CHARS_PER_LINE = 72;
 
-/** What the card offers for its note: an answer in one line, or a ruling on a proposal. */
 export type NoteAct = "answer" | "keep" | "dismiss";
 
 export interface DayCardNote {
@@ -16,7 +14,6 @@ export interface DayCardNote {
   text: string;
 }
 
-/** What a Studio topic's card in the Day view shows: the question, the note that waits, and the reason it is here. */
 export interface DayCard {
   question: string;
   stand: string | null;

@@ -11,7 +11,6 @@ export function pathTo(root: OutlineRow, id: string): OutlineRow[] | null {
 
 export interface Move { parent: string; index: number }
 
-/** Index is in the destination after removing the moving row, as Cortex expects. */
 export function moveTo(root: OutlineRow, id: string, parentId: string, index: number): Move | null {
   const source = pathTo(root, id);
   const destination = pathTo(root, parentId)?.at(-1);

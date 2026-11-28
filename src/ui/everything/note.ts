@@ -7,18 +7,15 @@ export const SAVE_PAUSE = 1_200;
 
 const word = /[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu;
 
-/** Words are runs of letters and digits, so Markdown marks alone are not words and `**bold**` is one. */
 export function wordCount(text: string): number {
   return text.match(word)?.length ?? 0;
 }
 
-/** What a row's line says about its page, or null when the row has no page yet. */
 export function pageLine(note: string | undefined, i18n: I18n): string | null {
   if (!note || !note.trim()) return null;
   return i18n.tn("everything.pageWords", wordCount(note));
 }
 
-/** The row's own details, unchanged, with the page as the only new value. */
 export function detailsOf(row: OutlineRow, date: string, note: string): OutlineDetails {
   return {
     title: row.title,
@@ -86,10 +83,6 @@ export interface NoteSaverOptions {
   pause?: number;
 }
 
-/**
- * Holds the text typed on a page until it is saved: 1.2 seconds after typing pauses, or as soon as the
- * editor loses focus. A refused save keeps the text and retries on the newest revision after the next pause.
- */
 export class NoteSaver {
   readonly #options: NoteSaverOptions;
   readonly #timer: SaveTimer;

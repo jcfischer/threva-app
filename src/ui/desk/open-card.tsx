@@ -8,10 +8,8 @@ import { useI18n } from "../i18n";
 import { Markdown } from "../markdown";
 import { ago, type OpenThing } from "./cards";
 
-/** The narrowest and widest an opened card gets when it opens outwards. */
 export const OPEN_CARD_MIN = 280;
 export const OPEN_CARD_MAX = 380;
-/** The distance between a parked card and the card that opens from it. */
 export const OPEN_CARD_GAP = 12;
 
 export interface Frame {
@@ -23,7 +21,6 @@ export interface Frame {
   height: number;
 }
 
-/** Where an opened card stands: outwards and level with its parked card, or in place below it when the zones stack. */
 export interface OpenPlacement {
   mode: "out" | "stack";
   left: number;
@@ -38,15 +35,6 @@ function outwards(room: number): number {
   return Math.min(OPEN_CARD_MAX, Math.max(OPEN_CARD_MIN, room));
 }
 
-/**
- * Where a card opens from the boxes of the desk, of its parked card and of the middle zone, all in the same
- * viewport coordinates, with the answer relative to the desk.
- *
- * On a wide desk the card opens outwards, beside its parked card and away from the middle, as wide as the
- * space outside the column allows between 280 and 380 pixels. Where that space is thinner than 280 pixels,
- * the card overlaps its own column instead, and its inner edge stops at the middle zone. Where the zones
- * stack, the card opens in place, directly below its parked card and as wide as the zone.
- */
 export function openPlacement({ desk, card, middle, side }: {
   desk: Frame;
   card: Frame;
@@ -74,7 +62,6 @@ export function openPlacement({ desk, card, middle, side }: {
   };
 }
 
-/** Whether two placements describe the same frame, so a measure that changed nothing keeps the old state. */
 export function samePlacement(a: OpenPlacement | undefined, b: OpenPlacement | undefined): boolean {
   if (!a || !b) return a === b;
   return a.mode === b.mode && a.left === b.left && a.top === b.top && a.width === b.width;
@@ -91,12 +78,6 @@ export interface OpenCardProps {
   busy?: boolean;
 }
 
-/**
- * One card of the desk, opened at full size. A material card shows its label, its kind and, when the link is
- * safe, the link. A note shows its whole text as Markdown, how long ago it was written, its trigger and model
- * behind a details toggle, and while it is open the acts the Studio offers: keep, dismiss and a one-line
- * answer. A refused act shows Cortex's own message and keeps what was typed.
- */
 export function OpenCard({ thing, slug, now, onClose, run, busy = false }: OpenCardProps) {
   const i18n = useI18n();
   const { t } = i18n;

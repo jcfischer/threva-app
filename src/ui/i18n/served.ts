@@ -2,7 +2,6 @@ import type { DeskPhrase } from "@the-metafactory/cortex/desk-api";
 import type { DeskAction, DeskLink, MailSweep } from "@desk/types";
 import type { I18n, TextKey } from "./index";
 
-/** The English for one of Cortex's label phrases, or null for a code this catalog does not carry. */
 export function phraseText(phrase: DeskPhrase, i18n: I18n): string | null {
   switch (phrase.code) {
     case "task.link": return i18n.t("phrase.taskLink", { id: phrase.params.id });
@@ -39,7 +38,6 @@ const LINK_TEXT: Partial<Record<DeskLink["kind"], TextKey>> = {
   "meeting-join": "link.meetingJoin",
 };
 
-/** A detail link: its label phrase when Cortex sends one, else the wording of its kind. */
 export function linkText(link: DeskLink, i18n: I18n): string {
   return servedPhrase(link.labelPhrase, i18n) ?? i18n.t(catalogKey(LINK_TEXT, link.kind) ?? "action.open", { url: link.url });
 }
@@ -50,7 +48,6 @@ const SWEEP_TEXT: Partial<Record<MailSweep["kind"], Partial<Record<MailSweep["ba
   digest: { day: "sweep.digest.day" },
 };
 
-/** What a group of mail has in common: its category phrase when Cortex sends one, else its kind and basis. */
 export function sweepText(sweep: Pick<MailSweep, "kind" | "basis" | "labelPhrase">, i18n: I18n): string {
   const key = SWEEP_TEXT[sweep.kind]?.[sweep.basis];
   return servedPhrase(sweep.labelPhrase, i18n) ?? (key === undefined ? "" : i18n.t(key));
@@ -66,7 +63,6 @@ const ACTION_TEXT: Partial<Record<string, TextKey>> = {
   "ranger.approve": "card.agent.action.ranger.approve",
 };
 
-/** An action's wording: an adapter's own content, else its label phrase, else its code, else the code itself. */
 export function actionText(action: Pick<DeskAction, "id" | "labelPhrase" | "content">, i18n: I18n): string {
   const key = catalogKey(ACTION_TEXT, action.id);
   return action.content ?? servedPhrase(action.labelPhrase, i18n) ?? (key === undefined ? action.id : i18n.t(key));

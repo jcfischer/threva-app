@@ -17,7 +17,6 @@ const time = (at: string): number => {
   return Number.isNaN(value) ? Number.POSITIVE_INFINITY : value;
 };
 
-/** One block for each note that is not a relation, each response and each log entry, oldest first. */
 export function historyBlocks(thread: Pick<StudioThread, "notes" | "responses" | "log">): HistoryBlock[] {
   const blocks: HistoryBlock[] = [
     ...thread.notes
@@ -38,7 +37,6 @@ const KIND_LABEL = {
   log: "desk.history.log",
 } as const;
 
-/** The topic's history along the bottom of the desk: a click on a note's block brings its card to the desk. */
 export function History({ thread, onOpenNote }: { thread: Pick<StudioThread, "notes" | "responses" | "log">; onOpenNote: (id: string) => void }) {
   const { t, date, time: clock } = useI18n();
   const [shown, setShown] = useState<number | null>(null);

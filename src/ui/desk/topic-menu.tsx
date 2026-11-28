@@ -7,12 +7,10 @@ import { useI18n } from "../i18n";
 import { CloseTopicForm, OUTCOME_LABEL, threadType, type RunAct } from "../studio/close";
 import { DraftChanged } from "../studio/conflict";
 
-/** The stand as one quiet line, on a question topic with a stand that is not empty, and nowhere else. */
 export function standLine(thread: StudioThread): string | null {
   return threadType(thread) === "question" ? thread.stand.trim() || null : null;
 }
 
-/** A closed thread's outcome and outcome text under the heading, or the plain closed line when Cortex carries no outcome. */
 export function TopicOutcome({ thread }: { thread: StudioThread }) {
   const { t } = useI18n();
   if (!thread.outcome) return <p className="desk-outcome faint">{t("thread.closed")}</p>;
@@ -30,7 +28,6 @@ export interface TopicMenuProps {
   run: RunAct;
 }
 
-/** The topic's own acts in one quiet menu at the top of the desk: think about it tonight, park, and finish. */
 export function TopicMenu({ thread, busy, run }: TopicMenuProps) {
   const { t } = useI18n();
   const [finishing, setFinishing] = useState(false);

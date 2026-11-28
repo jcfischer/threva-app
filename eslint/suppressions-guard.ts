@@ -12,7 +12,6 @@ export function totalsByRule(suppressions: Suppressions): Map<string, number> {
  return totals;
 }
 
-/** A rule the base config does not enable yet starts its baseline in the change that enables it. */
 export function grownRules(base: Suppressions, head: Suppressions, enabledOnBase: (rule: string) => boolean = () => true): string[] {
  const before = totalsByRule(base);
  return [...totalsByRule(head)]

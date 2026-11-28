@@ -49,7 +49,6 @@ interface AssistantMarginProps {
   onDismiss: (note: OpenNote) => void;
 }
 
-/** The assistant's open notes beside the page, each at the height of its passage. The buttons follow the editor in the tab order. */
 export function AssistantMargin({ notes, waiting, tops, page, name, onKeep, onReplace, onDismiss }: AssistantMarginProps) {
   const { t, date } = useI18n();
   const items = [...notes.map(note => ({ id: note.id, passage: note.passage })), ...waiting];

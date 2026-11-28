@@ -5,7 +5,6 @@ export type ActError = { message: string | null; body?: unknown } | null;
 
 export type ActCall<T> = (requestId: RequestId) => Promise<Result<T>>;
 
-/** A refused act's message and body, in the shape the error lines and the draft conflict read. */
 export const actError = (result: Extract<Result<unknown>, { ok: false }>): ActError => ({ message: result.message, body: result.body });
 
 export type DeskAct = <T>(identity: unknown, call: ActCall<T>) => Promise<Result<T>>;

@@ -16,11 +16,6 @@ interface Open { left: string | null; right: string | null }
 
 const CLOSED: Open = { left: null, right: null };
 
-/**
- * The Studio desk: material parked on the left, the topic in the middle, the assistant's notes on the right.
- * A parked card opens outwards, at full size and level with itself, and one card is open per side. The desk
- * reads its acts through the queue's client, so a test can inject its own fetch.
- */
 export function Desk({ client, refresh = () => { return; }, ...rest }: {
   studio: StudioList | null;
   slug: string;

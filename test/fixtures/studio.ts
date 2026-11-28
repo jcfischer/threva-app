@@ -71,7 +71,6 @@ const closedNote: StudioNote = {
   text: "Ada's draft adds two hires. Does cutting travel still cover them, or does one hire wait until summer?",
 };
 
-/** Recorded from the dev stack's Studio list after a close act closed the budget thread as dropped, with the fields Threva reads kept as Cortex sent them. The `closed` day is a `YYYY-MM-DD` date, not a timestamp. */
 export const closedThread: StudioThread = {
   slug: "budget-next-year",
   type: "question",
