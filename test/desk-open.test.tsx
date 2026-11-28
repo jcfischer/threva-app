@@ -254,8 +254,8 @@ describe("acts on an opened note", () => {
   });
 
   test("a finished act closes only its own card, not one opened while it was in flight", async () => {
-    let release!: (value: Result<unknown>) => void;
-    const pending = new Promise<Result<unknown>>((resolve) => { release = resolve; });
+    let release!: (value: Result<{ message?: string }>) => void;
+    const pending = new Promise<Result<{ message?: string }>>((resolve) => { release = resolve; });
     await withDesk(async (container, click) => {
       await openHistory(container, "Hire one now");
       const keep = button(container, "right", "Take it as my stand");

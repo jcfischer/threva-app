@@ -6,6 +6,7 @@ import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { Bar } from "../src/ui/bar/bar";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { mountDom, type MountedDom } from "./fixtures/dom";
+import { view } from "./fixtures/desk";
 
 const capture: Proposal = { kind: "capture", label: "Capture", fields: { text: "Empty places" }, automatic: true };
 
@@ -213,9 +214,9 @@ describe("the ids the bar shows reach Cortex through the real client", () => {
 describe("searching the Desk from the bar", () => {
   test("opens the full note from the Desk by ID", async () => {
     client.seed("search", { ok: true, data: { status: "ok", unavailableKinds: [], next: null, hits: [
-      { kind: "desk-note", id: "41", title: "Workshop", snippet: "Short preview", at: null },
+      { kind: "desk-note", id: "41", title: "Workshop", snippet: "Short preview", at: null, open: { method: "GET", path: "/notes/41", query: {} } },
     ] } });
-    client.seed("desk", { ok: true, data: { items: [], notes: [{ id: 41, text: "Full workshop note", createdAt: 0 }] } });
+    client.seed("desk", { ok: true, data: view({ notes: [{ id: 41, text: "Full workshop note", createdAt: 0 }] }) });
     await mount();
     await type("workshop");
     await click("Search for workshop");

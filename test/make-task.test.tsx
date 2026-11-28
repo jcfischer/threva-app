@@ -27,7 +27,7 @@ let refreshed: number;
 beforeEach(() => {
   dom = mountDom();
   client = createMemoryClient();
-  client.seed("myDay.change", () => reply());
+  client.seedOffContract("myDay.change", () => reply());
   added = [];
   refreshed = 0;
   reply = () => ({ ok: true, data: { view: {} } });

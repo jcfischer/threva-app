@@ -119,7 +119,7 @@ test("a contract Cortex answers with an HTTP error says so and makes no desk cal
 
 test("a contract without a version shows the contract error instead of checking forever", async () => {
   const client = createMemoryClient();
-  client.seed("contract", { ok: true, data: {} });
+  client.seedOffContract("contract", { ok: true, data: {} });
   seededApp(client, { desk: arrived() });
   const dom = await open(client);
   try {

@@ -6,11 +6,26 @@ export interface LoggedCall {
   args: unknown[];
 }
 
-export type Answer = Result<unknown> | ((...args: never[]) => Result<unknown> | Promise<Result<unknown>>);
+type Fn = (...args: never[]) => Promise<Result<unknown>>;
+type Calls<G> = { [K in keyof G & string]: G[K] extends Fn ? K : never }[keyof G & string];
+type Grouped<P extends string, G> = { [K in Calls<G>]: `${P}.${K}` }[Calls<G>];
+type Bare = "desk" | "rules" | "contract" | "search" | "myDay" | "studio";
+type Groups = "queue" | "mail" | "myDay" | "capture" | "studio" | "conversations" | "outline";
+export type CallName = Bare | { [G in Groups]: Grouped<G, DeskClient[G]> }[Groups];
+
+type CallOf<N extends CallName> =
+  N extends `${infer G extends Groups}.${infer K}` ? K extends keyof DeskClient[G] ? DeskClient[G][K] : never
+  : N extends keyof DeskClient ? DeskClient[N] : never;
+
+type Reply<F> = F extends (...args: never[]) => Promise<infer R> ? R : never;
+type Params<F> = F extends (...args: infer A) => unknown ? A : never;
+
+export type Answer<N extends CallName = CallName> = Reply<CallOf<N>> | ((...args: Params<CallOf<N>>) => Reply<CallOf<N>> | Promise<Reply<CallOf<N>>>);
 
 export interface MemoryClient extends DeskClient {
   calls: LoggedCall[];
-  seed(name: string, answer: Answer): void;
+  seed<N extends CallName>(name: N, answer: Answer<N>): void;
+  seedOffContract(name: CallName, answer: unknown): void;
 }
 
 const UNSEEDED: Result<never> = { ok: false, message: null, status: 0 };
@@ -42,5 +57,6 @@ export function createMemoryClient(): MemoryClient {
   for (const [group, names] of Object.entries(CALLABLE_GROUPS)) {
     client[group] = Object.assign(named(group), Object.fromEntries(names.map((name) => [name, named(`${group}.${name}`)])));
   }
-  return Object.assign(client as unknown as DeskClient, { calls, seed: (name: string, answer: Answer) => void answers.set(name, answer) });
+  return Object.assign(client as unknown as DeskClient, { calls, seed: ((name: CallName, answer: Answer) => void answers.set(name, answer)) as MemoryClient["seed"],
+    seedOffContract: (name: CallName, answer: unknown) => void answers.set(name, answer as Answer) });
 }

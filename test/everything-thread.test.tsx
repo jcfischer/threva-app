@@ -122,7 +122,7 @@ function studioClient(extraOpen: readonly StudioNote[] = []) {
       outline.studioProjects![0]!.openNotes!--;
     }
     if (body.act === "respond") thread.responses.push({ at: "2026-11-14T11:00:00Z", text: body.text });
-    return { ok: true, data: { ok: true, studio: studioList([thread]) } };
+    return { ok: true, data: {} };
   });
   return { client, acts, refuse: (message: string | null) => { refusal = message; }, breakStudio: () => { unavailable = true; } };
 }

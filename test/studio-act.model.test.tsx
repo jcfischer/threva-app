@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
 import type { Result } from "@desk/client";
 import { createMemoryClient } from "@desk/memory-client";
-import type { StudioAct } from "@desk/types";
+import type { StudioAct, StudioDraft } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { useStudioAct } from "../src/ui/studio/act";
 import { mountDom, type MountedDom } from "./fixtures/dom";
@@ -18,9 +18,9 @@ type Step =
 
 export type Mode = "topic" | "shared";
 
-interface Read { thread: Thread; value: string; showing: number; at: number; settle: (result: Result<unknown>) => void; done: boolean; outcome?: string | null }
+interface Read { thread: Thread; value: string; showing: number; at: number; settle: (result: Result<StudioDraft>) => void; done: boolean; outcome?: string | null }
 interface Click { thread: Thread; showing: number; at: number; conflict: string | null }
-interface Send { click: Click; revision: string | null; requestId: string; identity: string; settle: (result: Result<unknown>) => void }
+interface Send { click: Click; revision: string | null; requestId: string; identity: string; settle: (result: Result<{ message?: string }>) => void }
 
 const park = (thread: Thread): StudioAct => ({ act: "park", thread });
 const drain = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
@@ -46,14 +46,15 @@ class World {
   run: ((studio: StudioAct) => Promise<Result<unknown>>) | null = null;
 
   constructor(readonly mode: Mode) {
-    this.client.seed("studio.draft", (thread: Thread) => new Promise<Result<unknown>>((settle) => {
+    this.client.seed("studio.draft", (slug: string) => new Promise<Result<StudioDraft>>((settle) => {
+      const thread = slug as Thread;
       this.reads.push({ thread, value: this.revision(thread), showing: this.showing, at: this.time, settle, done: false });
     }));
-    this.client.seed("studio.act", (body: StudioAct & { draftRevision?: string }, requestId: string) => new Promise<Result<unknown>>((settle) => {
+    this.client.seed("studio.act", (body: StudioAct, requestId: string) => new Promise<Result<{ message?: string }>>((settle) => {
       const click = this.clicked;
       if (!click) { this.violations.push("a studio act was sent with no click behind it"); return; }
       this.clicked = null;
-      const send: Send = { click, revision: body.draftRevision ?? null, requestId, identity: JSON.stringify(park(click.thread)), settle };
+      const send: Send = { click, revision: "draftRevision" in body ? body.draftRevision ?? null : null, requestId, identity: JSON.stringify(park(click.thread)), settle };
       this.check(send);
       this.sends.push(send);
       this.inFlight = send;
@@ -112,7 +113,7 @@ class World {
         const read = this.reads[step.index];
         read.done = true;
         read.outcome = step.ok ? read.value : null;
-        read.settle(step.ok ? { ok: true, data: { thread: read.thread, text: "", revision: read.value } } : { ok: false, message: null, status: 503 });
+        read.settle(step.ok ? { ok: true, data: { text: "", revision: read.value, editable: true } } : { ok: false, message: null, status: 503 });
         break;
       }
       case "click": {
@@ -130,7 +131,7 @@ class World {
         const send = this.inFlight!;
         this.inFlight = null;
         const thread = send.click.thread;
-        const result: Result<unknown> =
+        const result: Result<{ message?: string }> =
           step.outcome === "ok" ? { ok: true, data: {} }
           : step.outcome === "lost" ? { ok: false, message: null, status: 0 }
           : { ok: false, message: "The draft changed.", status: 409, body: { text: "", revision: this.revision(thread) } };

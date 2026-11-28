@@ -17,8 +17,8 @@ const mail = (actions: DeskAction[], overrides: Partial<DeskItem> = {}): DeskIte
 
 let dom: MountedDom;
 let client: MemoryClient;
-const ok = (data: Record<string, unknown> = {}): Result<unknown> => ({ ok: true, data: { ok: true, ...data } });
-const refused = (message: string, status: number): Result<unknown> => ({ ok: false, message, status });
+const ok = (data: Record<string, unknown> = {}) => ({ ok: true as const, data: { ok: true, ...data } as { ok: boolean; message?: string } });
+const refused = (message: string, status: number): Result<never> => ({ ok: false, message, status });
 const sends = () => client.calls.filter((c) => c.name === "mail.send").map((c) => c.args[0]);
 const invites = () => client.calls.filter((c) => c.name === "mail.inviteReply").map((c) => c.args);
 
