@@ -1,0 +1,45 @@
+name: e2e
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  probe-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: the-metafactory/cortex
+          ref: v6.37.0
+          path: ../cortex
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: the-metafactory/cortex-desk-adapters
+          ref: v0.2.0
+          path: ../cortex-desk-adapters
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: ../cortex
+      - run: bun install --frozen-lockfile
+        working-directory: ../cortex-desk-adapters
+      - run: bunx playwright-core install --with-deps chromium
+      - run: bun run probe:ui
+        env:
+          CORTEX_DIR: ${{ github.workspace }}/../cortex
+          CORTEX_ADAPTERS_DIR: ${{ github.workspace }}/../cortex-desk-adapters
+          THREVA_PROBE_OUT: ${{ github.workspace }}/probe-evidence
+          THREVA_PROBE_EXPLORE: 1m
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-evidence
+          path: probe-evidence
+          if-no-files-found: ignore
