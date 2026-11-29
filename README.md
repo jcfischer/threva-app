@@ -65,6 +65,8 @@ The sample budget topic includes a relation note to the offsite topic. Cortex le
 
 ### Conversations and the parser
 
+The [Desk endpoint model-slot reference](docs/desk-model-slots.md) records the merged Cortex support for Keychain references and requests without `temperature`, with its regression evidence and delivery limits (node #229, prerequisite for #140).
+
 Without more configuration, the dev stack has no model: the bar falls back to Cortex's built-in rules, and a conversation refuses its first turn. Two files, kept outside this repository, add the models you already use:
 
 - `THREVA_DEV_LANES` names a YAML file with Cortex's `mc.desk.conversations` block. The stack copies it into its config and runs `pi` through a wrapper in `THREVA_DEV_DIR/bin`, so pi uses your own `HOME`, configuration and credentials.
