@@ -1,3 +1,6 @@
+import { readdirSync, type Dirent } from "node:fs";
+import { dirname, join } from "node:path";
+
 export const KEYCHAIN_SERVICE_PREFIX = "ai.meta-factory.cortex.cortex.";
 export const NO_ERROR_RECORDED = "no error recorded";
 
@@ -63,10 +66,57 @@ export function parseLaunchArgs(argv: readonly string[]): Parsed<LaunchArgs> {
 
 export function envKeysReferenced(configText: string): string[] {
   const names = new Set<string>();
-  for (const match of configText.matchAll(/\benv:([A-Z][A-Z0-9_]*)/g)) {
-    if (match[1]) names.add(match[1]);
+  const visited = new Set<object>();
+  function visit(value: unknown): void {
+    if (typeof value === "string") {
+      const name = /^env:([A-Za-z_][A-Za-z0-9_]*)$/.exec(value)?.[1];
+      if (name !== undefined) names.add(name);
+    } else if (value !== null && typeof value === "object" && !visited.has(value)) {
+      visited.add(value);
+      for (const child of Object.values(value)) visit(child);
+    }
   }
+  visit(Bun.YAML.parse(configText));
   return [...names];
+}
+
+function yamlEnvKeys(path: string, text: string): Parsed<string[]> {
+  try {
+    return { ok: true, value: envKeysReferenced(text) };
+  } catch {
+    return { ok: false, error: `Cannot parse the stack config at ${path}. Check its YAML syntax.` };
+  }
+}
+
+function stackEnvKeys(config: string, configText: string, deps: LaunchDeps): Parsed<string[]> {
+  const pointerKeys = yamlEnvKeys(config, configText);
+  if (!pointerKeys.ok) return pointerKeys;
+  const names = new Set(pointerKeys.value);
+  for (const name of ["system", "stacks"]) {
+    const dir = join(dirname(config), name);
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+      return { ok: false, error: `Cannot read the stack directory at ${dir}. Check its path and permissions.` };
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".yaml")) continue;
+      const path = join(dir, entry.name);
+      let text: string | null;
+      try {
+        text = deps.readConfig(path);
+      } catch {
+        text = null;
+      }
+      if (text === null) return { ok: false, error: `Cannot read the stack config at ${path}. Check its path and permissions.` };
+      const keys = yamlEnvKeys(path, text);
+      if (!keys.ok) return keys;
+      for (const key of keys.value) names.add(key);
+    }
+  }
+  return { ok: true, value: [...names] };
 }
 
 function oneLine(text: string): string {
@@ -115,6 +165,12 @@ export async function launch(argv: readonly string[], deps: LaunchDeps): Promise
     return 1;
   }
 
+  const keys = stackEnvKeys(config, configText, deps);
+  if (!keys.ok) {
+    record(deps, log, keys.error);
+    return 1;
+  }
+
   let validation: ValidationResult;
   try {
     validation = await deps.validate(cortex, config);
@@ -131,7 +187,7 @@ export async function launch(argv: readonly string[], deps: LaunchDeps): Promise
     return 1;
   }
 
-  const secrets = await keychainSecrets(envKeysReferenced(configText), deps);
+  const secrets = await keychainSecrets(keys.value, deps);
   if (!secrets.ok) {
     record(deps, log, secrets.error);
     return 1;
