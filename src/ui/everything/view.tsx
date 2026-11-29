@@ -276,6 +276,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const pageText = texts[current.id] ?? current.note ?? "";
   const clean = !saver.holding(current.id);
   const hasPage = current.id !== root.id && !studioOwned(current.id);
+  const inbox = current.id === root.id ? day.inbox ?? [] : [];
   const body = <div className="cur">
     <h2>{titleParts(current.title).map((part, index) => part.href ? <TitleLink key={index} href={part.href} text={part.text} /> : part.text)}</h2>
     {isArea(current.id) && <div className="stack">
@@ -316,6 +317,20 @@ export function EverythingView({ client, active = true, initialDay = null, openR
       }}
       onLeave={(text, at) => { keepPlace(store, current.id, at); setTexts(previous => ({ ...previous, [current.id]: text })); saver.leave(current.id, text); }} />}
     {currentProject && <ThreadPage key={current.id} client={client} project={currentProject} assistantName={assistantName} active={active} onDesk={onOpenDesk && (() => onOpenDesk(currentProject.slug))} onChange={() => { void retry(); onChange(); }} />}
+    {inbox.length > 0 && <section aria-label={t("everything.inbox")}>
+      <h3>{t("everything.inbox")}</h3>
+      <p className="faint">{t("everything.inboxHint")}</p>
+      {inbox.map(row => <div key={row.id} className="vrow" data-row={row.id}>
+        <span>{row.title}</span>
+        <label>{t("everything.fileInto")} <select disabled={busy} value="" onChange={event => {
+          const parent = event.target.value;
+          if (parent) void change(day, { op: "outline-file", revision: day.revision, id: row.id, parent });
+        }}><option value="">{t("everything.chooseParent")}</option>{destinations(root, row.id).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => {
+          if (window.confirm(t("everything.removeConfirm", { title: row.title }))) void change(day, { op: "outline-remove", revision: day.revision, id: row.id, confirm: true });
+        }}>{t("everything.remove")}</button>
+      </div>)}
+    </section>}
     <div>{open.map(line)}{!open.length && <p className="muted">{t("everything.empty")}</p>}</div>
     {done.length > 0 && <details className="outline-done"><summary>{tn("everything.doneCount", done.length)}</summary>{done.map(line)}</details>}
     {current.id !== root.id && !currentProject && <form className="outline-add" onSubmit={event => {
