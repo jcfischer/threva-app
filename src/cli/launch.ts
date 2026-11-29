@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 export const KEYCHAIN_SERVICE_PREFIX = "ai.meta-factory.cortex.cortex.";
 export const NO_ERROR_RECORDED = "no error recorded";
 
@@ -69,6 +72,25 @@ export function envKeysReferenced(configText: string): string[] {
   return [...names];
 }
 
+function stackEnvKeys(config: string, configText: string, deps: LaunchDeps): Parsed<string[]> {
+  const names = new Set(envKeysReferenced(configText));
+  for (const name of ["system", "stacks"]) {
+    const dir = join(dirname(config), name);
+    try {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".yaml")) continue;
+        const path = join(dir, entry.name);
+        const text = deps.readConfig(path);
+        if (text === null) return { ok: false, error: `Cannot read the stack config at ${path}. Check its path and permissions.` };
+        for (const key of envKeysReferenced(text)) names.add(key);
+      }
+    } catch {
+      return { ok: false, error: `Cannot read the stack directory at ${dir}. Check its path and permissions.` };
+    }
+  }
+  return { ok: true, value: [...names] };
+}
+
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
@@ -115,6 +137,12 @@ export async function launch(argv: readonly string[], deps: LaunchDeps): Promise
     return 1;
   }
 
+  const keys = stackEnvKeys(config, configText, deps);
+  if (!keys.ok) {
+    record(deps, log, keys.error);
+    return 1;
+  }
+
   let validation: ValidationResult;
   try {
     validation = await deps.validate(cortex, config);
@@ -131,7 +159,7 @@ export async function launch(argv: readonly string[], deps: LaunchDeps): Promise
     return 1;
   }
 
-  const secrets = await keychainSecrets(envKeysReferenced(configText), deps);
+  const secrets = await keychainSecrets(keys.value, deps);
   if (!secrets.ok) {
     record(deps, log, secrets.error);
     return 1;

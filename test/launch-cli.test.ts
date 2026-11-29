@@ -10,7 +10,10 @@ test("the real launcher replaces its PID and preserves Cortex arguments and exit
     mkdirSync(src);
     const config = join(root, "cortex.yaml");
     const log = join(root, "threva.log");
-    writeFileSync(config, "apiKey: env:ANTHROPIC_API_KEY\n");
+    mkdirSync(join(root, "system"));
+    mkdirSync(join(root, "stacks"));
+    writeFileSync(config, "# Cortex reads system/ and stacks/ beside this file.\n");
+    writeFileSync(join(root, "system", "system.yaml"), "apiKey: env:ANTHROPIC_API_KEY\n");
     writeFileSync(join(src, "cortex.ts"), [
       'if (process.argv[2] === "config") process.exit(0);',
       'console.log(JSON.stringify({pid:process.pid,args:process.argv.slice(2),hasKey:process.env.ANTHROPIC_API_KEY === "synthetic-key"}));',
