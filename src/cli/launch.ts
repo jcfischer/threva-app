@@ -69,9 +69,8 @@ export function envKeysReferenced(configText: string): string[] {
   const visited = new Set<object>();
   function visit(value: unknown): void {
     if (typeof value === "string") {
-      for (const match of value.matchAll(/\benv:([A-Z][A-Z0-9_]*)/g)) {
-        if (match[1]) names.add(match[1]);
-      }
+      const name = /^env:([A-Za-z_][A-Za-z0-9_]*)$/.exec(value)?.[1];
+      if (name !== undefined) names.add(name);
     } else if (value !== null && typeof value === "object" && !visited.has(value)) {
       visited.add(value);
       for (const child of Object.values(value)) visit(child);

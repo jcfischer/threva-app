@@ -100,6 +100,33 @@ describe("threva launch", () => {
     expect(r.lines.join("\n")).not.toContain("sk-secret");
   });
 
+  test("prose and malformed references do not request or export Keychain secrets", async () => {
+    for (const value of [
+      "Requires env:OLD_PROVIDER_KEY for migration",
+      "Bearer env:AUTH_KEY",
+      "env:SUFFIX_KEY is needed",
+      "env:PUNCTUATION_KEY.invalid",
+      "env:FIRST_KEY env:SECOND_KEY",
+      "env:MULTILINE_KEY\ncontinued prose",
+      "env:1INVALID_KEY",
+    ]) {
+      const r = rig(`description: ${JSON.stringify(value)}\n`);
+      expect(await launch(r.argv, r.deps)).toBe(0);
+      expect(r.securityCalls).toEqual([]);
+      expect(r.execCalls[0]?.env).toEqual({ PATH: "/bin" });
+    }
+  });
+
+  test("whole-value references accept Cortex environment variable identifiers", async () => {
+    const keys = ["THREVA_ANTHROPIC_KEY", "threva_provider_key", "_Threva_key2"];
+    const r = rig(`credentials: ${JSON.stringify(keys.map((key) => `env:${key}`))}\n`);
+    expect(await launch(r.argv, r.deps)).toBe(0);
+    expect(r.securityCalls.map((args) => args[2])).toEqual(
+      keys.map((key) => `ai.meta-factory.cortex.cortex.${key}`),
+    );
+    for (const key of keys) expect(r.execCalls[0]?.env[key]).toBe("sk-secret");
+  });
+
   test("exports keys across both stack directories and reads repeated names once", async () => {
     const r = rig("apiKey: env:THREVA_ANTHROPIC_KEY\n");
     writeFileSync(join(r.dir, "system", "extra.yaml"), "apiKey: env:THREVA_SECOND_KEY\n");
