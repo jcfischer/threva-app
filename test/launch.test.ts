@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { doctor, launch, type LaunchDeps } from "../src/cli/launch";
@@ -43,7 +43,52 @@ function rig(config: string, over: Partial<LaunchDeps> = {}) {
   return { deps, lines, securityCalls, execCalls, dir, pointer, argv };
 }
 
+function expectNoLaunchEffects(r: ReturnType<typeof rig>): void {
+  expect(r.execCalls).toHaveLength(0);
+  expect(r.securityCalls).toHaveLength(0);
+}
+
 describe("threva launch", () => {
+  test("a standalone config reaches Cortex validation without split directories", async () => {
+    for (const ok of [true, false]) {
+      const validated: string[] = [];
+      const r = rig("", {
+        validate: (_cortex, pointer) => {
+          validated.push(pointer);
+          return Promise.resolve({ ok, output: "standalone validation error" });
+        },
+      });
+      rmSync(join(r.dir, "system"), { recursive: true });
+      rmSync(join(r.dir, "stacks"), { recursive: true });
+      writeFileSync(r.pointer, "apiKey: env:THREVA_ANTHROPIC_KEY\n");
+      expect(await launch(r.argv, r.deps)).toBe(ok ? 0 : 1);
+      expect(validated).toEqual([r.pointer]);
+      if (ok) {
+        expect(r.execCalls[0]?.env.THREVA_ANTHROPIC_KEY).toBe("sk-secret");
+      } else {
+        expectNoLaunchEffects(r);
+        expect(r.lines.join("\n")).toContain("standalone validation error");
+      }
+    }
+  });
+
+  test("comments and mapping keys do not request Keychain secrets", async () => {
+    const r = rig([
+      "# apiKey: env:OLD_PROVIDER_KEY",
+      "apiKey: env:THREVA_ANTHROPIC_KEY # env:INLINE_COMMENT_KEY",
+      '"env:MAPPING_KEY": true',
+      'nested: [{apiKey: "env:NESTED_KEY"}]',
+    ].join("\n"));
+    writeFileSync(r.pointer, "# env:POINTER_COMMENT_KEY\n");
+    writeFileSync(join(r.dir, "stacks", "threva.yaml"), "# env:STACK_COMMENT_KEY\n");
+    expect(await launch(r.argv, r.deps)).toBe(0);
+    expect(r.securityCalls.map((args) => args[2])).toEqual([
+      "ai.meta-factory.cortex.cortex.THREVA_ANTHROPIC_KEY",
+      "ai.meta-factory.cortex.cortex.NESTED_KEY",
+    ]);
+    expect(r.execCalls[0]?.env.OLD_PROVIDER_KEY).toBeUndefined();
+  });
+
   test("starts Cortex with the Keychain key in its environment", async () => {
     const r = rig("inference:\n  providers:\n    a: {apiKey: env:THREVA_ANTHROPIC_KEY}\n");
     expect(await launch(r.argv, r.deps)).toBe(0);
@@ -83,25 +128,21 @@ describe("threva launch", () => {
     for (const name of ["system", "stacks"]) {
       const r = rig("claude: {}\n");
       const dir = join(r.dir, name);
-      chmodSync(dir, 0o000);
-      try {
-        expect(await launch(r.argv, r.deps)).toBe(1);
-        expect(r.execCalls).toHaveLength(0);
-        expect(r.securityCalls).toHaveLength(0);
-        expect(r.lines.join("\n")).toContain(dir);
-      } finally {
-        chmodSync(dir, 0o700);
-      }
+      rmSync(dir, { recursive: true });
+      writeFileSync(dir, "not a directory");
+      expect(await launch(r.argv, r.deps)).toBe(1);
+      expectNoLaunchEffects(r);
+      expect(r.lines.join("\n")).toContain(dir);
     }
   });
 
-  test("a missing stack directory stops launch and names the directory", async () => {
+  test("an absent optional stack directory does not prevent launch", async () => {
     const r = rig("claude: {}\n");
     const dir = join(r.dir, "stacks");
     rmSync(dir, { recursive: true });
-    expect(await launch(r.argv, r.deps)).toBe(1);
-    expect(r.execCalls).toHaveLength(0);
-    expect(r.lines.join("\n")).toContain(dir);
+    expect(await launch(r.argv, r.deps)).toBe(0);
+    expect(r.securityCalls).toHaveLength(0);
+    expect(r.execCalls).toHaveLength(1);
   });
 
   test("an unreadable YAML file stops launch without logging the filesystem error", async () => {
@@ -115,9 +156,21 @@ describe("threva launch", () => {
         throw new Error("synthetic-private-value");
       };
       expect(await launch(r.argv, r.deps)).toBe(1);
-      expect(r.execCalls).toHaveLength(0);
-      expect(r.securityCalls).toHaveLength(0);
-      expect(r.lines.join("\n")).toContain(join(r.dir, "stacks"));
+      expectNoLaunchEffects(r);
+      expect(r.lines.join("\n")).toContain(path);
+      expect(r.lines.join("\n")).not.toContain("synthetic-private-value");
+    }
+  });
+
+  test("invalid YAML names the config without logging its contents", async () => {
+    for (const file of ["threva.yaml", "system/system.yaml", "stacks/threva.yaml"]) {
+      const r = rig("apiKey: env:THREVA_ANTHROPIC_KEY");
+      const path = join(r.dir, file);
+      writeFileSync(path, "apiKey: [synthetic-private-value\n");
+      expect(await launch(r.argv, r.deps)).toBe(1);
+      expectNoLaunchEffects(r);
+      expect(r.lines.join("\n")).toContain(path);
+      expect(r.lines.join("\n")).toContain("YAML syntax");
       expect(r.lines.join("\n")).not.toContain("synthetic-private-value");
     }
   });
