@@ -111,7 +111,7 @@ export type DeskView =
 
 export type MyDayOutline =
   Pick<MyDayView, "date" | "revision" | "outline"> &
-  Partial<Pick<MyDayView, "studioProjects" | "studioTasks">>;
+  Partial<Pick<MyDayView, "studioProjects" | "studioTasks" | "inbox">>;
 
 export interface MyDayChange {
   view: MyDayOutline;
