@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import manifest from "../package.json";
-import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG, cortexStartCommand, provideCortex } from "../scripts/dev-stack-lib";
+import { checkCortexMinimum, cortexCommand, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG, cortexStartCommand, provideCortex } from "../scripts/dev-stack-lib";
 
 const dirs: string[] = [];
 function repo(): string {
@@ -114,10 +114,23 @@ describe("provideCortex", () => {
     if (r.ok) {
       expect(Bun.spawnSync(["git", "-C", r.value, "describe", "--tags"]).stdout.toString().trim()).toBe("v6.30.0");
       expect(checkCortexMinimum(r.value, "v6.30.0").ok).toBe(true);
-      expect(cortexStartCommand("bun", r.value, "stack.yaml").cwd).toBe(join(state, "cortex-v6.30.0"));
-      expect(cortexStartCommand("bun", r.value, "stack.yaml").cwd).not.toBe(clone);
+      expect(cortexStartCommand("bun", r.value, "stack.yaml")).toEqual({ cmd: ["bun", "src/cortex.ts", "start", "--config", "stack.yaml"], cwd: join(state, "cortex-v6.30.0") });
+      expect(cortexCommand("bun", r.value, "stack.yaml", "stop")).toEqual({ cmd: ["bun", "src/cortex.ts", "stop", "--config", "stack.yaml"], cwd: join(state, "cortex-v6.30.0") });
     }
     expect(snapshot(clone)).toBe(before);
+    expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
+  });
+
+  test("fetches from the configured remote when it is not called origin", () => {
+    const upstream = repo();
+    git(upstream, "init", "-q");
+    commit(upstream, "a");
+    git(upstream, "tag", "v6.29.0");
+    const clone = repo();
+    Bun.spawnSync(["git", "clone", "-q", "-o", "upstream", upstream, clone]);
+    commit(upstream, "b");
+    git(upstream, "tag", "v6.30.0");
+    const state = repo();
     expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
   });
 

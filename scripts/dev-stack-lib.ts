@@ -30,9 +30,18 @@ export function provideCortex(cortexDir: string, stateDir: string, minTag: strin
   const hasTag = () => git("rev-parse", "--verify", "--quiet", `refs/tags/${minTag}^{commit}`);
   const fetchCommand = `git -C ${cortexDir} fetch --tags`;
   const cannot = (why: string): Checked<string> => ({ ok: false, error: `Threva needs Cortex ${minTag} or later and ${why}: run ${fetchCommand}, then bun run dev:stack again.` });
+  const fetchRemote = (): string | undefined => {
+    const branch = git("symbolic-ref", "--quiet", "--short", "HEAD").stdout.trim();
+    const tracked = branch ? git("config", "--get", `branch.${branch}.remote`).stdout.trim() : "";
+    if (tracked && tracked !== ".") return tracked;
+    const remotes = git("remote").stdout.split("\n").map((r) => r.trim()).filter(Boolean);
+    return remotes.includes("origin") ? "origin" : remotes[0];
+  };
   let tag = hasTag();
   if (tag.status !== 0) {
-    if (git("fetch", "--no-tags", "--quiet", "origin", `refs/tags/${minTag}:refs/tags/${minTag}`).status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
+    const remote = fetchRemote();
+    if (!remote) return cannot("CORTEX_DIR has no remote to fetch from");
+    if (git("fetch", "--no-tags", "--quiet", remote, `refs/tags/${minTag}:refs/tags/${minTag}`).status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
     tag = hasTag();
     if (tag.status !== 0) return cannot("CORTEX_DIR has no such tag even after a fetch");
   }
@@ -51,8 +60,12 @@ export function provideCortex(cortexDir: string, stateDir: string, minTag: strin
   return { ok: true, value: worktree };
 }
 
+export function cortexCommand(bun: string, cortexDir: string, configFile: string, ...args: string[]): { cmd: string[]; cwd: string } {
+  return { cmd: [bun, "src/cortex.ts", ...args, "--config", configFile], cwd: cortexDir };
+}
+
 export function cortexStartCommand(bun: string, cortexDir: string, configFile: string): { cmd: string[]; cwd: string } {
-  return { cmd: [bun, "src/cortex.ts", "start", "--config", configFile], cwd: cortexDir };
+  return cortexCommand(bun, cortexDir, configFile, "start");
 }
 
 export interface DevStackPaths {

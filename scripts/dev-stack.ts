@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { join, resolve } from "node:path";
 import { deskExtras, operatorHome, readOperatorFiles, renderHomeWrapper, wrapperPaths, type DeskExtras, type OperatorFiles } from "./dev-stack-lanes";
 import { seedStudio } from "./dev-stack-studio";
-import { cortexStartCommand, provideCortex, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
+import { cortexCommand, cortexStartCommand, provideCortex, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
 
 const repoDir = resolve(import.meta.dir, "..");
 const resolved = resolvePaths(process.env, repoDir, process.execPath, existsSync);
@@ -46,7 +46,8 @@ const dirFile = join(paths.stateDir, "cortex.dir");
 let cortexDir = (readable(dirFile)?.trim() ?? "") || paths.cortexDir;
 
 function cortex(args: string[]) {
-  return Bun.spawnSync([paths.bun, "src/cortex.ts", ...args, "--config", configFile], { cwd: cortexDir, env, stdout: "inherit", stderr: "inherit" });
+  const launch = cortexCommand(paths.bun, cortexDir, configFile, ...args);
+  return Bun.spawnSync(launch.cmd, { cwd: launch.cwd, env, stdout: "inherit", stderr: "inherit" });
 }
 
 function writeStack(p: DevStackPaths, extras: DeskExtras): void {
@@ -88,17 +89,19 @@ async function start(): Promise<void> {
     process.exit(1);
   }
   cortexDir = provided.value;
-  const installMarker = join(paths.stateDir, "cortex-installed");
-  const headNow = Bun.spawnSync(["git", "-C", cortexDir, "rev-parse", "HEAD"]).stdout.toString().trim();
-  const installKey = `${headNow} ${Bun.version}`;
-  const installed = existsSync(join(cortexDir, "node_modules")) && existsSync(installMarker) && readFileSync(installMarker, "utf8") === installKey;
-  if (cortexDir !== paths.cortexDir && !installed) {
-    const install = Bun.spawnSync([paths.bun, "install", "--frozen-lockfile"], { cwd: cortexDir, stdout: "inherit", stderr: "inherit" });
-    if (install.exitCode !== 0) {
-      console.error(`bun install failed in ${cortexDir}; the stack was not started.`);
-      process.exit(1);
+  if (cortexDir !== paths.cortexDir) {
+    const installMarker = join(paths.stateDir, "cortex-installed");
+    const headNow = Bun.spawnSync(["git", "-C", cortexDir, "rev-parse", "HEAD"]).stdout.toString().trim();
+    const installKey = `${headNow} ${Bun.version}`;
+    const installed = existsSync(join(cortexDir, "node_modules")) && existsSync(installMarker) && readFileSync(installMarker, "utf8") === installKey;
+    if (!installed) {
+      const install = Bun.spawnSync([paths.bun, "install", "--frozen-lockfile"], { cwd: cortexDir, stdout: "inherit", stderr: "inherit" });
+      if (install.exitCode !== 0) {
+        console.error(`bun install failed in ${cortexDir}; the stack was not started.`);
+        process.exit(1);
+      }
+      writeFileSync(installMarker, installKey);
     }
-    writeFileSync(installMarker, installKey);
   }
   const files = readOperatorFiles(process.env, readable);
   if (!files.ok) {
