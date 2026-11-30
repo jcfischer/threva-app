@@ -20,6 +20,8 @@ export function harness(options: { answers: string[]; claude?: boolean; bun?: st
   const files = new Map<string, string>([
     [`${LIBEXEC}/cortex/src/cortex.ts`, ""],
     [`${LIBEXEC}/ui/index.html`, ""],
+    [`${LIBEXEC}/adapters/bin/desk-parse.ts`, ""],
+    [`${LIBEXEC}/adapters/bin/desk-claude-json.ts`, ""],
   ]);
   if (options.engines !== null) files.set(`${LIBEXEC}/cortex/package.json`, JSON.stringify({ engines: { bun: options.engines ?? ">=1.4.4" } }));
   if (options.existing || options.unfinished) {
@@ -48,7 +50,7 @@ export function harness(options: { answers: string[]; claude?: boolean; bun?: st
       return next;
     },
     say: (line) => said.push(line),
-    which: (command) => (command === "claude" && options.claude ? "/usr/local/bin/claude" : null),
+    which: (command) => (command === "claude" ? (options.claude ? "/usr/local/bin/claude" : null) : command === "bun" ? `${PREFIX}/bin/bun` : null),
     readFile: (path) => files.get(path) ?? null,
     writeFile: (path, text) => files.set(path, text),
     mkdir: (path) => calls.push({ tool: "mkdir", args: [path] }),

@@ -1,7 +1,7 @@
-import { askUntil } from "./setup-prompts";
+import { askModelName, askOptionalModelName, askUntil } from "./setup-prompts";
 import { setupMail, type MailPlan } from "./setup-mail";
 import { setupCalendar } from "./setup-calendar";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { KEYCHAIN_SERVICE_PREFIX } from "./launch";
 import { errorMessage, isNtfyTopicUrl } from "./text";
 
@@ -9,6 +9,9 @@ export const STACK_SLUG = "threva";
 export const MC_PORT = 8767;
 export const uiUrl = (port: number): string => `http://127.0.0.1:${port}/`;
 export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+export const ANTHROPIC_SLOT_BASE_URL = "https://api.anthropic.com/v1";
+export const ANTHROPIC_MODEL = "claude-haiku-5-5";
+export const PARSER_MODEL = "haiku";
 export const SWITCHED_OFF_BY_DEFAULT = "mail.ranked";
 export const NATS_URL = "nats://127.0.0.1:4222";
 
@@ -47,8 +50,22 @@ export interface SetupDeps {
 
 export type Provider =
   | { kind: "anthropic"; keyName: "ANTHROPIC_API_KEY" }
-  | { kind: "openai-compatible"; keyName: "OPENAI_API_KEY"; baseUrl: string }
+  | { kind: "openai-compatible"; keyName: "OPENAI_API_KEY"; baseUrl: string; chatModel: string; embeddingModel: string | null }
   | { kind: "claude-code" };
+
+export interface DeskModels {
+  parser: string[];
+  classifier: Record<string, unknown>;
+  digest: Record<string, unknown>;
+  waiting: Record<string, unknown>;
+  filer: Record<string, unknown>;
+  embedder: Record<string, unknown> | null;
+}
+
+export interface ModelAdapters {
+  bun: string;
+  bin: string;
+}
 
 export interface StackPlan {
   sources: { id: string; command: string[] }[];
@@ -58,6 +75,7 @@ export interface StackPlan {
   uiDir: string;
   studioDir: string;
   provider: Provider;
+  models: DeskModels;
   ntfyUrl: string | null;
   threvaBin: string;
   port: number;
@@ -169,6 +187,33 @@ export function renderSystem(plan: StackPlan): string {
   return `${JSON.stringify(system, null, 2)}\n`;
 }
 
+export function modelWiring(provider: Provider, adapters: ModelAdapters, claudeOnPath: boolean): DeskModels {
+  const command = (name: string, args: string[] = []): string[] => [adapters.bun, join(adapters.bin, `${name}.ts`), ...args];
+  const endpoint = (baseUrl: string, model: string, keyName: string): Record<string, unknown> => ({ baseUrl, model, apiKeyEnv: `keychain:${keyName}` });
+  if (provider.kind === "anthropic") {
+    const slot = endpoint(ANTHROPIC_SLOT_BASE_URL, ANTHROPIC_MODEL, provider.keyName);
+    const parser = claudeOnPath
+      ? command("desk-parse", ["--model", PARSER_MODEL])
+      : command("desk-parse", ["--base-url", ANTHROPIC_SLOT_BASE_URL, "--model", ANTHROPIC_MODEL, "--key-env", provider.keyName]);
+    return { parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder: null };
+  }
+  if (provider.kind === "openai-compatible") {
+    const slot = endpoint(provider.baseUrl, provider.chatModel, provider.keyName);
+    const parser = command("desk-parse", ["--base-url", provider.baseUrl, "--model", provider.chatModel, "--key-env", provider.keyName]);
+    const embedder = provider.embeddingModel === null ? null : endpoint(provider.baseUrl, provider.embeddingModel, provider.keyName);
+    return { parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder };
+  }
+  const claudeJson = { command: command("desk-claude-json"), sourcePolicy: "cloud" };
+  return {
+    parser: command("desk-parse", ["--model", PARSER_MODEL]),
+    classifier: claudeJson,
+    digest: claudeJson,
+    waiting: claudeJson,
+    filer: claudeJson,
+    embedder: null,
+  };
+}
+
 export function renderStack(plan: StackPlan): string {
   const interruptions = plan.ntfyUrl
     ? { transport: "command", command: [plan.threvaBin, "ntfy", plan.ntfyUrl], notifications: true }
@@ -182,11 +227,18 @@ export function renderStack(plan: StackPlan): string {
       port: plan.port,
       ui: { dir: plan.uiDir },
       desk: {
-        ...(plan.ask ? { ask: plan.ask } : {}),
+        ask: { ...plan.ask, parser: plan.models.parser },
         ...(plan.sources.length ? { sources: plan.sources } : {}),
         enabled: true,
-        studio: { dir: plan.studioDir },
-        mail: { ...plan.mail, rules: { proposeAfter: 3 } },
+        studio: { dir: plan.studioDir, filer: plan.models.filer },
+        mail: {
+          ...plan.mail,
+          classifier: plan.models.classifier,
+          digest: { model: plan.models.digest },
+          waiting: { model: plan.models.waiting },
+          ...(plan.models.embedder === null ? {} : { embedder: plan.models.embedder }),
+          rules: { proposeAfter: 3 },
+        },
         interruptions,
       },
     },
@@ -221,7 +273,9 @@ async function askProvider(deps: SetupDeps, claudeOnPath: boolean): Promise<{ pr
   }
   const baseUrl = await askUntil(deps, "Base URL (for example https://api.example.com/v1): ", isEndpointUrl, "Give an https URL, or http on 127.0.0.1 or localhost.");
   const key = await askUntil(deps, "API key: ", isKey, "Paste the key on one line.", true);
-  return { provider: { kind, keyName: "OPENAI_API_KEY", baseUrl: baseUrl.replace(/\/+$/, "") }, key };
+  const chatModel = await askModelName(deps, "Chat model name: ");
+  const embeddingModel = await askOptionalModelName(deps, "Embedding model name for similar mail (leave empty to skip): ");
+  return { provider: { kind, keyName: "OPENAI_API_KEY", baseUrl: baseUrl.replace(/\/+$/, ""), chatModel, embeddingModel }, key };
 }
 
 async function askPush(deps: SetupDeps): Promise<string | null> {
@@ -353,7 +407,21 @@ export async function setup(argv: readonly string[], deps: SetupDeps): Promise<n
     return 1;
   }
 
-  const { provider, key } = await askProvider(deps, deps.which("claude") !== null);
+  const bun = deps.which("bun");
+  if (bun === null || !isAbsolute(bun)) {
+    deps.say("Threva runs its adapters with Bun, and Bun is not on PATH. Reinstall Threva with brew reinstall threva.");
+    return 1;
+  }
+
+  const claudeOnPath = deps.which("claude") !== null;
+  const { provider, key } = await askProvider(deps, claudeOnPath);
+  const adaptersBin = join(libexec, "adapters", "bin");
+  const needed = provider.kind === "claude-code" ? ["desk-parse", "desk-claude-json"] : ["desk-parse"];
+  const missing = needed.find((name) => deps.readFile(join(adaptersBin, `${name}.ts`)) === null);
+  if (missing !== undefined) {
+    deps.say(`The installed bundle has no ${missing} adapter. Reinstall Threva with brew reinstall threva.`);
+    return 1;
+  }
   const ntfyUrl = await askPush(deps);
 
   if (key !== null && provider.kind !== "claude-code") {
@@ -371,7 +439,8 @@ export async function setup(argv: readonly string[], deps: SetupDeps): Promise<n
   const calendar = await setupCalendar(prefix, deps);
   const { sources: mailSources, ...mailOptions } = mail.plan;
   const sources = [...(calendar.sources ?? []), ...mailSources];
-  const plan: StackPlan = { sources, mail: mailOptions, ask: calendar.ask, principal: principalId(deps.user), uiDir, studioDir, provider, ntfyUrl, threvaBin: join(prefix, "bin", "threva"), port, nats };
+  const models = modelWiring(provider, { bun, bin: adaptersBin }, claudeOnPath);
+  const plan: StackPlan = { sources, mail: mailOptions, ask: calendar.ask, principal: principalId(deps.user), uiDir, studioDir, provider, models, ntfyUrl, threvaBin: join(prefix, "bin", "threva"), port, nats };
   const stack = await writeStack(deps, paths, plan);
   if (!stack.ok) {
     deps.say(stack.error);
