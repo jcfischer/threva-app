@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { renderDeskExtras, type DeskExtras } from "./dev-stack-lanes";
 import { STUDIO_AREA } from "./dev-stack-studio";
@@ -20,6 +21,51 @@ export function checkCortexMinimum(cortexDir: string, minTag: string = MIN_CORTE
     return { ok: false, error: `CORTEX_DIR is at ${found} but Threva needs ${minTag}: update CORTEX_DIR to ${minTag} or later.` };
   }
   return { ok: true, value: found };
+}
+
+export function provideCortex(cortexDir: string, stateDir: string, minTag: string = MIN_CORTEX_TAG): Checked<string> {
+  const current = checkCortexMinimum(cortexDir, minTag);
+  if (current.ok) return { ok: true, value: cortexDir };
+  const git = (...args: string[]) => spawnSync("git", ["-C", cortexDir, ...args], { encoding: "utf8" });
+  const hasTag = () => git("rev-parse", "--verify", "--quiet", `refs/tags/${minTag}^{commit}`);
+  const fetchCommand = `git -C ${cortexDir} fetch --tags`;
+  const cannot = (why: string): Checked<string> => ({ ok: false, error: `Threva needs Cortex ${minTag} or later and ${why}: run ${fetchCommand}, then bun run dev:stack again.` });
+  const fetchRemote = (): string | undefined => {
+    const branch = git("symbolic-ref", "--quiet", "--short", "HEAD").stdout.trim();
+    const tracked = branch ? git("config", "--get", `branch.${branch}.remote`).stdout.trim() : "";
+    if (tracked && tracked !== ".") return tracked;
+    const remotes = git("remote").stdout.split("\n").map((r) => r.trim()).filter(Boolean);
+    return remotes.includes("origin") ? "origin" : remotes[0];
+  };
+  let tag = hasTag();
+  if (tag.status !== 0) {
+    const remote = fetchRemote();
+    if (!remote) return cannot("CORTEX_DIR has no remote to fetch from");
+    if (git("fetch", "--no-tags", "--quiet", remote, `refs/tags/${minTag}:refs/tags/${minTag}`).status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
+    tag = hasTag();
+    if (tag.status !== 0) return cannot("CORTEX_DIR has no such tag even after a fetch");
+  }
+  const tagCommit = tag.stdout.trim();
+  const worktree = join(stateDir, `cortex-${minTag}`);
+  if (existsSync(worktree)) {
+    const head = spawnSync("git", ["-C", worktree, "rev-parse", "HEAD"], { encoding: "utf8" });
+    if (head.status === 0 && head.stdout.trim() === tagCommit) return { ok: true, value: worktree };
+    if (git("worktree", "remove", worktree).status !== 0) {
+      return { ok: false, error: `The Cortex worktree ${worktree} is not at ${minTag} and has local changes or cannot be removed: commit or discard them, or remove it with git -C ${cortexDir} worktree remove --force ${worktree}, then bun run dev:stack again.` };
+    }
+  }
+  git("worktree", "prune");
+  const added = git("worktree", "add", "--detach", worktree, minTag);
+  if (added.status !== 0) return cannot(`could not create a worktree at ${worktree}`);
+  return { ok: true, value: worktree };
+}
+
+export function cortexCommand(bun: string, cortexDir: string, configFile: string, ...args: string[]): { cmd: string[]; cwd: string } {
+  return { cmd: [bun, "src/cortex.ts", ...args, "--config", configFile], cwd: cortexDir };
+}
+
+export function cortexStartCommand(bun: string, cortexDir: string, configFile: string): { cmd: string[]; cwd: string } {
+  return cortexCommand(bun, cortexDir, configFile, "start");
 }
 
 export interface DevStackPaths {
