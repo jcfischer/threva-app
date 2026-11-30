@@ -94,13 +94,13 @@ describe("provideCortex", () => {
     const run = (...a: string[]) => Bun.spawnSync(["git", "-C", dir, ...a]).stdout.toString();
     return run("status", "--porcelain") + run("rev-parse", "--abbrev-ref", "HEAD") + run("rev-parse", "HEAD");
   }
-  function upstreamAndClone(): { upstream: string; clone: string; state: string } {
+  function upstreamAndClone(remote = "origin"): { upstream: string; clone: string; state: string } {
     const upstream = repo();
     git(upstream, "init", "-q");
     commit(upstream, "a");
     git(upstream, "tag", "v6.29.0");
     const clone = repo();
-    Bun.spawnSync(["git", "clone", "-q", upstream, clone]);
+    Bun.spawnSync(["git", "clone", "-q", "-o", remote, upstream, clone]);
     commit(upstream, "b");
     git(upstream, "tag", "v6.30.0");
     return { upstream, clone, state: repo() };
@@ -121,16 +121,12 @@ describe("provideCortex", () => {
     expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
   });
 
-  test("fetches from the configured remote when it is not called origin", () => {
-    const upstream = repo();
-    git(upstream, "init", "-q");
-    commit(upstream, "a");
-    git(upstream, "tag", "v6.29.0");
-    const clone = repo();
-    Bun.spawnSync(["git", "clone", "-q", "-o", "upstream", upstream, clone]);
-    commit(upstream, "b");
-    git(upstream, "tag", "v6.30.0");
-    const state = repo();
+  test("fetches from the tracked remote when it is not called origin", () => {
+    const { clone, state } = upstreamAndClone("upstream");
+    const decoy = repo();
+    git(decoy, "init", "-q");
+    commit(decoy, "x");
+    git(clone, "remote", "add", "origin", decoy);
     expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
   });
 
