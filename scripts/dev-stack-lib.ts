@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { renderDeskExtras, type DeskExtras } from "./dev-stack-lanes";
 import { STUDIO_AREA } from "./dev-stack-studio";
@@ -20,6 +21,30 @@ export function checkCortexMinimum(cortexDir: string, minTag: string = MIN_CORTE
     return { ok: false, error: `CORTEX_DIR is at ${found} but Threva needs ${minTag}: update CORTEX_DIR to ${minTag} or later.` };
   }
   return { ok: true, value: found };
+}
+
+export function provideCortex(cortexDir: string, stateDir: string, minTag: string = MIN_CORTEX_TAG): Checked<string> {
+  const current = checkCortexMinimum(cortexDir, minTag);
+  if (current.ok) return { ok: true, value: cortexDir };
+  const git = (...args: string[]) => spawnSync("git", ["-C", cortexDir, ...args], { encoding: "utf8" });
+  const hasTag = () => git("rev-parse", "--verify", "--quiet", `refs/tags/${minTag}^{commit}`);
+  const fetchCommand = `git -C ${cortexDir} fetch --tags`;
+  const cannot = (why: string): Checked<string> => ({ ok: false, error: `Threva needs Cortex ${minTag} or later and ${why}: run ${fetchCommand}, then bun run dev:stack again.` });
+  if (hasTag().status !== 0) {
+    if (git("fetch", "--tags", "--quiet").status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
+    if (hasTag().status !== 0) return cannot("CORTEX_DIR has no such tag even after a fetch");
+  }
+  const tagCommit = hasTag().stdout.trim();
+  const worktree = join(stateDir, `cortex-${minTag}`);
+  if (existsSync(worktree)) {
+    const head = spawnSync("git", ["-C", worktree, "rev-parse", "HEAD"], { encoding: "utf8" });
+    if (head.status === 0 && head.stdout.trim() === tagCommit) return { ok: true, value: worktree };
+    git("worktree", "remove", "--force", worktree);
+  }
+  git("worktree", "prune");
+  const added = git("worktree", "add", "--detach", worktree, minTag);
+  if (added.status !== 0) return cannot(`could not create a worktree at ${worktree}`);
+  return { ok: true, value: worktree };
 }
 
 export interface DevStackPaths {

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { join, resolve } from "node:path";
 import { deskExtras, operatorHome, readOperatorFiles, renderHomeWrapper, wrapperPaths, type DeskExtras, type OperatorFiles } from "./dev-stack-lanes";
 import { seedStudio } from "./dev-stack-studio";
-import { checkCortexMinimum, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
+import { provideCortex, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
 
 const repoDir = resolve(import.meta.dir, "..");
 const resolved = resolvePaths(process.env, repoDir, process.execPath, existsSync);
@@ -42,8 +42,11 @@ function operatorExtras(files: OperatorFiles): DeskExtras {
   return deskExtras(files, wrappers, paths.bun, paths.adaptersDir);
 }
 
+const dirFile = join(paths.stateDir, "cortex.dir");
+let cortexDir = (readable(dirFile)?.trim() ?? "") || paths.cortexDir;
+
 function cortex(args: string[]) {
-  return Bun.spawnSync([paths.bun, "src/cortex.ts", ...args, "--config", configFile], { cwd: paths.cortexDir, env, stdout: "inherit", stderr: "inherit" });
+  return Bun.spawnSync([paths.bun, "src/cortex.ts", ...args, "--config", configFile], { cwd: cortexDir, env, stdout: "inherit", stderr: "inherit" });
 }
 
 function writeStack(p: DevStackPaths, extras: DeskExtras): void {
@@ -79,10 +82,18 @@ async function start(): Promise<void> {
     console.error(`A dev stack may already run (pid file ${pidFile}). Run "bun run dev:stack stop" first.`);
     process.exit(1);
   }
-  const minimum = checkCortexMinimum(paths.cortexDir);
-  if (!minimum.ok) {
-    console.error(minimum.error);
+  const provided = provideCortex(paths.cortexDir, paths.stateDir);
+  if (!provided.ok) {
+    console.error(provided.error);
     process.exit(1);
+  }
+  cortexDir = provided.value;
+  if (cortexDir !== paths.cortexDir) {
+    const install = Bun.spawnSync([paths.bun, "install", "--frozen-lockfile"], { cwd: cortexDir, stdout: "inherit", stderr: "inherit" });
+    if (install.exitCode !== 0) {
+      console.error(`bun install failed in ${cortexDir}; the stack was not started.`);
+      process.exit(1);
+    }
   }
   const files = readOperatorFiles(process.env, readable);
   if (!files.ok) {
@@ -99,9 +110,10 @@ async function start(): Promise<void> {
   const build = Bun.spawnSync(["bun", "run", "build"], { cwd: repoDir, stdout: "inherit", stderr: "inherit" });
   if (build.exitCode !== 0) process.exit(build.exitCode ?? 1);
   const log = openSync(join(paths.stateDir, "logs", "cortex.log"), "a");
-  const child = Bun.spawn([paths.bun, "src/cortex.ts", "start", "--config", configFile], { cwd: paths.cortexDir, env, stdout: log, stderr: log, stdin: "ignore" });
+  const child = Bun.spawn([paths.bun, "src/cortex.ts", "start", "--config", configFile], { cwd: cortexDir, env, stdout: log, stderr: log, stdin: "ignore" });
   child.unref();
   writeFileSync(pidFile, String(child.pid));
+  writeFileSync(dirFile, cortexDir);
   if (!(await waitForDesk(paths.port, 60_000))) {
     console.error(`Cortex did not answer within 60 s. See ${join(paths.stateDir, "logs", "cortex.log")}.`);
     process.exit(1);
@@ -115,7 +127,10 @@ function stop(): void {
     return;
   }
   const result = cortex(["stop"]);
-  if (result.exitCode === 0) rmSync(pidFile);
+  if (result.exitCode === 0) {
+    rmSync(pidFile);
+    rmSync(dirFile, { force: true });
+  }
   else console.error(`cortex stop failed; pid was ${readFileSync(pidFile, "utf8").trim()}.`);
 }
 

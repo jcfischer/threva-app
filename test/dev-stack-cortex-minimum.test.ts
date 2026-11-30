@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import manifest from "../package.json";
-import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG } from "../scripts/dev-stack-lib";
+import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG, provideCortex } from "../scripts/dev-stack-lib";
 
 const dirs: string[] = [];
 function repo(): string {
@@ -87,4 +87,54 @@ test("the e2e job checks out the Cortex and adapter tags the dev stack names, so
   const versions = Bun.spawnSync(["bun", "scripts/stack-versions.ts"], { cwd: join(import.meta.dir, "..") }).stdout.toString();
   expect(versions).toBe(`cortex=${MIN_CORTEX_TAG}\nadapters=${CORTEX_ADAPTERS_TAG}\n`);
   expect(manifest.devDependencies["@the-metafactory/cortex"]).toEndWith(`#${MIN_CORTEX_TAG}`);
+});
+
+describe("provideCortex", () => {
+  function snapshot(dir: string): string {
+    const run = (...a: string[]) => Bun.spawnSync(["git", "-C", dir, ...a]).stdout.toString();
+    return run("status", "--porcelain") + run("rev-parse", "--abbrev-ref", "HEAD") + run("rev-parse", "HEAD");
+  }
+  function upstreamAndClone(): { upstream: string; clone: string; state: string } {
+    const upstream = repo();
+    git(upstream, "init", "-q");
+    commit(upstream, "a");
+    git(upstream, "tag", "v6.29.0");
+    const clone = repo();
+    Bun.spawnSync(["git", "clone", "-q", upstream, clone]);
+    commit(upstream, "b");
+    git(upstream, "tag", "v6.30.0");
+    return { upstream, clone, state: repo() };
+  }
+
+  test("fetches tags and runs the minimum tag from a worktree, leaving CORTEX_DIR as it was", () => {
+    const { clone, state } = upstreamAndClone();
+    const before = snapshot(clone);
+    const r = provideCortex(clone, state, "v6.30.0");
+    expect(r).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
+    if (r.ok) {
+      expect(Bun.spawnSync(["git", "-C", r.value, "describe", "--tags"]).stdout.toString().trim()).toBe("v6.30.0");
+      expect(checkCortexMinimum(r.value, "v6.30.0").ok).toBe(true);
+    }
+    expect(snapshot(clone)).toBe(before);
+    expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
+  });
+
+  test("uses CORTEX_DIR as it is when it is at or past the minimum", () => {
+    const { upstream, state } = upstreamAndClone();
+    expect(provideCortex(upstream, state, "v6.30.0")).toEqual({ ok: true, value: upstream });
+  });
+
+  test("a failed fetch gives one line naming the tag and the command", () => {
+    const dir = repo();
+    git(dir, "init", "-q");
+    commit(dir, "a");
+    git(dir, "remote", "add", "origin", join(dir, "missing"));
+    const r = provideCortex(dir, repo(), "v6.30.0");
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error.split("\n")).toHaveLength(1);
+      expect(r.error).toContain("v6.30.0");
+      expect(r.error).toContain(`git -C ${dir} fetch --tags`);
+    }
+  });
 });
