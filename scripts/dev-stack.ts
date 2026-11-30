@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { join, resolve } from "node:path";
 import { deskExtras, operatorHome, readOperatorFiles, renderHomeWrapper, wrapperPaths, type DeskExtras, type OperatorFiles } from "./dev-stack-lanes";
 import { seedStudio } from "./dev-stack-studio";
-import { provideCortex, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
+import { cortexStartCommand, provideCortex, devEnv, renderCalendar, renderConfig, renderMail, resolvePaths, type DevStackPaths } from "./dev-stack-lib";
 
 const repoDir = resolve(import.meta.dir, "..");
 const resolved = resolvePaths(process.env, repoDir, process.execPath, existsSync);
@@ -88,12 +88,17 @@ async function start(): Promise<void> {
     process.exit(1);
   }
   cortexDir = provided.value;
-  if (cortexDir !== paths.cortexDir) {
+  const installMarker = join(paths.stateDir, "cortex-installed");
+  const headNow = Bun.spawnSync(["git", "-C", cortexDir, "rev-parse", "HEAD"]).stdout.toString().trim();
+  const installKey = `${headNow} ${Bun.version}`;
+  const installed = existsSync(join(cortexDir, "node_modules")) && existsSync(installMarker) && readFileSync(installMarker, "utf8") === installKey;
+  if (cortexDir !== paths.cortexDir && !installed) {
     const install = Bun.spawnSync([paths.bun, "install", "--frozen-lockfile"], { cwd: cortexDir, stdout: "inherit", stderr: "inherit" });
     if (install.exitCode !== 0) {
       console.error(`bun install failed in ${cortexDir}; the stack was not started.`);
       process.exit(1);
     }
+    writeFileSync(installMarker, installKey);
   }
   const files = readOperatorFiles(process.env, readable);
   if (!files.ok) {
@@ -110,7 +115,8 @@ async function start(): Promise<void> {
   const build = Bun.spawnSync(["bun", "run", "build"], { cwd: repoDir, stdout: "inherit", stderr: "inherit" });
   if (build.exitCode !== 0) process.exit(build.exitCode ?? 1);
   const log = openSync(join(paths.stateDir, "logs", "cortex.log"), "a");
-  const child = Bun.spawn([paths.bun, "src/cortex.ts", "start", "--config", configFile], { cwd: cortexDir, env, stdout: log, stderr: log, stdin: "ignore" });
+  const launch = cortexStartCommand(paths.bun, cortexDir, configFile);
+  const child = Bun.spawn(launch.cmd, { cwd: launch.cwd, env, stdout: log, stderr: log, stdin: "ignore" });
   child.unref();
   writeFileSync(pidFile, String(child.pid));
   writeFileSync(dirFile, cortexDir);

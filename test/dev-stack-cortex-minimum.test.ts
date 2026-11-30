@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import manifest from "../package.json";
-import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG, provideCortex } from "../scripts/dev-stack-lib";
+import { checkCortexMinimum, CORTEX_ADAPTERS_TAG, MIN_CORTEX_TAG, cortexStartCommand, provideCortex } from "../scripts/dev-stack-lib";
 
 const dirs: string[] = [];
 function repo(): string {
@@ -114,6 +114,8 @@ describe("provideCortex", () => {
     if (r.ok) {
       expect(Bun.spawnSync(["git", "-C", r.value, "describe", "--tags"]).stdout.toString().trim()).toBe("v6.30.0");
       expect(checkCortexMinimum(r.value, "v6.30.0").ok).toBe(true);
+      expect(cortexStartCommand("bun", r.value, "stack.yaml").cwd).toBe(join(state, "cortex-v6.30.0"));
+      expect(cortexStartCommand("bun", r.value, "stack.yaml").cwd).not.toBe(clone);
     }
     expect(snapshot(clone)).toBe(before);
     expect(provideCortex(clone, state, "v6.30.0")).toEqual({ ok: true, value: join(state, "cortex-v6.30.0") });
@@ -136,5 +138,16 @@ describe("provideCortex", () => {
       expect(r.error).toContain("v6.30.0");
       expect(r.error).toContain(`git -C ${dir} fetch --tags`);
     }
+  });
+
+  test("keeps a stale worktree with local changes instead of deleting it", () => {
+    const { clone, state } = upstreamAndClone();
+    const first = provideCortex(clone, state, "v6.30.0");
+    if (!first.ok) throw new Error(first.error);
+    commit(first.value, "extra");
+    writeFileSync(join(first.value, "scratch.txt"), "mine");
+    const again = provideCortex(clone, state, "v6.30.0");
+    expect(again.ok).toBe(false);
+    expect(Bun.file(join(first.value, "scratch.txt")).size).toBeGreaterThan(0);
   });
 });

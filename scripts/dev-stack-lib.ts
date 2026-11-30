@@ -30,21 +30,29 @@ export function provideCortex(cortexDir: string, stateDir: string, minTag: strin
   const hasTag = () => git("rev-parse", "--verify", "--quiet", `refs/tags/${minTag}^{commit}`);
   const fetchCommand = `git -C ${cortexDir} fetch --tags`;
   const cannot = (why: string): Checked<string> => ({ ok: false, error: `Threva needs Cortex ${minTag} or later and ${why}: run ${fetchCommand}, then bun run dev:stack again.` });
-  if (hasTag().status !== 0) {
-    if (git("fetch", "--tags", "--quiet").status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
-    if (hasTag().status !== 0) return cannot("CORTEX_DIR has no such tag even after a fetch");
+  let tag = hasTag();
+  if (tag.status !== 0) {
+    if (git("fetch", "--no-tags", "--quiet", "origin", `refs/tags/${minTag}:refs/tags/${minTag}`).status !== 0) return cannot("could not fetch tags into CORTEX_DIR");
+    tag = hasTag();
+    if (tag.status !== 0) return cannot("CORTEX_DIR has no such tag even after a fetch");
   }
-  const tagCommit = hasTag().stdout.trim();
+  const tagCommit = tag.stdout.trim();
   const worktree = join(stateDir, `cortex-${minTag}`);
   if (existsSync(worktree)) {
     const head = spawnSync("git", ["-C", worktree, "rev-parse", "HEAD"], { encoding: "utf8" });
     if (head.status === 0 && head.stdout.trim() === tagCommit) return { ok: true, value: worktree };
-    git("worktree", "remove", "--force", worktree);
+    if (git("worktree", "remove", worktree).status !== 0) {
+      return { ok: false, error: `The Cortex worktree ${worktree} is not at ${minTag} and has local changes or cannot be removed: commit or discard them, or remove it with git -C ${cortexDir} worktree remove --force ${worktree}, then bun run dev:stack again.` };
+    }
   }
   git("worktree", "prune");
   const added = git("worktree", "add", "--detach", worktree, minTag);
   if (added.status !== 0) return cannot(`could not create a worktree at ${worktree}`);
   return { ok: true, value: worktree };
+}
+
+export function cortexStartCommand(bun: string, cortexDir: string, configFile: string): { cmd: string[]; cwd: string } {
+  return { cmd: [bun, "src/cortex.ts", "start", "--config", configFile], cwd: cortexDir };
 }
 
 export interface DevStackPaths {
