@@ -69,6 +69,8 @@ The [Desk endpoint model-slot reference](docs/desk-model-slots.md) records the m
 
 The [Claude Code model-adapter reference](docs/desk-claude-json.md) records `desk-claude-json` in adapter release `v0.3.0`, its tools-disabled command contract, and verification for setup's Claude Code login route (node #230, prerequisite for #140).
 
+The [Desk parser endpoint reference](docs/desk-parse-endpoint.md) records `desk-parse` endpoint mode in adapter release `v0.3.0`, its credential and failure behavior, and verification for setup's OpenAI-compatible parser route (node #231, prerequisite for #140).
+
 Without more configuration, the dev stack has no model: the bar falls back to Cortex's built-in rules, and a conversation refuses its first turn. Two files, kept outside this repository, add the models you already use:
 
 - `THREVA_DEV_LANES` names a YAML file with Cortex's `mc.desk.conversations` block. The stack copies it into its config and runs `pi` through a wrapper in `THREVA_DEV_DIR/bin`, so pi uses your own `HOME`, configuration and credentials.
