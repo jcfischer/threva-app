@@ -22,6 +22,7 @@ export function harness(options: { answers: string[]; claude?: boolean; bun?: st
     [`${LIBEXEC}/ui/index.html`, ""],
     [`${LIBEXEC}/adapters/bin/desk-parse.ts`, ""],
     [`${LIBEXEC}/adapters/bin/desk-claude-json.ts`, ""],
+    [`${LIBEXEC}/adapters/src/endpoint-parse.ts`, ""],
   ]);
   if (options.engines !== null) files.set(`${LIBEXEC}/cortex/package.json`, JSON.stringify({ engines: { bun: options.engines ?? ">=1.4.4" } }));
   if (options.existing || options.unfinished) {

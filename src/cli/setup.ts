@@ -53,13 +53,26 @@ export type Provider =
   | { kind: "openai-compatible"; keyName: "OPENAI_API_KEY"; baseUrl: string; chatModel: string; embeddingModel: string | null }
   | { kind: "claude-code" };
 
+export interface EndpointSlot {
+  baseUrl: string;
+  model: string;
+  apiKeyEnv: string;
+}
+
+export interface CommandSlot {
+  command: string[];
+  sourcePolicy: "cloud";
+}
+
+export type ModelSlot = EndpointSlot | CommandSlot;
+
 export interface DeskModels {
   parser: string[];
-  classifier: Record<string, unknown>;
-  digest: Record<string, unknown>;
-  waiting: Record<string, unknown>;
-  filer: Record<string, unknown>;
-  embedder: Record<string, unknown> | null;
+  classifier: ModelSlot;
+  digest: ModelSlot;
+  waiting: ModelSlot;
+  filer: ModelSlot;
+  embedder: EndpointSlot | null;
 }
 
 export interface ModelAdapters {
@@ -189,29 +202,39 @@ export function renderSystem(plan: StackPlan): string {
 
 export function modelWiring(provider: Provider, adapters: ModelAdapters, claudeOnPath: boolean): DeskModels {
   const command = (name: string, args: string[] = []): string[] => [adapters.bun, join(adapters.bin, `${name}.ts`), ...args];
-  const endpoint = (baseUrl: string, model: string, keyName: string): Record<string, unknown> => ({ baseUrl, model, apiKeyEnv: `keychain:${keyName}` });
+  const endpoint = (baseUrl: string, model: string, keyName: string): EndpointSlot => ({ baseUrl, model, apiKeyEnv: `keychain:${keyName}` });
+  const endpointParser = (baseUrl: string, model: string, keyName: string): string[] =>
+    command("desk-parse", ["--base-url", baseUrl, "--model", model, "--key-env", keyName]);
+  const wire = (parser: string[], slot: ModelSlot, embedder: EndpointSlot | null = null): DeskModels =>
+    ({ parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder });
   if (provider.kind === "anthropic") {
     const slot = endpoint(ANTHROPIC_SLOT_BASE_URL, ANTHROPIC_MODEL, provider.keyName);
     const parser = claudeOnPath
       ? command("desk-parse", ["--model", PARSER_MODEL])
-      : command("desk-parse", ["--base-url", ANTHROPIC_SLOT_BASE_URL, "--model", ANTHROPIC_MODEL, "--key-env", provider.keyName]);
-    return { parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder: null };
+      : endpointParser(ANTHROPIC_SLOT_BASE_URL, ANTHROPIC_MODEL, provider.keyName);
+    return wire(parser, slot);
   }
   if (provider.kind === "openai-compatible") {
     const slot = endpoint(provider.baseUrl, provider.chatModel, provider.keyName);
-    const parser = command("desk-parse", ["--base-url", provider.baseUrl, "--model", provider.chatModel, "--key-env", provider.keyName]);
     const embedder = provider.embeddingModel === null ? null : endpoint(provider.baseUrl, provider.embeddingModel, provider.keyName);
-    return { parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder };
+    return wire(endpointParser(provider.baseUrl, provider.chatModel, provider.keyName), slot, embedder);
   }
-  const claudeJson = { command: command("desk-claude-json"), sourcePolicy: "cloud" };
-  return {
-    parser: command("desk-parse", ["--model", PARSER_MODEL]),
-    classifier: claudeJson,
-    digest: claudeJson,
-    waiting: claudeJson,
-    filer: claudeJson,
-    embedder: null,
-  };
+  return wire(command("desk-parse", ["--model", PARSER_MODEL]), { command: command("desk-claude-json"), sourcePolicy: "cloud" });
+}
+
+function adaptersNeeded(provider: Provider, claudeOnPath: boolean): { path: string; message: string }[] {
+  const bin = (name: string): string => join("bin", `${name}.ts`);
+  const reinstall = "Reinstall Threva with brew reinstall threva.";
+  const parserNeedsEndpoint = provider.kind === "openai-compatible" || (provider.kind === "anthropic" && !claudeOnPath);
+  return [
+    { path: bin("desk-parse"), message: `The installed bundle has no desk-parse adapter. ${reinstall}` },
+    ...(parserNeedsEndpoint
+      ? [{ path: join("src", "endpoint-parse.ts"), message: `The installed adapters cannot parse through an endpoint because they are older than v0.3.0. ${reinstall}` }]
+      : []),
+    ...(provider.kind === "claude-code"
+      ? [{ path: bin("desk-claude-json"), message: `The installed bundle has no desk-claude-json adapter. ${reinstall}` }]
+      : []),
+  ];
 }
 
 export function renderStack(plan: StackPlan): string {
@@ -416,11 +439,14 @@ export async function setup(argv: readonly string[], deps: SetupDeps): Promise<n
   const claudeOnPath = deps.which("claude") !== null;
   const { provider, key } = await askProvider(deps, claudeOnPath);
   const adaptersBin = join(libexec, "adapters", "bin");
-  const needed = provider.kind === "claude-code" ? ["desk-parse", "desk-claude-json"] : ["desk-parse"];
-  const missing = needed.find((name) => deps.readFile(join(adaptersBin, `${name}.ts`)) === null);
+  const adaptersDir = join(libexec, "adapters");
+  const missing = adaptersNeeded(provider, claudeOnPath).find((needed) => deps.readFile(join(adaptersDir, needed.path)) === null);
   if (missing !== undefined) {
-    deps.say(`The installed bundle has no ${missing} adapter. Reinstall Threva with brew reinstall threva.`);
+    deps.say(missing.message);
     return 1;
+  }
+  if (provider.kind === "anthropic" && claudeOnPath) {
+    deps.say("The bar parser runs desk-parse through your Claude Code login with model haiku. The four model slots use your Anthropic API key.");
   }
   const ntfyUrl = await askPush(deps);
 

@@ -9,6 +9,12 @@ const parser = (...args: string[]) => [BUN, `${ADAPTERS}/desk-parse.ts`, ...args
 const anthropicSlot = { baseUrl: "https://api.anthropic.com/v1", model: "claude-haiku-5-5", apiKeyEnv: "keychain:ANTHROPIC_API_KEY" };
 const stackOf = (h: ReturnType<typeof harness>) => JSON.parse(h.files.get(join(stackDir, "stacks", "threva.yaml")) ?? "");
 const deskOf = (h: ReturnType<typeof harness>) => stackOf(h).mc.desk;
+const expectSlots = (desk: Record<string, any>, slot: unknown) => {
+  expect(desk.mail.classifier).toEqual(slot);
+  expect(desk.mail.digest.model).toEqual(slot);
+  expect(desk.mail.waiting.model).toEqual(slot);
+  expect(desk.studio.filer).toEqual(slot);
+};
 
 describe("threva setup", () => {
   test("writes the config-split stack with the bundle defaults and stores the Anthropic key only in the Keychain", async () => {
@@ -55,12 +61,10 @@ describe("threva setup", () => {
     expect(await setup([], h.deps)).toBe(0);
     const desk = deskOf(h);
     expect(desk.ask.parser).toEqual(parser("--model", "haiku"));
-    expect(desk.mail.classifier).toEqual(anthropicSlot);
-    expect(desk.mail.digest.model).toEqual(anthropicSlot);
-    expect(desk.mail.waiting.model).toEqual(anthropicSlot);
-    expect(desk.studio.filer).toEqual(anthropicSlot);
+    expectSlots(desk, anthropicSlot);
     expect(desk.mail.embedder).toBeUndefined();
     expect(desk.ruling).toBeUndefined();
+    expect(h.said).toContain("The bar parser runs desk-parse through your Claude Code login with model haiku. The four model slots use your Anthropic API key.");
   });
 
   test("the Anthropic parser falls back to the endpoint when claude is not installed", async () => {
@@ -74,10 +78,7 @@ describe("threva setup", () => {
     expect(await setup([], without.deps)).toBe(0);
     const slot = { baseUrl: "https://llm.example.org/v1", model: "gpt-6.1-sol", apiKeyEnv: "keychain:OPENAI_API_KEY" };
     const desk = deskOf(without);
-    expect(desk.mail.classifier).toEqual(slot);
-    expect(desk.mail.digest.model).toEqual(slot);
-    expect(desk.mail.waiting.model).toEqual(slot);
-    expect(desk.studio.filer).toEqual(slot);
+    expectSlots(desk, slot);
     expect(desk.mail.embedder).toBeUndefined();
     expect(desk.ask.parser).toEqual(parser("--base-url", "https://llm.example.org/v1", "--model", "gpt-6.1-sol", "--key-env", "OPENAI_API_KEY"));
 
@@ -100,10 +101,7 @@ describe("threva setup", () => {
     expect(await setup([], h.deps)).toBe(0);
     const desk = deskOf(h);
     const slot = { command: [BUN, `${ADAPTERS}/desk-claude-json.ts`], sourcePolicy: "cloud" };
-    expect(desk.mail.classifier).toEqual(slot);
-    expect(desk.mail.digest.model).toEqual(slot);
-    expect(desk.mail.waiting.model).toEqual(slot);
-    expect(desk.studio.filer).toEqual(slot);
+    expectSlots(desk, slot);
     expect(desk.ask.parser).toEqual(parser("--model", "haiku"));
     expect(desk.mail.embedder).toBeUndefined();
     expect(desk.ruling).toBeUndefined();
@@ -124,6 +122,36 @@ describe("threva setup", () => {
     expect(h.said.at(-1)).toContain("desk-parse adapter");
     expect(writtenText(h.files)).toBe("");
     expect(h.calls.some((c) => c.tool === "security")).toBe(false);
+  });
+
+  test("adapters older than v0.3.0 that cannot parse through an endpoint stop setup before it writes anything", async () => {
+    const endpoint = harness({ answers: ["2", "https://llm.example.org/v1/", KEY, "gpt-6.1-sol", "", ""] });
+    endpoint.files.delete(`${LIBEXEC}/adapters/src/endpoint-parse.ts`);
+    expect(await setup([], endpoint.deps)).toBe(1);
+    expect(endpoint.said.at(-1)).toBe("The installed adapters cannot parse through an endpoint because they are older than v0.3.0. Reinstall Threva with brew reinstall threva.");
+    expect(writtenText(endpoint.files)).toBe("");
+    expect(endpoint.calls.some((c) => c.tool === "security")).toBe(false);
+
+    const anthropic = harness({ answers: ["1", KEY, ""] });
+    anthropic.files.delete(`${LIBEXEC}/adapters/src/endpoint-parse.ts`);
+    expect(await setup([], anthropic.deps)).toBe(1);
+    expect(anthropic.said.at(-1)).toContain("older than v0.3.0");
+    expect(writtenText(anthropic.files)).toBe("");
+  });
+
+  test("the Anthropic parser through the Claude CLI needs no endpoint support, so such a bundle still sets up", async () => {
+    const h = harness({ answers: ["1", KEY, ""], claude: true });
+    h.files.delete(`${LIBEXEC}/adapters/src/endpoint-parse.ts`);
+    expect(await setup([], h.deps)).toBe(0);
+    expect(deskOf(h).ask.parser).toEqual(parser("--model", "haiku"));
+  });
+
+  test("a Claude Code login without desk-claude-json adapter stops before it writes anything", async () => {
+    const h = harness({ answers: ["3", ""], claude: true });
+    h.files.delete(`${ADAPTERS}/desk-claude-json.ts`);
+    expect(await setup([], h.deps)).toBe(1);
+    expect(h.said.at(-1)).toBe("The installed bundle has no desk-claude-json adapter. Reinstall Threva with brew reinstall threva.");
+    expect(writtenText(h.files)).toBe("");
   });
 
   test("offers the Claude Code login only when claude is on PATH, and stores nothing for it", async () => {
