@@ -7,3 +7,14 @@ export async function askUntil(deps: Pick<SetupDeps, "ask" | "say">, question: s
     deps.say(hint);
   }
 }
+
+const MODEL_NAME = /^\S+$/;
+
+export function askModelName(deps: Pick<SetupDeps, "ask" | "say">, question: string): Promise<string> {
+  return askUntil(deps, question, (answer) => MODEL_NAME.test(answer), "Type the model name on one line.");
+}
+
+export async function askOptionalModelName(deps: Pick<SetupDeps, "ask" | "say">, question: string): Promise<string | null> {
+  const answer = await askUntil(deps, question, (value) => value === "" || MODEL_NAME.test(value), "Type the model name on one line, or leave it empty.");
+  return answer === "" ? null : answer;
+}

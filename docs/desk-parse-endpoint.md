@@ -61,4 +61,4 @@ Ollama used the endpoint command above without `--key-env`. Claude used `desk-pa
 
 Setup decision #140 can use the released command for its endpoint parser route. The process receives Cortex's parser request on stdin and needs the selected model at the configured endpoint. For authenticated endpoints, the launcher supplies the key through the variable named by `--key-env`.
 
-The bundle's documented adapter pin remains `v0.2.0`, which lacks endpoint mode. Wiring setup and updating the Homebrew resource to a release containing this implementation remain part of the consuming setup and bundle work.
+Node #232 raised the bundle's documented adapter pin to `v0.3.0` (`CORTEX_ADAPTERS_TAG` in `scripts/dev-stack-lib.ts`) and wires endpoint mode into the bar parser for the Anthropic key and OpenAI-compatible providers. The resource bump in the Homebrew formula of `jcfischer/homebrew-threva` to the archive above remains part of the consuming bundle work, and that formula lives outside this repository. `threva setup` therefore refuses a bundle that lacks `src/endpoint-parse.ts`, which is the file this release adds, before it writes any config.

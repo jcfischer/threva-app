@@ -60,4 +60,4 @@ The synthetic request on stdin was:
 
 Setup decision #140 can use the released `bin/desk-claude-json.ts` through the installed Bun for the four command-form model slots. The process needs `claude` on PATH and access to the person's Claude Code login. Cortex supplies cloud consent through `sourcePolicy` and supplies the slot-specific messages.
 
-The bundle's documented adapter pin is still `v0.2.0`, which lacks this command. Wiring setup and updating the Homebrew resource to a release containing `desk-claude-json` remain part of the consuming setup and bundle work. This prerequisite records the available release and its verified command contract.
+Node #232 raised the bundle's documented adapter pin to `v0.3.0` (`CORTEX_ADAPTERS_TAG` in `scripts/dev-stack-lib.ts`) and wires `desk-claude-json` into the four model slots for the Claude Code login. The Homebrew formula in `jcfischer/homebrew-threva` carries that pin as a resource and lives outside this repository, so `threva setup` refuses a bundle without `bin/desk-claude-json.ts` instead of writing slots that would fail at run time. This prerequisite records the release and its verified command contract.
