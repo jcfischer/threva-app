@@ -313,8 +313,14 @@ test("reconfigure replaces the calendar source and writers and drops the reminde
   const which = h.deps.which;
   h.deps.which = path => path === reminders ? path : which(path);
   const adapter = h.deps.adapter;
-  h.deps.adapter = async argv => argv[0] === reminders ? { status: 3, stdout: "", stderr: "" } : adapter(argv);
+  const probed: string[][] = [];
+  h.deps.adapter = async argv => {
+    if (argv[0] !== reminders) return adapter(argv);
+    probed.push(argv);
+    return { status: 3, stdout: "", stderr: "" };
+  };
   expect(await setup(["--reconfigure"], h.deps)).toBe(0);
+  expect(probed).toEqual([[reminders, "--check-access"]]);
   const desk = JSON.parse(h.files.get(stack) ?? "").mc.desk;
   expect(desk.sources.filter((s: { id: string }) => s.id === "calendar")).toEqual([{ id: "calendar", command: [calendar, "--days", "5"] }]);
   expect(desk.ask.writers).toEqual({ calendar: [calendar, "--create"] });
