@@ -302,3 +302,20 @@ test("asks again for a From address wrapped in angle brackets", async () => {
   expect(from.length).toBe(2);
   expect(JSON.parse(h.files.get(config) ?? "").accounts.personal.from.email).toBe(address);
 });
+
+test("reconfigure replaces the calendar source and writers and drops the reminder writer when access is refused", async () => {
+  const reminders = join(PREFIX, "var", "threva", "bin", "desk-reminders-mac");
+  const h = installed({ existing: true, answers: ["1", KEY, "", ...answers(name, [good])] });
+  h.files.set(stack, JSON.stringify({ mc: { port: 8767, desk: {
+    sources: [{ id: "calendar", command: ["old-calendar"] }],
+    ask: { writers: { calendar: ["old-calendar"], reminder: ["old-reminders"] } },
+  } } }));
+  const which = h.deps.which;
+  h.deps.which = path => path === reminders ? path : which(path);
+  const adapter = h.deps.adapter;
+  h.deps.adapter = async argv => argv[0] === reminders ? { status: 3, stdout: "", stderr: "" } : adapter(argv);
+  expect(await setup(["--reconfigure"], h.deps)).toBe(0);
+  const desk = JSON.parse(h.files.get(stack) ?? "").mc.desk;
+  expect(desk.sources.filter((s: { id: string }) => s.id === "calendar")).toEqual([{ id: "calendar", command: [calendar, "--days", "5"] }]);
+  expect(desk.ask.writers).toEqual({ calendar: [calendar, "--create"] });
+});
