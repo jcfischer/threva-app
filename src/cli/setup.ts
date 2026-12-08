@@ -50,13 +50,13 @@ export interface SetupDeps {
 
 export type Provider =
   | { kind: "anthropic"; keyName: "ANTHROPIC_API_KEY" }
-  | { kind: "openai-compatible"; keyName: "OPENAI_API_KEY"; baseUrl: string; chatModel: string; embeddingModel: string | null }
+  | { kind: "openai-compatible"; keyName: "OPENAI_API_KEY" | null; baseUrl: string; chatModel: string; embeddingModel: string | null }
   | { kind: "claude-code" };
 
 export interface EndpointSlot {
   baseUrl: string;
   model: string;
-  apiKeyEnv: string;
+  apiKeyEnv?: string;
 }
 
 export interface CommandSlot {
@@ -171,6 +171,14 @@ export function bunMeetsEngines(cortexPackageJson: string | null, bunVersion: st
   return { ok: true, value: range };
 }
 
+export function isLoopbackUrl(raw: string): boolean {
+  try {
+    return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(raw).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isEndpointUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
@@ -184,7 +192,7 @@ function inferenceBlock(provider: Provider): Record<string, unknown> {
   if (provider.kind === "anthropic") {
     return { providers: { anthropic: { protocol: "anthropic-messages", baseUrl: ANTHROPIC_BASE_URL, apiKey: `env:${provider.keyName}` } } };
   }
-  if (provider.kind === "openai-compatible") {
+  if (provider.kind === "openai-compatible" && provider.keyName !== null) {
     return { providers: { "openai-compatible": { protocol: "openai-chat-completions", baseUrl: provider.baseUrl, apiKey: `env:${provider.keyName}` } } };
   }
   return {};
@@ -202,9 +210,10 @@ export function renderSystem(plan: StackPlan): string {
 
 export function modelWiring(provider: Provider, adapters: ModelAdapters, claudeOnPath: boolean): DeskModels {
   const command = (name: string, args: string[] = []): string[] => [adapters.bun, join(adapters.bin, `${name}.ts`), ...args];
-  const endpoint = (baseUrl: string, model: string, keyName: string): EndpointSlot => ({ baseUrl, model, apiKeyEnv: `keychain:${keyName}` });
-  const endpointParser = (baseUrl: string, model: string, keyName: string): string[] =>
-    command("desk-parse", ["--base-url", baseUrl, "--model", model, "--key-env", keyName]);
+  const endpoint = (baseUrl: string, model: string, keyName: string | null): EndpointSlot =>
+    keyName === null ? { baseUrl, model } : { baseUrl, model, apiKeyEnv: `keychain:${keyName}` };
+  const endpointParser = (baseUrl: string, model: string, keyName: string | null): string[] =>
+    command("desk-parse", ["--base-url", baseUrl, "--model", model, ...(keyName === null ? [] : ["--key-env", keyName])]);
   const wire = (parser: string[], slot: ModelSlot, embedder: EndpointSlot | null = null): DeskModels =>
     ({ parser, classifier: slot, digest: slot, waiting: slot, filer: slot, embedder });
   if (provider.kind === "anthropic") {
@@ -275,7 +284,7 @@ export const PERSONA_TEXT = "# Threva\n\nYou are the assistant inside Threva, a 
 async function choose(deps: SetupDeps, claudeOnPath: boolean): Promise<Provider["kind"]> {
   const options: { kind: Provider["kind"]; label: string }[] = [
     { kind: "anthropic", label: "An Anthropic API key" },
-    { kind: "openai-compatible", label: "An OpenAI-compatible endpoint (base URL and key)" },
+    { kind: "openai-compatible", label: "An OpenAI-compatible endpoint, such as a local model server (base URL and key)" },
     ...(claudeOnPath ? [{ kind: "claude-code" as const, label: "Your Claude Code login" }] : []),
   ];
   deps.say("Which model should Threva use?");
@@ -295,10 +304,14 @@ async function askProvider(deps: SetupDeps, claudeOnPath: boolean): Promise<{ pr
     return { provider: { kind, keyName: "ANTHROPIC_API_KEY" }, key };
   }
   const baseUrl = await askUntil(deps, "Base URL (for example https://api.example.com/v1): ", isEndpointUrl, "Give an https URL, or http on 127.0.0.1 or localhost.");
-  const key = await askUntil(deps, "API key: ", isKey, "Paste the key on one line.", true);
+  const local = isLoopbackUrl(baseUrl);
+  const key = local
+    ? await askUntil(deps, "API key (leave empty when the local server needs none): ", (a) => a === "" || isKey(a), "Paste the key on one line, or leave it empty.", true)
+    : await askUntil(deps, "API key: ", isKey, "Paste the key on one line.", true);
   const chatModel = await askModelName(deps, "Chat model name: ");
   const embeddingModel = await askOptionalModelName(deps, "Embedding model name for similar mail (leave empty to skip): ");
-  return { provider: { kind, keyName: "OPENAI_API_KEY", baseUrl: baseUrl.replace(/\/+$/, ""), chatModel, embeddingModel }, key };
+  const keyName = key === "" ? null : "OPENAI_API_KEY";
+  return { provider: { kind, keyName, baseUrl: baseUrl.replace(/\/+$/, ""), chatModel, embeddingModel }, key: key === "" ? null : key };
 }
 
 async function askPush(deps: SetupDeps): Promise<string | null> {
@@ -445,12 +458,15 @@ export async function setup(argv: readonly string[], deps: SetupDeps): Promise<n
     deps.say(missing.message);
     return 1;
   }
+  if (provider.kind === "openai-compatible" && provider.keyName === null) {
+    deps.say(`The model slots and the bar parser call ${provider.baseUrl} without a key.`);
+  }
   if (provider.kind === "anthropic" && claudeOnPath) {
     deps.say("The bar parser runs desk-parse through your Claude Code login with model haiku. The four model slots use your Anthropic API key.");
   }
   const ntfyUrl = await askPush(deps);
 
-  if (key !== null && provider.kind !== "claude-code") {
+  if (key !== null && provider.kind !== "claude-code" && provider.keyName !== null) {
     const stored = await deps.security(["add-generic-password", "-U", "-s", `${KEYCHAIN_SERVICE_PREFIX}${provider.keyName}`, "-a", deps.user, "-w", key]);
     if (stored.status !== 0) {
       deps.say(`The key could not be stored in the Keychain: ${firstLine(stored)}. Setup changed nothing.`);
