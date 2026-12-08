@@ -364,6 +364,16 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .week-event{overflow-wrap:anywhere}
 .week-row{background:var(--wait-soft);color:var(--wait);border:0;border-radius:6px;padding:4px 7px;text-align:left;font:inherit;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
 .week-margin{display:block;font-size:12px;font-weight:400;margin-top:3px}
+.week-item{display:flex;flex-direction:column;gap:2px;min-width:0}
+.week-item .week-row{width:100%}
+.source-mark{font-size:11px;padding:0 7px;vertical-align:middle;margin-left:6px}
+.source-link{font-size:12px;white-space:nowrap;color:var(--accent);margin-left:8px}
+.week-source{padding-left:7px}
+.source-line{margin:0;display:flex;gap:8px;align-items:center}
+.source-line .source-mark,.source-line .source-link,.week-item .source-link,.row .source-link{margin-left:0}
+.source-note{white-space:normal}
+.time-source{margin-bottom:8px}
+.time-source p{margin:0}
 .time-margin{position:relative;display:inline-block}
 .time-popover{position:absolute;z-index:3;right:0;top:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:240px;max-width:min(340px,80vw);box-shadow:0 4px 18px #0002}
 .time-form,.time-fields{display:flex;flex-direction:column;gap:8px}

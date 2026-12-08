@@ -13,6 +13,8 @@ import { ThreadPage } from "./thread-page";
 import { TimeMargin, TimeSection, type SaveTime } from "./time-popover";
 import { timeDetails } from "./time-edit";
 import { projectRowState, relativeDay, rowCounts, rowState, rowTime } from "./time";
+import { Markdown } from "../markdown";
+import { SourceLink, SourceMark, sourceName, type External } from "../source-mark";
 
 const inMemory = (): PlaceStore => {
   const kept = new Map<string, string>();
@@ -33,8 +35,11 @@ function TitleLink({ href, text, className }: { href: SafeHref; text: string; cl
   return <a className={className} href={href} target="_blank" rel="noreferrer">{text}</a>;
 }
 
-function OutlineTitle({ title, openLabel, onOpen }: { title: string; openLabel: string; onOpen: () => void }) {
+function OutlineTitle({ title, openLabel, onOpen, external }: { title: string; openLabel: string; onOpen: () => void; external?: External }) {
   const parts = titleParts(title);
+  if (external) return <span className="outline-title">
+    <button type="button" className="linkq" onClick={onOpen}>{title}</button><SourceMark external={external} /><SourceLink external={external} />
+  </span>;
   if (!parts.some(part => part.href)) return <button type="button" className="linkq outline-title" onClick={onOpen}>{title}</button>;
   let first = true;
   return <span className="outline-title">
@@ -265,7 +270,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
           }}>{t("everything.remove")}</button>}
         </div>
       </details>}
-      <OutlineTitle title={row.title} openLabel={t("everything.openRow")} onOpen={() => openRow(row.id)} />
+      <OutlineTitle title={row.title} openLabel={t("everything.openRow")} onOpen={() => openRow(row.id)} external={row.external} />
       {project ? <span className="faint">{t("thread.with", { name })}{project.openNotes !== null && ` · ${tn("thread.openNotes", project.openNotes)}`}</span> : area || row.children.length ? summary(row) : <span className="outline-margin"><TimeMargin row={row} margin={time.margin} className={time.warning ? "outline-warning" : "faint"} onSave={saveTime(row)} /></span>}
       <span className="outline-page">{project ? project.state === "parked" ? t("thread.putAway") : "" : pageLine(row.note, i18n)}</span>
       {!area && !project && <button type="button" className="btn quiet" disabled={busy} onClick={() => { void change(day, { op: row.done ? "outline-reopen" : "outline-complete", revision: day.revision, id: row.id, confirm: true }); }}>{t(row.done ? "everything.reopen" : "everything.done")}</button>}
@@ -283,8 +288,13 @@ export function EverythingView({ client, active = true, initialDay = null, openR
       <span className="faint">{t("everything.importance", { value: current.weight })}</span>
       {share ? <><div className="balbar" aria-hidden="true"><i style={{ width: `${Math.round(share.actualShare * 100)}%` }} /><b style={{ left: `${Math.round(share.targetShare * 100)}%` }} /></div><span className="faint">{t("everything.share", { actual: Math.round(share.actualShare * 100), target: Math.round(share.targetShare * 100) })}</span></> : <span className="faint">{t("everything.shareUnavailable")}</span>}
     </div>}
+    {current.external && <p className="source-line"><SourceMark external={current.external} /><SourceLink external={current.external} /></p>}
     {hasPage && <TimeSection key={`time-${current.id}`} row={current} onSave={saveTime(current)} />}
-    {hasPage && <NotePage key={current.id} row={current} text={pageText}
+    {hasPage && current.external && <section className="source-note" aria-label={t("note.label", { title: current.title })}>
+      {current.note?.trim() ? <Markdown text={current.note} /> : null}
+      <p className="faint">{t("source.noteSetIn", { source: sourceName(current.external) })}</p>
+    </section>}
+    {hasPage && !current.external && <NotePage key={current.id} row={current} text={pageText}
       place={keptPlace(store, current.id, pageText.length)}
       notice={notice?.row === current.id ? notice : null}
       clean={clean}

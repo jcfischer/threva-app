@@ -103,6 +103,11 @@ export const de: Messages = {
   "time.mode.completion": "ab dem Erledigen",
   "time.save": "Speichern",
   "time.cancel": "Abbrechen",
+  "time.due": "Fällig {date}",
+  "time.noDue": "Kein Fälligkeitsdatum",
+  "source.open": "In {source} öffnen",
+  "source.dueSetIn": "Das Fälligkeitsdatum kommt aus {source}.",
+  "source.noteSetIn": "Titel und Notiz kommen aus {source}. Ändere sie dort.",
 
   "note.label": "Seite von {title}",
   "note.placeholder": "Schreib auf diese Seite…",

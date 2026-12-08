@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { OutlineRow } from "@desk/types";
 import { useI18n } from "../i18n";
+import { sourceName } from "../source-mark";
 import { draftOf, isChanged, NEW_REPEAT, type RepeatDraft, type RepeatMode, type RepeatUnit, type TimeDraft } from "./time-edit";
 
 export type SaveTime = (draft: TimeDraft) => Promise<string | null>;
@@ -40,6 +41,16 @@ export function TimeFields({ draft, disabled, onDraft }: { draft: TimeDraft; dis
   </div>;
 }
 
+function SourceDue({ row }: { row: OutlineRow }) {
+  const { t, locale } = useI18n();
+  if (!row.external) return null;
+  const due = row.dueDate ? t("time.due", { date: new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${row.dueDate}T12:00:00Z`)) }) : t("time.noDue");
+  return <div className="time-source">
+    <p>{due}</p>
+    <p className="faint">{t("source.dueSetIn", { source: sourceName(row.external) })}</p>
+  </div>;
+}
+
 const valid = (draft: TimeDraft) => !draft.repeat || (Number.isInteger(draft.repeat.interval) && draft.repeat.interval >= 1);
 
 export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; onSave: SaveTime; onDone?: () => void; onCancel?: () => void }) {
@@ -69,6 +80,7 @@ export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; o
     else setError(message);
   };
   return <form className="time-form" onSubmit={event => { event.preventDefault(); if (changed && valid(draft) && !busy) void save(); }}>
+    <SourceDue row={row} />
     <TimeFields draft={draft} disabled={busy} onDraft={next => { setDraft(next); setError(null); }} />
     {error && <p className="faint time-error" role="alert">{error}</p>}
     <div className="row">
