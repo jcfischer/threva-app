@@ -64,7 +64,7 @@ export type DeskAgents = CortexDeskView["agents"];
 export type DoneEntry = DeskAutonomy["done"][number];
 export type AreaShare = Pick<AreaReview, "areaId" | "targetShare" | "actualShare">;
 export interface TodayTask {
-  task: Pick<OutlineNode, "id" | "title">;
+  task: Pick<OutlineNode, "id" | "title" | "external">;
   areaTitle: string;
 }
 export type TodayWin = MyDayView["wins"][number];

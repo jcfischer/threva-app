@@ -101,6 +101,11 @@ export const en = {
   "time.mode.completion": "from when it’s done",
   "time.save": "Save",
   "time.cancel": "Cancel",
+  "time.due": "Due {date}",
+  "time.noDue": "No due date",
+  "source.open": "Open in {source}",
+  "source.dueSetIn": "The due date is set in {source}.",
+  "source.noteSetIn": "The title and note are set in {source}. Change them there.",
 
   "note.label": "Page of {title}",
   "note.placeholder": "Write on this page…",

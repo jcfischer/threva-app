@@ -2,6 +2,7 @@ import { safeHref } from "@desk/safe-link";
 import { useState } from "react";
 import type { DeskItem, TodayTask } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
+import { SourceLink, SourceMark } from "../source-mark";
 import { actionText, linkText } from "../i18n/served";
 import { taskDone } from "../queue/keys";
 import { useAct, useQueue } from "./act";
@@ -115,11 +116,12 @@ export function TaskCard({ task }: { task: TodayTask }) {
   const { busy, error, perform } = useAct(taskDone(task));
   return (
     <Card eyebrow={task.areaTitle || t("card.task.eyebrow")}>
-      <span className="q">{task.task.title}</span>
+      <span className="q">{task.task.title}{task.task.external && <> <SourceMark external={task.task.external} /></>}</span>
       <div className="row">
         <button type="button" className="btn pri" disabled={busy} onClick={perform}>
           {t("card.task.done")}
         </button>
+        <SourceLink external={task.task.external} className="btn quiet" />
       </div>
       <ErrorLine error={error} />
     </Card>

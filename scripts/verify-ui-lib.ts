@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { DeskView, StudioList } from "../src/ui/api/types";
+import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
 import type { Page } from "playwright-core";
 
 export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
@@ -277,6 +277,66 @@ export const journeys = {
     await page.getByRole("alert").filter({ hasText: "The Desk could not be read." }).waitFor();
     await page.getByRole("button", { name: /Prepare the week review/ }).waitFor();
     await shot("week-desk-unavailable");
+  },
+  tana: async (page, shot) => {
+    await showsThreva(page);
+    const syncedAt = new Date().toISOString();
+    const url = "https://app.tana.inc/?nodeid=verifyTanaNode";
+    const title = "Call the printer (Tana fixture)";
+    let due = "";
+    const tanaRow = (): OutlineRow => ({ id: "ext:tana:verifyTanaNode", title, weight: 50, ordering: "parallel", children: [], note: "Ask about the **proof** for the flyer.", dueDate: due, external: { source: "tana", url, syncedAt } });
+    await page.route("**/api/desk/my-day", async route => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const day = await response.json() as MyDayOutline;
+      due = day.date;
+      const work = day.outline.children.find(area => area.id === "area:work") ?? day.outline.children.at(0);
+      if (!work) throw new Error("The stack's outline has no area to put the Tana fixture in.");
+      work.children.push({ id: "ext-group:tana", title: "From Tana", weight: 50, ordering: "parallel", children: [tanaRow()], external: { source: "tana", syncedAt } });
+      await route.fulfill({ response, json: day });
+    });
+    const read = await page.request.get(new URL("/api/desk/my-day", page.url()).href);
+    due = (await read.json() as MyDayOutline).date;
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      const date = desk.myDay?.date ?? due;
+      await route.fulfill({ response, json: { ...desk, items: [], mailSweeps: [], mailDigests: [], myDay: { ...desk.myDay, date, items: [{ task: tanaRow(), areaTitle: "Work" }] } } });
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const card = page.locator(".card").filter({ hasText: title });
+    for (let skipped = 0; !(await card.isVisible()) && skipped < 30; skipped += 1) {
+      await page.getByRole("button", { name: "Not now", exact: true }).click();
+    }
+    await card.waitFor();
+    await card.locator(".source-mark").getByText("Tana", { exact: true }).waitFor();
+    const cardLink = card.getByRole("link", { name: "Open in Tana", exact: true });
+    if (await cardLink.getAttribute("href") !== url) throw new Error("The Day card's Open in Tana link does not point at the row's url.");
+    await shot("day-tana-card");
+    await switchView(page, "Everything");
+    await loaded(page, "Loading your outline…");
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    await page.getByRole("button", { name: "From Tana", exact: true }).click();
+    const row = page.locator('[data-row="ext:tana:verifyTanaNode"]');
+    await row.locator(".source-mark").getByText("Tana", { exact: true }).waitFor();
+    if (await row.getByRole("link", { name: "Open in Tana", exact: true }).getAttribute("href") !== url) throw new Error("The Everything row's Open in Tana link does not point at the row's url.");
+    await shot("everything-tana-row");
+    await row.getByRole("button", { name: `Change the time of ${title}`, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `Time of ${title}`, exact: true });
+    await dialog.getByText("The due date is set in Tana.", { exact: true }).waitFor();
+    await shot("everything-tana-time");
+    await page.keyboard.press("Escape");
+    await row.getByRole("button", { name: title, exact: true }).click();
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.getByText("The title and note are set in Tana. Change them there.", { exact: true }).waitFor();
+    if (await page.locator(".note-page").count() !== 0) throw new Error("A Tana row's page offers the note editor.");
+    await shot("everything-tana-page");
+    await switchView(page, "Week");
+    await loaded(page, "Loading your week…");
+    const item = page.locator(".week-item").filter({ hasText: title }).first();
+    await item.locator(".source-mark").getByText("Tana", { exact: true }).waitFor();
+    await shot("week-tana");
   },
   everything: async (page, shot) => {
     await showsThreva(page);

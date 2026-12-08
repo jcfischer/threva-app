@@ -3,6 +3,7 @@ import type { DeskClient } from "@desk/client";
 import type { MyDayOutline } from "@desk/types";
 import type { DeskState } from "../queue/use-desk";
 import { useI18n } from "../i18n";
+import { SourceLink, SourceMark } from "../source-mark";
 import { dateInZone, weekColumns, type WeekColumn } from "./columns";
 
 export function WeekGrid({ columns, timeZone, onOpenRow }: { columns: readonly WeekColumn[]; timeZone?: string; onOpenRow: (id: string) => void }) {
@@ -14,7 +15,10 @@ export function WeekGrid({ columns, timeZone, onOpenRow }: { columns: readonly W
       <h2>{heading.format(new Date(`${column.date}T12:00:00Z`))}{index === 0 && <span> · {t("week.today")}</span>}</h2>
       {column.events.map(event => <p className="week-event" key={event.key}><span className="tm">{event.kind === "all-day" ? t("day.allDay") : time.format(new Date(event.at))}</span> {event.title}</p>)}
       {column.events.length === 0 && <p className="faint">{t("week.empty")}</p>}
-      {column.rows.map(({ row, margin }) => <button type="button" className="week-row" key={row.id} onClick={() => { onOpenRow(row.id); }}><span>{row.title}</span><span className="week-margin">{margin}</span></button>)}
+      {column.rows.map(({ row, margin }) => <div className="week-item" key={row.id}>
+        <button type="button" className="week-row" onClick={() => { onOpenRow(row.id); }}><span>{row.title}</span>{row.external && <> <SourceMark external={row.external} /></>}<span className="week-margin">{margin}</span></button>
+        <SourceLink external={row.external} className="source-link week-source" />
+      </div>)}
     </section>)}
   </div></div><p className="faint">{t("week.hint")}</p></>;
 }
