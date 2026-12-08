@@ -366,10 +366,11 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .week-margin{display:block;font-size:12px;font-weight:400;margin-top:3px}
 .week-item{display:flex;flex-direction:column;gap:2px;min-width:0}
 .week-item .week-row{width:100%}
-.source-mark{font-size:11px;padding:0 7px;vertical-align:middle}
-.source-link{font-size:12px;white-space:nowrap;color:var(--accent)}
+.source-mark{font-size:11px;padding:0 7px;vertical-align:middle;margin-left:6px}
+.source-link{font-size:12px;white-space:nowrap;color:var(--accent);margin-left:8px}
 .week-source{padding-left:7px}
 .source-line{margin:0;display:flex;gap:8px;align-items:center}
+.source-line .source-mark,.source-line .source-link,.week-item .source-link,.row .source-link{margin-left:0}
 .source-note{white-space:normal}
 .time-source{margin-bottom:8px}
 .time-source p{margin:0}

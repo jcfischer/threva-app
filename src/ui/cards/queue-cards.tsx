@@ -116,7 +116,7 @@ export function TaskCard({ task }: { task: TodayTask }) {
   const { busy, error, perform } = useAct(taskDone(task));
   return (
     <Card eyebrow={task.areaTitle || t("card.task.eyebrow")}>
-      <span className="q">{task.task.title}{task.task.external && <> <SourceMark external={task.task.external} /></>}</span>
+      <span className="q">{task.task.title}<SourceMark external={task.task.external} /></span>
       <div className="row">
         <button type="button" className="btn pri" disabled={busy} onClick={perform}>
           {t("card.task.done")}

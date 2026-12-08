@@ -45,6 +45,8 @@ export function seededApp(client: MemoryClient, {
 }
 
 export const TANA_URL = "https://app.tana.inc/?nodeid=tanaNode1";
+const SYNCED_AT = "2026-11-13T08:00:00Z";
+const TANA_EXTERNAL = { source: "tana", url: TANA_URL, syncedAt: SYNCED_AT };
 
 export function tanaDay(): MyDayOutline {
   const row = (id: string, title: string, extra: Partial<OutlineRow> = {}): OutlineRow => ({ id, title, weight: 50, ordering: "parallel", children: [], ...extra });
@@ -52,9 +54,9 @@ export function tanaDay(): MyDayOutline {
     date: DAY, revision: 3,
     outline: row("root", "Everything", { children: [
       row("area:work", "Work", { weight: 60, children: [
-        row("ext-group:tana", "From Tana", { external: { source: "tana", syncedAt: "2026-11-13T08:00:00Z" }, children: [
-          row("ext:tana:tanaNode1", "Call the printer", { note: "Ask about the **proof** for the flyer.", dueDate: "2026-11-15", external: { source: "tana", url: TANA_URL, syncedAt: "2026-11-13T08:00:00Z" } }),
-          row("ext:tana:tanaNode2", "Sort the receipts", { dueDate: "2026-11-16", external: { source: "tana", syncedAt: "2026-11-13T08:00:00Z" } }),
+        row("ext-group:tana", "From Tana", { external: { source: "tana", syncedAt: SYNCED_AT }, children: [
+          row("ext:tana:tanaNode1", "Call the printer", { note: "Ask about the **proof** for the flyer.", dueDate: "2026-11-15", external: TANA_EXTERNAL }),
+          row("ext:tana:tanaNode2", "Sort the receipts", { dueDate: "2026-11-16", external: { source: "tana", syncedAt: SYNCED_AT } }),
         ] }),
         row("plain", "Book the room", { dueDate: "2026-11-15", note: "Room for twelve." }),
       ] }),
@@ -64,7 +66,7 @@ export function tanaDay(): MyDayOutline {
 
 export function tanaDesk(): DeskView {
   return view({ myDay: { date: DAY, items: [
-    { task: { id: "ext:tana:tanaNode1", title: "Call the printer", external: { source: "tana", url: TANA_URL, syncedAt: "2026-11-13T08:00:00Z" } }, areaTitle: "Work" },
+    { task: { id: "ext:tana:tanaNode1", title: "Call the printer", external: TANA_EXTERNAL }, areaTitle: "Work" },
     { task: { id: "plain", title: "Book the room" }, areaTitle: "Work" },
   ] } });
 }

@@ -38,7 +38,7 @@ function TitleLink({ href, text, className }: { href: SafeHref; text: string; cl
 function OutlineTitle({ title, openLabel, onOpen, external }: { title: string; openLabel: string; onOpen: () => void; external?: External }) {
   const parts = titleParts(title);
   if (external) return <span className="outline-title">
-    <button type="button" className="linkq" onClick={onOpen}>{title}</button>{" "}<SourceMark external={external} />{" "}<SourceLink external={external} />
+    <button type="button" className="linkq" onClick={onOpen}>{title}</button><SourceMark external={external} /><SourceLink external={external} />
   </span>;
   if (!parts.some(part => part.href)) return <button type="button" className="linkq outline-title" onClick={onOpen}>{title}</button>;
   let first = true;
@@ -288,7 +288,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
       <span className="faint">{t("everything.importance", { value: current.weight })}</span>
       {share ? <><div className="balbar" aria-hidden="true"><i style={{ width: `${Math.round(share.actualShare * 100)}%` }} /><b style={{ left: `${Math.round(share.targetShare * 100)}%` }} /></div><span className="faint">{t("everything.share", { actual: Math.round(share.actualShare * 100), target: Math.round(share.targetShare * 100) })}</span></> : <span className="faint">{t("everything.shareUnavailable")}</span>}
     </div>}
-    {current.external && <p className="source-line"><SourceMark external={current.external} /> <SourceLink external={current.external} /></p>}
+    {current.external && <p className="source-line"><SourceMark external={current.external} /><SourceLink external={current.external} /></p>}
     {hasPage && <TimeSection key={`time-${current.id}`} row={current} onSave={saveTime(current)} />}
     {hasPage && current.external && <section className="source-note" aria-label={t("note.label", { title: current.title })}>
       {current.note?.trim() ? <Markdown text={current.note} /> : null}

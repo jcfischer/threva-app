@@ -16,7 +16,7 @@ export function WeekGrid({ columns, timeZone, onOpenRow }: { columns: readonly W
       {column.events.map(event => <p className="week-event" key={event.key}><span className="tm">{event.kind === "all-day" ? t("day.allDay") : time.format(new Date(event.at))}</span> {event.title}</p>)}
       {column.events.length === 0 && <p className="faint">{t("week.empty")}</p>}
       {column.rows.map(({ row, margin }) => <div className="week-item" key={row.id}>
-        <button type="button" className="week-row" onClick={() => { onOpenRow(row.id); }}><span>{row.title}</span>{row.external && <> <SourceMark external={row.external} /></>}<span className="week-margin">{margin}</span></button>
+        <button type="button" className="week-row" onClick={() => { onOpenRow(row.id); }}><span>{row.title}</span><SourceMark external={row.external} /><span className="week-margin">{margin}</span></button>
         <SourceLink external={row.external} className="source-link week-source" />
       </div>)}
     </section>)}
