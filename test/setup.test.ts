@@ -88,6 +88,30 @@ describe("threva setup", () => {
     expect(deskOf(withEmbedder).ruling).toBeUndefined();
   });
 
+  test("a local model server on loopback without a key writes keyless slots and parser and stores nothing", async () => {
+    const h = harness({ answers: ["2", "http://127.0.0.1:8300/v1", "", "qwen4-35b-a3b", "", ""] });
+    expect(await setup([], h.deps)).toBe(0);
+    const desk = deskOf(h);
+    expectSlots(desk, { baseUrl: "http://127.0.0.1:8300/v1", model: "qwen4-35b-a3b" });
+    expect(desk.ask.parser).toEqual(parser("--base-url", "http://127.0.0.1:8300/v1", "--model", "qwen4-35b-a3b"));
+    expect(desk.mail.embedder).toBeUndefined();
+    expect(JSON.parse(h.files.get(join(stackDir, "system", "system.yaml")) ?? "").inference).toBeUndefined();
+    expect(h.calls.some((c) => c.tool === "security")).toBe(false);
+    expect(h.said).toContain("The model slots and the bar parser call http://127.0.0.1:8300/v1 without a key.");
+  });
+
+  test("a local model server that needs a key keeps it, and a remote endpoint still requires one", async () => {
+    const keyed = harness({ answers: ["2", "http://localhost:8300/v1", KEY, "qwen4-35b-a3b", "", ""] });
+    expect(await setup([], keyed.deps)).toBe(0);
+    expectSlots(deskOf(keyed), { baseUrl: "http://localhost:8300/v1", model: "qwen4-35b-a3b", apiKeyEnv: "keychain:OPENAI_API_KEY" });
+    expect(keyed.calls.find((c) => c.tool === "security")?.args).toContain("ai.meta-factory.cortex.cortex.OPENAI_API_KEY");
+
+    const remote = harness({ answers: ["2", "https://llm.example.org/v1", "", KEY, "gpt-6.1-sol", "", ""] });
+    expect(await setup([], remote.deps)).toBe(0);
+    expect(remote.said).toContain("Paste the key on one line.");
+    expect(deskOf(remote).mail.classifier.apiKeyEnv).toBe("keychain:OPENAI_API_KEY");
+  });
+
   test("an empty chat model name asks again and is never written", async () => {
     const h = harness({ answers: ["2", "https://llm.example.org/v1/", KEY, "", "gpt-6.1-sol", "", ""] });
     expect(await setup([], h.deps)).toBe(0);
