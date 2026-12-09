@@ -29,7 +29,7 @@ export function afterMeeting(key: string, title: string): DeskItem {
   });
 }
 
-export const STARTED = { phase: "started", undos: [], dayUndo: null, studioTasks: [] } as const satisfies Omit<DeskDay, "date" | "items">;
+export const STARTED = { phase: "started", undos: [], dayUndo: null, studioTasks: [], alternates: [], cap: 5, configuredCaps: { cap: 5, topN: 3 }, capsOverridden: false } as const satisfies Omit<DeskDay, "date" | "items">;
 
 export function view(overrides: Partial<DeskView> = {}): DeskView {
   return { generatedAt: NOW, displayName: null, items: [], today: [], ...overrides };

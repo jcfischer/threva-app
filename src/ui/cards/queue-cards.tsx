@@ -137,28 +137,78 @@ export function TaskCard({ task, studio, onOpenDesk }: { task: TodayTask; studio
   );
 }
 
+export const MIN_DAY_CAP = 1;
+export const MAX_DAY_CAP = 7;
+
 export function ProposalCard({ day }: { day: DeskDay }) {
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const { busy, error, perform, changeMyDay } = useAct(startDay(day));
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const ids = day.items.map((item) => item.task.id);
+  const swap = async (id: string, alternate: string) => {
+    const result = await changeMyDay({ op: "draft", ids: ids.map((each) => (each === id ? alternate : each)) });
+    if (result.ok) setSwapping(null);
+  };
   return (
     <Card eyebrow={t("card.task.eyebrow")}>
       <span className="q">{t("card.day.proposal")}</span>
       <ol className="day-proposal">
         {day.items.map((item) => (
-          <li key={item.task.id} className="row">
-            <span>
-              {item.task.title}<SourceMark external={item.task.external} />
-              {item.areaTitle && <span className="faint"> · {item.areaTitle}</span>}
-            </span>
-            <button type="button" className="btn quiet" disabled={busy} onClick={() => void changeMyDay({ op: "defer", id: item.task.id })}>
-              {t("card.day.notToday")}
-            </button>
+          <li key={item.task.id}>
+            <div className="row">
+              <span>
+                {item.task.title}<SourceMark external={item.task.external} />
+                {item.areaTitle && <span className="faint"> · {item.areaTitle}</span>}
+              </span>
+              <span className="row">
+                <button type="button" className="btn quiet" disabled={busy} aria-expanded={swapping === item.task.id} onClick={() => { setSwapping(swapping === item.task.id ? null : item.task.id); }}>
+                  {t("card.day.swap")}
+                </button>
+                <button type="button" className="btn quiet" disabled={busy} onClick={() => void changeMyDay({ op: "defer", id: item.task.id })}>
+                  {t("card.day.notToday")}
+                </button>
+              </span>
+            </div>
+            {swapping === item.task.id && (
+              <div className="day-alternates" role="group" aria-label={t("card.day.swapFor", { title: item.task.title })}>
+                {day.alternates.length === 0 ? (
+                  <span className="faint">{t("card.day.noAlternates")}</span>
+                ) : day.alternates.map((alternate) => (
+                  <button key={alternate.task.id} type="button" className="btn" disabled={busy} onClick={() => void swap(item.task.id, alternate.task.id)}>
+                    {alternate.task.title}
+                  </button>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ol>
       <div className="row">
+        <span>{tn("card.day.cap", day.cap)}</span>
+        <button type="button" className="btn quiet" aria-label={t("card.day.capLess")} disabled={busy || day.cap <= MIN_DAY_CAP} onClick={() => void changeMyDay({ op: "cap", cap: day.cap - 1 })}>
+          −
+        </button>
+        <button type="button" className="btn quiet" aria-label={t("card.day.capMore")} disabled={busy || day.cap >= MAX_DAY_CAP} onClick={() => void changeMyDay({ op: "cap", cap: day.cap + 1 })}>
+          +
+        </button>
+      </div>
+      {day.capsOverridden && (
+        <div className="row">
+          <span className="faint">{t("card.day.usualCap", { cap: day.configuredCaps.cap })}</span>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void changeMyDay({ op: "reset-caps" })}>
+            {t("card.day.useUsualCap")}
+          </button>
+        </div>
+      )}
+      <div className="row">
         <button type="button" className="btn pri" disabled={busy} onClick={() => { void perform(); }}>
           {t("card.day.start")}
+        </button>
+        <button type="button" className="btn" disabled={busy || ids.length === 0} onClick={() => void changeMyDay({ op: "draft", ids: ids.slice(0, 1) })}>
+          {t("card.day.justOne")}
+        </button>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => void changeMyDay({ op: "propose" })}>
+          {t("card.day.fresh")}
         </button>
       </div>
       <ErrorLine error={error} />

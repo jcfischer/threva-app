@@ -346,6 +346,79 @@ export const journeys = {
     await switchView(page, "Day");
     await shot("back-to-day");
   },
+  "shape-day": async (page, shot) => {
+    await showsThreva(page);
+    const stamp = Date.now();
+    const titles = [`Draft the agenda ${stamp}`, `Book the venue ${stamp}`];
+    await switchView(page, "Everything");
+    await loaded(page, "Loading your outline…");
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    for (const title of titles) {
+      await page.getByRole("textbox", { name: "Add to Work", exact: true }).fill(title);
+      const added = page.waitForResponse(r => r.url().endsWith("/api/desk/my-day") && r.request().method() === "POST");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      if (!(await added).ok()) throw new Error(`Adding the task refused: ${await (await added).text()}`);
+      await page.getByRole("button", { name: title, exact: true }).waitFor();
+    }
+    await shot("everything-tasks-added");
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      await route.fulfill({ response, json: { ...desk, items: [], mailSweeps: [], mailDigests: [] } });
+    });
+    await switchView(page, "Day");
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const proposal = queue.locator(".card").filter({ hasText: "Your proposed day" });
+    for (let skipped = 0; !(await proposal.isVisible()) && skipped < 30; skipped += 1) await queue.getByRole("button", { name: "Not now", exact: true }).click();
+    await proposal.waitFor().catch(() => { throw new Error("No proposed day: the stack's day is already started or closed. Use a fresh stack."); });
+    const listed = proposal.locator("ol.day-proposal > li");
+    const command = async (name: string, click: () => Promise<void>): Promise<Record<string, unknown>> => {
+      const posted = page.waitForResponse(r => r.url().endsWith("/api/desk/my-day") && r.request().method() === "POST");
+      const refreshed = page.waitForResponse(r => r.url().endsWith("/api/desk") && r.request().method() === "GET");
+      await click();
+      const response = await posted;
+      if (!response.ok()) throw new Error(`${name} refused: ${await response.text()}`);
+      await refreshed;
+      return (response.request().postDataJSON() as { command: Record<string, unknown> }).command;
+    };
+    const fresh = await command("Fresh proposal", () => proposal.getByRole("button", { name: "Fresh proposal", exact: true }).click());
+    if (fresh.op !== "propose") throw new Error(`Fresh proposal sent ${JSON.stringify(fresh)}`);
+    for (const title of titles) await listed.filter({ hasText: title }).waitFor();
+    if (await listed.count() < 2) throw new Error(`The proposed day lists ${await listed.count()} tasks, not the two added.`);
+    await shot("day-proposed");
+    const limit = proposal.getByText(/^Up to \d+ tasks? today$/);
+    const capOf = async () => Number((await limit.textContent())?.match(/\d+/)?.[0]);
+    const usual = await capOf();
+    while (await capOf() > 1) {
+      const before = await capOf();
+      const less = await command("Fewer tasks", () => proposal.getByRole("button", { name: "Fewer tasks", exact: true }).click());
+      if (less.op !== "cap" || less.cap !== before - 1) throw new Error(`Fewer tasks sent ${JSON.stringify(less)} at ${before}`);
+      await proposal.getByText(before - 1 === 1 ? "Up to 1 task today" : `Up to ${before - 1} tasks today`, { exact: true }).waitFor();
+    }
+    if (!(await proposal.getByRole("button", { name: "Fewer tasks", exact: true }).isDisabled())) throw new Error("Fewer tasks is enabled at a limit of 1.");
+    if (await listed.count() !== 1) throw new Error(`At a limit of 1 the card lists ${await listed.count()} tasks.`);
+    await proposal.getByText(`Your usual limit is ${usual}.`, { exact: true }).waitFor();
+    await shot("day-limit-one");
+    const kept = (await listed.first().locator("span").first().textContent()) ?? "";
+    await listed.first().getByRole("button", { name: "Swap", exact: true }).click();
+    const choices = proposal.locator(".day-alternates button");
+    await choices.first().waitFor().catch(() => { throw new Error("Swap lists no alternate although a second task is out of the day."); });
+    await shot("day-swap-open");
+    const alternateTitle = await choices.first().textContent();
+    const swapped = await command("Swap", () => choices.first().click());
+    if (swapped.op !== "draft" || !Array.isArray(swapped.ids) || swapped.ids.length !== 1) throw new Error(`Swap sent ${JSON.stringify(swapped)}`);
+    await proposal.locator(".day-alternates").waitFor({ state: "hidden" });
+    await listed.first().getByText(alternateTitle ?? "", { exact: false }).waitFor();
+    if (((await listed.first().locator("span").first().textContent()) ?? "") === kept) throw new Error("The swapped task is still listed.");
+    await shot("day-swapped");
+    const reset = await command("Use my usual limit", () => proposal.getByRole("button", { name: "Use my usual limit", exact: true }).click());
+    if (reset.op !== "reset-caps") throw new Error(`Use my usual limit sent ${JSON.stringify(reset)}`);
+    await proposal.getByText(`Up to ${usual} tasks today`, { exact: true }).waitFor();
+    if (await proposal.getByRole("button", { name: "Use my usual limit", exact: true }).count() !== 0) throw new Error("Use my usual limit still shows after the reset.");
+    await shot("day-usual-limit");
+  },
   "start-day": async (page, shot) => {
     await showsThreva(page);
     const title = `Plan the workshop ${Date.now()}`;
