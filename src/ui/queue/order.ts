@@ -87,7 +87,7 @@ function dayEntries(day: DeskDay | undefined): Entry[] {
         ...day.items.map((task): Entry => ({ k: `d:${task.task.id}`, type: "task", task, studio: day.studioTasks.find((s) => s.id === task.task.id)?.slug ?? null })),
         { k: CLOSE_KEY, type: "close" },
       ];
-    case "closed":
+    default:
       return [];
   }
 }

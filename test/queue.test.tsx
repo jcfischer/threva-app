@@ -32,6 +32,8 @@ describe("buildQueue", () => {
     expect(withDay("proposed")).toEqual(["i:agent", "i:fresh", "i:old", "day:proposal"]);
     expect(withDay("started")).toEqual(["i:agent", "i:fresh", "i:old", "d:t1", "d:t2", "day:close"]);
     expect(withDay("closed")).toEqual(["i:agent", "i:fresh", "i:old"]);
+    expect(buildQueue({ ...desk, myDay: { ...STARTED, date: DAY, items: [] } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old", "day:close"]);
+    expect(buildQueue({ ...desk, myDay: { ...STARTED, phase: "later" as never, date: DAY, items } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old"]);
     const proposed = buildQueue({ ...desk, myDay: { ...STARTED, phase: "proposed", date: DAY, items } }, null, EMPTY_SESSION, NOW);
     expect(taskCard(proposed, "t2")?.k).toBe("day:proposal");
     expect(buildQueue({ ...desk, myDay: { ...STARTED, phase: "proposed", date: DAY, items: [] } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old"]);
