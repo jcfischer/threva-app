@@ -1,4 +1,4 @@
-import type { DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, StudioAct, StudioDraft, StudioList } from "./types";
+import type { DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
@@ -89,7 +89,7 @@ export interface MailCalls {
 }
 
 export interface MyDayCalls {
-  (): Call<MyDayOutline>;
+  (): Call<MyDayRead>;
   outline(): Call<MyDayOutline>;
   change(date: string, command: MyDayCommand, requestId: RequestId): Call<MyDayChange>;
 }
@@ -138,7 +138,7 @@ export interface DeskClient {
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
   const read = <T,>(path: string) => call<T>(fetchImpl, path);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
-  const outline = () => read<MyDayOutline>(PATHS.myDay);
+  const outline = () => read<MyDayRead>(PATHS.myDay);
   const change = (date: string, command: MyDayCommand, requestId: RequestId) => write<MyDayChange>(PATHS.myDay, { date, requestId, command });
   const list = () => read<StudioList>(PATHS.studio);
   const desk = () => read<DeskView>(PATHS.desk);

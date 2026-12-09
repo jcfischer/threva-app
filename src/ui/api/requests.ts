@@ -32,6 +32,7 @@ export type MyDayCommand =
   | { op: "undo"; receipt: string }
   | { op: "draft"; ids: string[] }
   | { op: "propose" }
+  | { op: "select"; revision: number; id: string | null }
   | { op: "cap"; cap: number }
   | { op: "reset-caps" };
 

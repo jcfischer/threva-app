@@ -12,6 +12,7 @@ import type {
   DeskView as CortexDeskView,
   MailRuleView,
   MailSweepView,
+  MyDayResponse,
   MyDayView,
   OutlineNode,
   RoutineView as CortexRoutineView,
@@ -112,6 +113,14 @@ export type DeskView =
 export type MyDayOutline =
   Pick<MyDayView, "date" | "revision" | "outline"> &
   Partial<Pick<MyDayView, "studioProjects" | "studioTasks" | "inbox">>;
+
+export type MyDayRead = MyDayOutline & Pick<MyDayResponse, "work" | "now">;
+
+export type DayPick = Pick<MyDayResponse, "date" | "revision" | "work" | "now">;
+
+export type DayGap = MyDayResponse["now"]["gap"];
+
+export type PickCode = Extract<MyDayResponse["now"]["next"], { item: unknown }>["reason"]["code"];
 
 export interface MyDayChange {
   view: MyDayOutline;

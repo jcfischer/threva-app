@@ -46,7 +46,7 @@ export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, no
     case "sweep":
       return <SweepCard sweep={entry.sweep} />;
     case "task":
-      return <TaskCard task={entry.task} studio={entry.studio} onOpenDesk={onOpenDesk} />;
+      return <TaskCard task={entry.task} studio={entry.studio} lead={entry.lead} revision={entry.revision} onOpenDesk={onOpenDesk} />;
     case "proposal":
       return <ProposalCard day={entry.day} />;
     case "close":
@@ -113,7 +113,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const outer = useQueue();
   const [added, setAdded] = useState<{ title: string; next?: string } | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, "yes" | "no">>(() => new Map());
-  const queue = state.view ? buildQueue(state.view, state.studio, session, now) : [];
+  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick ?? null) : [];
   const first = queue.at(0);
   const front = first?.k ?? "";
   useEffect(() => {

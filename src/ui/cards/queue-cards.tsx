@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { DeskDay, DeskItem, TodayTask } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
-import { actionText, linkText } from "../i18n/served";
+import { actionText, gapText, linkText, pickText } from "../i18n/served";
+import type { TaskLead } from "../queue/order";
 import { startDay, taskDone } from "../queue/keys";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
@@ -111,12 +112,34 @@ export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
   );
 }
 
-export function TaskCard({ task, studio, onOpenDesk }: { task: TodayTask; studio: string | null; onOpenDesk?: (slug: string) => void }) {
+function LeadLine({ lead }: { lead: TaskLead }) {
+  const i18n = useI18n();
+  if (lead.kind === "unavailable") return <span className="sub" role="status">{lead.reason}</span>;
+  const gap = gapText(lead.gap, i18n);
+  const why = lead.kind === "chosen" ? i18n.t("day.yourChoice") : pickText(lead.reason, i18n);
+  return (
+    <span className="sub lead">
+      {gap !== null && <b>{gap}</b>}
+      {gap !== null && " · "}
+      {why}
+    </span>
+  );
+}
+
+export function TaskCard({ task, studio, lead = null, revision = null, onOpenDesk }: { task: TodayTask; studio: string | null; lead?: TaskLead | null; revision?: number | null; onOpenDesk?: (slug: string) => void }) {
   const { t } = useI18n();
+  const { refresh } = useQueue();
   const { busy, error, perform, changeMyDay } = useAct(studio === null ? taskDone(task) : undefined);
+  const select = async (id: string | null) => {
+    if (revision === null) return;
+    const result = await changeMyDay({ op: "select", revision, id });
+    if (!result.ok && result.status === 409) refresh();
+  };
+  const ahead = lead?.kind === "suggested" || lead?.kind === "chosen";
   return (
     <Card eyebrow={task.areaTitle || t("card.task.eyebrow")}>
       <span className="q">{task.task.title}<SourceMark external={task.task.external} /></span>
+      {lead && <LeadLine lead={lead} />}
       <div className="row">
         {studio === null ? (
           <button type="button" className="btn pri" disabled={busy} onClick={perform}>
@@ -125,6 +148,16 @@ export function TaskCard({ task, studio, onOpenDesk }: { task: TodayTask; studio
         ) : onOpenDesk && (
           <button type="button" className="btn pri" onClick={() => { onOpenDesk(studio); }}>
             {t("desk.open")}
+          </button>
+        )}
+        {revision !== null && !ahead && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void select(task.task.id)}>
+            {t("day.workNow")}
+          </button>
+        )}
+        {revision !== null && (lead?.kind === "chosen" || lead?.kind === "unavailable") && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void select(null)}>
+            {t("day.useSuggestion")}
           </button>
         )}
         <button type="button" className="btn" disabled={busy} onClick={() => void changeMyDay({ op: "defer", id: task.task.id })}>

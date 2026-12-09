@@ -1,4 +1,4 @@
-import type { DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailSweep, StudioList, StudioThread, TodayTask } from "@desk/types";
+import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
 import { isRuleOffer } from "../arrivals/outcomes";
 import { waitsOnYou } from "../studio/served";
 
@@ -6,7 +6,7 @@ export type Entry =
   | { k: string; type: "agent"; item: DeskItem }
   | { k: string; type: "thread"; thread: StudioThread; waits: boolean }
   | { k: string; type: "item"; item: DeskItem; fresh: boolean }
-  | { k: string; type: "task"; task: TodayTask; studio: string | null }
+  | { k: string; type: "task"; task: TodayTask; studio: string | null; lead: TaskLead | null; revision: number | null }
   | { k: string; type: "proposal"; day: DeskDay }
   | { k: string; type: "close" }
   | { k: string; type: "mail"; item: DeskItem; learning: boolean }
@@ -14,6 +14,32 @@ export type Entry =
   | { k: string; type: "sweep"; sweep: MailSweep }
   | { k: string; type: "soon"; item: DeskItem; event: DeskEvent | null }
   | { k: string; type: "after"; item: DeskItem };
+
+export type TaskLead =
+  | { kind: "suggested"; reason: PickCode; gap: DayGap }
+  | { kind: "chosen"; gap: DayGap }
+  | { kind: "unavailable"; reason: string };
+
+export interface DayTask {
+  task: TodayTask;
+  lead: TaskLead | null;
+}
+
+export function dayTaskOrder(tasks: readonly TodayTask[], pick: DayPick | null): DayTask[] {
+  const served = tasks.map((task): DayTask => ({ task, lead: null }));
+  if (!pick) return served;
+  const { selection } = pick.work;
+  const { gap, next } = pick.now;
+  if (selection.kind === "unavailable") {
+    return served.map((entry, index) => (index === 0 ? { ...entry, lead: { kind: "unavailable", reason: selection.reason } } : entry));
+  }
+  const front = selection.kind === "manual"
+    ? { id: selection.id, lead: { kind: "chosen", gap } as const }
+    : next.kind === "none" ? null : { id: next.item.task.id, lead: { kind: "suggested", reason: next.reason.code, gap } as const };
+  const chosen = front ? served.find((entry) => entry.task.task.id === front.id) : undefined;
+  if (!front || !chosen) return served;
+  return [{ ...chosen, lead: front.lead }, ...served.filter((entry) => entry !== chosen)];
+}
 
 export interface Session {
   readonly skip: readonly string[];
@@ -51,6 +77,7 @@ export function buildQueue(
   studio: StudioList | null,
   session: Session,
   now: number,
+  pick: DayPick | null = null,
 ): Entry[] {
   const items = [...view.items].sort((a, b) => b.score - a.score);
   const isFresh = (item: DeskItem) => item.since !== undefined && now - item.since < DAY;
@@ -68,7 +95,7 @@ export function buildQueue(
     ...(studio?.studio?.active ?? []).filter(waitsOnYou).map((thread): Entry => ({ k: `t:${thread.slug}`, type: "thread", thread, waits: true })),
     ...items.filter((i) => other(i) && isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: true })),
     ...items.filter((i) => other(i) && !isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: false })),
-    ...dayEntries(view.myDay),
+    ...dayEntries(view.myDay, pick),
   ];
 
   return promoteInterruptions(applySession(queue, session), view.items, session.pin);
@@ -77,16 +104,18 @@ export function buildQueue(
 export const PROPOSAL_KEY = "day:proposal";
 export const CLOSE_KEY = "day:close";
 
-function dayEntries(day: DeskDay | undefined): Entry[] {
+function dayEntries(day: DeskDay | undefined, pick: DayPick | null): Entry[] {
   if (!day) return [];
   switch (day.phase) {
     case "proposed":
       return day.items.length > 0 ? [{ k: PROPOSAL_KEY, type: "proposal", day }] : [];
-    case "started":
+    case "started": {
+      const current = pick?.date === day.date ? pick : null;
       return [
-        ...day.items.map((task): Entry => ({ k: `d:${task.task.id}`, type: "task", task, studio: day.studioTasks.find((s) => s.id === task.task.id)?.slug ?? null })),
+        ...dayTaskOrder(day.items, current).map(({ task, lead }): Entry => ({ k: `d:${task.task.id}`, type: "task", task, lead, revision: current?.revision ?? null, studio: day.studioTasks.find((s) => s.id === task.task.id)?.slug ?? null })),
         { k: CLOSE_KEY, type: "close" },
       ];
+    }
     default:
       return [];
   }

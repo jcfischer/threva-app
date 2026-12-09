@@ -9,6 +9,7 @@ import { addressedText } from "../src/ui/everything/addressed";
 import { orderedThreadEntries, ThreadPage } from "../src/ui/everything/thread-page";
 import { EverythingView } from "../src/ui/everything/view";
 import { row } from "./fixtures/outline";
+import { served } from "./fixtures/desk";
 import { CODEMIRROR_GLOBALS, inputText, mountDom } from "./fixtures/dom";
 import { budgetThread, closedThread, studioList } from "./fixtures/studio";
 
@@ -108,7 +109,7 @@ function studioClient(extraOpen: readonly StudioNote[] = []) {
   let refusal: string | null = null;
   let unavailable = false;
   const client = createMemoryClient();
-  client.seed("myDay", () => ({ ok: true, data: structuredClone(outline) }));
+  client.seed("myDay", () => ({ ok: true, data: served(structuredClone(outline)) }));
   client.seed("studio", () => unavailable ? { ok: false, message: "Broken Studio", status: 503 } : { ok: true, data: structuredClone(studioList([thread])) });
   client.seed("studio.act", (body: StudioAct, requestId: RequestId) => {
     expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
