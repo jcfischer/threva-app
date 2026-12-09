@@ -69,8 +69,9 @@ export interface TodayTask {
 }
 export type TodayWin = MyDayView["wins"][number];
 
-export interface DeskDay extends Pick<MyDayView, "date" | "phase" | "undos" | "dayUndo" | "studioTasks"> {
+export interface DeskDay extends Pick<MyDayView, "date" | "phase" | "undos" | "dayUndo" | "studioTasks" | "cap" | "configuredCaps" | "capsOverridden"> {
   items: readonly TodayTask[];
+  alternates: readonly TodayTask[];
   wins?: readonly TodayWin[];
 }
 

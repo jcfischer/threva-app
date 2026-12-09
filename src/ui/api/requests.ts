@@ -29,7 +29,11 @@ export type MyDayCommand =
   | { op: "start"; ids: string[] }
   | { op: "close" }
   | { op: "defer"; id: string }
-  | { op: "undo"; receipt: string };
+  | { op: "undo"; receipt: string }
+  | { op: "draft"; ids: string[] }
+  | { op: "propose" }
+  | { op: "cap"; cap: number }
+  | { op: "reset-caps" };
 
 export type SparMode = "think" | "grill" | "other-side" | "red-team" | "first-principles" | `persona:${string}`;
 
