@@ -7,6 +7,7 @@ import { cortexUrl } from "../src/cortex-origin";
 import { setup } from "../src/cli/setup";
 import { harness, KEY } from "./fixtures/setup";
 import { DATE, outlineFixture } from "./fixtures/outline";
+import { served } from "./fixtures/desk";
 
 interface Sent {
   url: string;
@@ -149,7 +150,7 @@ test("builds a URL on the local Mission Control origin", () => {
   expect(cortexUrl("/api/desk")).toBe("http://127.0.0.1:8767/api/desk");
 });
 
-const fixture = outlineFixture();
+const fixture = served(outlineFixture());
 
 test("write client sends UUID, date, revision and the command over HTTP, and preserves Cortex refusals", async () => {
   const calls: { url: string; init?: RequestInit }[] = [];

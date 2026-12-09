@@ -1,5 +1,5 @@
 import type { DeskPhrase } from "@the-metafactory/cortex/desk-api";
-import type { DeskAction, DeskLink, MailSweep } from "@desk/types";
+import type { DayGap, DeskAction, DeskLink, MailSweep, PickCode } from "@desk/types";
 import type { I18n, TextKey } from "./index";
 
 export function phraseText(phrase: DeskPhrase, i18n: I18n): string | null {
@@ -18,6 +18,26 @@ export function phraseText(phrase: DeskPhrase, i18n: I18n): string | null {
     case "waiting.nudge": return i18n.t("phrase.waitingNudge");
     case "waiting.snooze": return i18n.tn("phrase.waitingSnooze", phrase.params.days, { days: phrase.params.days });
     default: return null;
+  }
+}
+
+const PICK_TEXT: Record<PickCode, TextKey> = {
+  "day.task-fits": "day.pick.taskFits",
+  "day.first-task": "day.pick.firstTask",
+  "day.fit-unverified": "day.pick.fitUnverified",
+};
+
+export function pickText(code: PickCode, i18n: I18n): string {
+  return i18n.t(PICK_TEXT[code]);
+}
+
+export function gapText(gap: DayGap, i18n: I18n): string | null {
+  const title = (event: { title: string }) => (event.title.trim() ? event.title : i18n.t("day.gap.private"));
+  switch (gap.kind) {
+    case "bounded": return i18n.t("day.gap.bounded", { minutes: gap.minutes, title: title(gap.event) });
+    case "busy": return i18n.t("day.gap.busy", { title: title(gap.event), time: i18n.time(new Date(gap.until)) });
+    case "unknown": return i18n.t("day.gap.unknown");
+    case "open": return null;
   }
 }
 

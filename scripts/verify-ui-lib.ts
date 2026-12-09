@@ -480,6 +480,76 @@ export const journeys = {
     await close.getByRole("button", { name: "Done for today", exact: true }).waitFor();
     await shot("day-close-card");
   },
+  "work-now": async (page, shot) => {
+    await showsThreva(page);
+    const stamp = Date.now();
+    const titles = [`Sketch the poster ${stamp}`, `Answer the survey ${stamp}`];
+    await switchView(page, "Everything");
+    await loaded(page, "Loading your outline…");
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    for (const title of titles) {
+      await page.getByRole("textbox", { name: "Add to Work", exact: true }).fill(title);
+      const added = page.waitForResponse(r => r.url().endsWith("/api/desk/my-day") && r.request().method() === "POST");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      if (!(await added).ok()) throw new Error(`Adding the task refused: ${await (await added).text()}`);
+      await page.getByRole("button", { name: title, exact: true }).waitFor();
+    }
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      await route.fulfill({ response, json: { ...desk, items: [], mailSweeps: [], mailDigests: [] } });
+    });
+    await switchView(page, "Day");
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const front = queue.locator(".card").first();
+    const command = async (name: string, click: () => Promise<void>): Promise<Record<string, unknown>> => {
+      const posted = page.waitForResponse(r => r.url().endsWith("/api/desk/my-day") && r.request().method() === "POST");
+      const desk = page.waitForResponse(r => r.url().endsWith("/api/desk") && r.request().method() === "GET");
+      const myDay = page.waitForResponse(r => r.url().endsWith("/api/desk/my-day") && r.request().method() === "GET");
+      await click();
+      const response = await posted;
+      if (!response.ok()) throw new Error(`${name} refused: ${await response.text()}`);
+      await Promise.all([desk, myDay]);
+      return (response.request().postDataJSON() as { command: Record<string, unknown> }).command;
+    };
+    const toFront = async (card: ReturnType<Page["locator"]>) => {
+      for (let skipped = 0; !(await card.isVisible()) && skipped < 30; skipped += 1) await queue.getByRole("button", { name: "Not now", exact: true }).click();
+      await card.waitFor();
+    };
+    const task = queue.locator(".card").filter({ has: page.getByRole("button", { name: "Not today", exact: true }) });
+    const proposal = queue.locator(".card").filter({ hasText: "Your proposed day" });
+    await toFront(proposal.or(task.first()));
+    if (await proposal.isVisible()) {
+      const fresh = await command("Fresh proposal", () => proposal.getByRole("button", { name: "Fresh proposal", exact: true }).click());
+      if (fresh.op !== "propose") throw new Error(`Fresh proposal sent ${JSON.stringify(fresh)}`);
+      await shot("day-proposed");
+      const start = await command("Start the day", () => proposal.getByRole("button", { name: "Start the day", exact: true }).click());
+      if (start.op !== "start") throw new Error(`Start the day sent ${JSON.stringify(start)}`);
+      await proposal.waitFor({ state: "hidden" });
+    }
+    await toFront(task.first());
+    const first = (await front.locator(".q").textContent()) ?? "";
+    await shot("day-pick");
+    await queue.getByRole("button", { name: "Not now", exact: true }).click();
+    const second = front.filter({ has: page.getByRole("button", { name: "Work on this now", exact: true }) });
+    await second.waitFor().catch(() => { throw new Error("The second task card offers no Work on this now: the day holds one task, or the my-day read failed."); });
+    const chosen = (await second.locator(".q").textContent()) ?? "";
+    if (chosen === first) throw new Error("Not now left the same task in front.");
+    await shot("day-second-task");
+    const select = await command("Work on this now", () => second.getByRole("button", { name: "Work on this now", exact: true }).click());
+    if (select.op !== "select" || typeof select.id !== "string" || typeof select.revision !== "number") throw new Error(`Work on this now sent ${JSON.stringify(select)}`);
+    const choice = front.filter({ hasText: chosen }).filter({ hasText: "Your choice" });
+    await choice.waitFor().catch(() => { throw new Error(`${chosen} is not first with Your choice after the refresh.`); });
+    await choice.getByRole("button", { name: "Use the suggestion", exact: true }).waitFor();
+    await shot("day-your-choice");
+    const reset = await command("Use the suggestion", () => choice.getByRole("button", { name: "Use the suggestion", exact: true }).click());
+    if (reset.op !== "select" || reset.id !== null) throw new Error(`Use the suggestion sent ${JSON.stringify(reset)}`);
+    await queue.getByText("Your choice", { exact: false }).waitFor({ state: "hidden" });
+    await toFront(task.first());
+    await shot("day-suggestion-back");
+  },
   "after-meeting": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");

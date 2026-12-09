@@ -1,5 +1,5 @@
 import type { MemoryClient } from "@desk/memory-client";
-import type { DeskDay, DeskItem, DeskView, MailRule, MailSweep, MyDayOutline, OutlineRow, StudioList, StudioNote, StudioThread } from "@desk/types";
+import type { DeskDay, DeskItem, DeskView, MailRule, MailSweep, MyDayOutline, MyDayRead, OutlineRow, StudioList, StudioNote, StudioThread } from "@desk/types";
 
 export const NOW = Date.parse("2026-11-13T10:00:00+01:00");
 export const DAY = "2026-11-13";
@@ -35,6 +35,16 @@ export function view(overrides: Partial<DeskView> = {}): DeskView {
   return { generatedAt: NOW, displayName: null, items: [], today: [], ...overrides };
 }
 
+export const OPEN_NOW = {
+  at: NOW,
+  gap: { kind: "open", through: NOW + 8 * 60 * 60 * 1000, asOf: NOW },
+  next: { kind: "none", reason: { code: "day.no-task" } },
+} as const satisfies MyDayRead["now"];
+
+export function served(outline: MyDayOutline, extra: Partial<Pick<MyDayRead, "work" | "now">> = {}): MyDayRead {
+  return { work: { confirmedIds: [], selection: { kind: "automatic" } }, now: OPEN_NOW, ...outline, ...extra };
+}
+
 export function seededApp(client: MemoryClient, {
   desk = view(),
   myDay = { date: DAY, revision: 1, outline: { id: "root", title: "Everything", ordering: "parallel", weight: 1, children: [] } },
@@ -43,7 +53,7 @@ export function seededApp(client: MemoryClient, {
   client.seed("desk", () => ({ ok: true, data: typeof desk === "function" ? desk() : desk }));
   client.seed("studio", { ok: true, data: { studio: null } });
   client.seed("rules", { ok: true, data: { rules } });
-  client.seed("myDay", { ok: true, data: myDay });
+  client.seed("myDay", { ok: true, data: served(myDay) });
 }
 
 export const TANA_URL = "https://app.tana.inc/?nodeid=tanaNode1";
