@@ -520,7 +520,7 @@ export const journeys = {
     };
     const task = queue.locator(".card").filter({ has: page.getByRole("button", { name: "Not today", exact: true }) });
     const proposal = queue.locator(".card").filter({ hasText: "Your proposed day" });
-    await toFront(queue.locator(".card").filter({ hasText: "Your proposed day" }).or(task.first()));
+    await toFront(proposal.or(task.first()));
     if (await proposal.isVisible()) {
       const fresh = await command("Fresh proposal", () => proposal.getByRole("button", { name: "Fresh proposal", exact: true }).click());
       if (fresh.op !== "propose") throw new Error(`Fresh proposal sent ${JSON.stringify(fresh)}`);

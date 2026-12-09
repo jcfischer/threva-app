@@ -113,7 +113,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const outer = useQueue();
   const [added, setAdded] = useState<{ title: string; next?: string } | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, "yes" | "no">>(() => new Map());
-  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick ?? null) : [];
+  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const first = queue.at(0);
   const front = first?.k ?? "";
   useEffect(() => {
