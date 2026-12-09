@@ -6,7 +6,7 @@ import { InterruptionFeedback } from "../cards/interruption";
 import { CardFooterContext } from "../cards/parts";
 import { MailCard, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
 import { AfterMeetingCard, MeetingSoonCard } from "../cards/meeting-cards";
-import { AgentCard, ItemCard, TaskCard } from "../cards/queue-cards";
+import { AgentCard, CloseDayCard, DayUndoLine, ItemCard, ProposalCard, TaskCard } from "../cards/queue-cards";
 import { StudioCard } from "../studio/card";
 import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
@@ -46,7 +46,11 @@ export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, no
     case "sweep":
       return <SweepCard sweep={entry.sweep} />;
     case "task":
-      return <TaskCard task={entry.task} />;
+      return <TaskCard task={entry.task} studio={entry.studio} onOpenDesk={onOpenDesk} />;
+    case "proposal":
+      return <ProposalCard day={entry.day} />;
+    case "close":
+      return <CloseDayCard />;
   }
 }
 
@@ -157,6 +161,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
           </div>
         )}
         <UndoLine done={state.view.autonomy?.done ?? []} now={now} />
+        <DayUndoLine day={state.view.myDay} />
         <div className="whyline">
           {why && <WhyNowText why={why} />}
           <span>{tn("queue.count", queue.length)}</span>

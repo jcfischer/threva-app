@@ -60,7 +60,10 @@ export function whyNow(entry: Entry): WhyNow | null {
     case "thread":
       return entry.waits ? { kind: "thread" } : null;
     case "task":
+    case "proposal":
       return { kind: "task" };
+    case "close":
+      return null;
   }
 }
 
@@ -79,6 +82,10 @@ export function entryTitle(entry: Entry): string {
       return entry.thread.question;
     case "task":
       return entry.task.task.title;
+    case "proposal":
+      return entry.day.items.map((item) => item.task.title).join(" · ");
+    case "close":
+      return "";
   }
 }
 
@@ -86,7 +93,7 @@ export function around(queue: readonly Entry[]): Around {
   const [first, ...rest] = queue;
   if (!first) return { why: null, then: null };
   if (rest.length === 0) return { why: whyNow(first), then: null };
-  const cards = rest.filter((e) => e.type !== "sweep");
+  const cards = rest.filter((e) => e.type !== "sweep" && e.type !== "close");
   const sweeps = rest.flatMap((e): SweepLink[] => (e.type === "sweep" ? [{ k: e.k, group: e.sweep, count: e.sweep.mails.length, archive: e.sweep.target === "archive" }] : []));
   return {
     why: whyNow(first),
@@ -96,6 +103,10 @@ export function around(queue: readonly Entry[]): Around {
 
 export function meetingCard(queue: readonly Entry[], eventKey: string): Entry | undefined {
   return queue.find((e) => (e.type === "soon" || e.type === "after") && e.item.eventKey === eventKey);
+}
+
+export function taskCard(queue: readonly Entry[], id: string): Entry | undefined {
+  return queue.find((e) => e.type === "task" && e.task.task.id === id) ?? queue.find((e) => e.type === "proposal" && e.day.items.some((item) => item.task.id === id));
 }
 
 export function inboxCard(queue: readonly Entry[]): Entry | undefined {
