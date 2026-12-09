@@ -7,7 +7,7 @@ import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { around } from "../src/ui/queue/around";
 import { buildQueue, EMPTY_SESSION, pin, type Session } from "../src/ui/queue/order";
 import { QueueBody } from "../src/ui/queue/queue-view";
-import { afterMeeting, DAY, item, NOW, studio, thread, view } from "./fixtures/desk";
+import { STARTED, afterMeeting, DAY, item, NOW, studio, thread, view } from "./fixtures/desk";
 
 const MIN = 60 * 1000;
 
@@ -55,7 +55,7 @@ describe("around", () => {
     const ended = view({ items: [afterMeeting("e0", "Board call")] });
     expect(around(buildQueue(ended, null, EMPTY_SESSION, NOW)).why).toEqual({ kind: "cortex", text: "It ended 5 minutes ago." });
     expect(around(buildQueue(view(), studio(thread("s1", true)), EMPTY_SESSION, NOW)).why).toEqual({ kind: "thread" });
-    const task = view({ myDay: { date: DAY, items: [{ task: { id: "t1", title: "Write the report" }, areaTitle: "Work" }] } });
+    const task = view({ myDay: { ...STARTED, date: DAY, items: [{ task: { id: "t1", title: "Write the report" }, areaTitle: "Work" }] } });
     expect(around(buildQueue(task, null, EMPTY_SESSION, NOW)).why).toEqual({ kind: "task" });
   });
 

@@ -4,9 +4,10 @@ import { createClient, newRequestId, type Fetch } from "@desk/client";
 import { QueueContext } from "../src/ui/cards/act";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { buildQueue, EMPTY_SESSION, pin, skip } from "../src/ui/queue/order";
+import { taskCard } from "../src/ui/queue/around";
 import { QueueBody } from "../src/ui/queue/queue-view";
 import { loadDesk } from "../src/ui/queue/use-desk";
-import { DAY, item, NOW, studio, thread, view } from "./fixtures/desk";
+import { STARTED, DAY, item, NOW, studio, thread, view } from "./fixtures/desk";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -17,12 +18,25 @@ describe("buildQueue", () => {
       item({ key: "fresh", kind: "sensor", score: 2, since: NOW - HOUR }),
       item({ key: "agent", kind: "agent-blocked", score: 1 }),
     ],
-    myDay: { date: DAY, items: [{ task: { id: "t1", title: "Write the report" }, areaTitle: "Work" }] },
+    myDay: { ...STARTED, date: DAY, items: [{ task: { id: "t1", title: "Write the report" }, areaTitle: "Work" }] },
   });
 
   test("orders waiting agents, waiting threads, fresh items, other items, then today's list", () => {
     const queue = buildQueue(desk, studio(thread("s1", true), thread("s2", false, true)), EMPTY_SESSION, NOW);
-    expect(queue.map((e) => e.k)).toEqual(["i:agent", "t:s1", "i:fresh", "i:old", "d:t1"]);
+    expect(queue.map((e) => e.k)).toEqual(["i:agent", "t:s1", "i:fresh", "i:old", "d:t1", "day:close"]);
+  });
+
+  test("a proposed day is one entry where the tasks start; a started day ends with the close card; a closed day adds none", () => {
+    const items = [{ task: { id: "t1", title: "Write the report" }, areaTitle: "Work" }, { task: { id: "t2", title: "Call the bank" }, areaTitle: "Home" }];
+    const withDay = (phase: "proposed" | "started" | "closed") => buildQueue({ ...desk, myDay: { ...STARTED, phase, date: DAY, items } }, null, EMPTY_SESSION, NOW).map((e) => e.k);
+    expect(withDay("proposed")).toEqual(["i:agent", "i:fresh", "i:old", "day:proposal"]);
+    expect(withDay("started")).toEqual(["i:agent", "i:fresh", "i:old", "d:t1", "d:t2", "day:close"]);
+    expect(withDay("closed")).toEqual(["i:agent", "i:fresh", "i:old"]);
+    expect(buildQueue({ ...desk, myDay: { ...STARTED, date: DAY, items: [] } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old", "day:close"]);
+    expect(buildQueue({ ...desk, myDay: { ...STARTED, phase: "later" as never, date: DAY, items } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old"]);
+    const proposed = buildQueue({ ...desk, myDay: { ...STARTED, phase: "proposed", date: DAY, items } }, null, EMPTY_SESSION, NOW);
+    expect(taskCard(proposed, "t2")?.k).toBe("day:proposal");
+    expect(buildQueue({ ...desk, myDay: { ...STARTED, phase: "proposed", date: DAY, items: [] } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old"]);
   });
 
   test("a thread joins the queue only when Cortex marks it as waiting", () => {

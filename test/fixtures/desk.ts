@@ -1,5 +1,5 @@
 import type { MemoryClient } from "@desk/memory-client";
-import type { DeskItem, DeskView, MailRule, MailSweep, MyDayOutline, OutlineRow, StudioList, StudioNote, StudioThread } from "@desk/types";
+import type { DeskDay, DeskItem, DeskView, MailRule, MailSweep, MyDayOutline, OutlineRow, StudioList, StudioNote, StudioThread } from "@desk/types";
 
 export const NOW = Date.parse("2026-11-13T10:00:00+01:00");
 export const DAY = "2026-11-13";
@@ -28,6 +28,8 @@ export function afterMeeting(key: string, title: string): DeskItem {
     detail: { summary: title, links: [] },
   });
 }
+
+export const STARTED = { phase: "started", undos: [], dayUndo: null, studioTasks: [] } as const satisfies Omit<DeskDay, "date" | "items">;
 
 export function view(overrides: Partial<DeskView> = {}): DeskView {
   return { generatedAt: NOW, displayName: null, items: [], today: [], ...overrides };
@@ -65,7 +67,7 @@ export function tanaDay(): MyDayOutline {
 }
 
 export function tanaDesk(): DeskView {
-  return view({ myDay: { date: DAY, items: [
+  return view({ myDay: { ...STARTED, date: DAY, items: [
     { task: { id: "ext:tana:tanaNode1", title: "Call the printer", external: TANA_EXTERNAL }, areaTitle: "Work" },
     { task: { id: "plain", title: "Book the room" }, areaTitle: "Work" },
   ] } });

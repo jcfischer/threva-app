@@ -1,6 +1,6 @@
 import type { DeskView, StudioList, StudioOutcome, TodayTask } from "@desk/types";
 import { useI18n, type I18n, type TextKey } from "../i18n";
-import { meetingCard } from "../queue/around";
+import { meetingCard, taskCard } from "../queue/around";
 import type { Entry } from "../queue/order";
 import { buildEarlier, type EarlierLine } from "./earlier";
 import { clockAt, type Clock, type TimelineRow } from "./timeline";
@@ -22,10 +22,12 @@ export function formatLength(i18n: Pick<I18n, "t">, ms: number): string {
   return m === 0 ? i18n.t("day.length.h", { h }) : i18n.t("day.length.hm", { h, m });
 }
 
-function TaskChip({ task, onPull }: { task: TodayTask; onPull?: (k: string) => void }) {
-  const Chip = onPull ? "button" : "div";
+function TaskChip({ task, queue, onPull }: { task: TodayTask; queue: readonly Entry[]; onPull?: (k: string) => void }) {
+  const card = taskCard(queue, task.task.id);
+  const pull = card && onPull ? () => onPull(card.k) : undefined;
+  const Chip = pull ? "button" : "div";
   return (
-    <Chip className="chip" type={onPull ? "button" : undefined} onClick={onPull ? () => onPull(`d:${task.task.id}`) : undefined}>
+    <Chip className="chip" type={pull ? "button" : undefined} onClick={pull}>
       <span>{task.task.title}</span>
       <span className="faint">{task.areaTitle}</span>
     </Chip>
@@ -111,7 +113,7 @@ function Row({ row, now, lines, queue, onPull }: { row: TimelineRow; now: number
           {pill}
           <span className="faint">{row.now ? `${free} · ${t("day.left", { length: formatLength(i18n, row.end - now) })}` : free}</span>
         </span>
-        {row.tasks.map((task) => <TaskChip key={task.task.id} task={task} onPull={onPull} />)}
+        {row.tasks.map((task) => <TaskChip key={task.task.id} task={task} queue={queue} onPull={onPull} />)}
         {happened}
       </div>
     </div>
@@ -145,7 +147,7 @@ export function TimelineView({ view, studio = null, clock, queue = [], onPull }:
           <span className="tm" />
           <div>
             <span className="faint">{t("day.stillOpen")}</span>
-            {timeline.unplaced.map((task) => <TaskChip key={task.task.id} task={task} onPull={onPull} />)}
+            {timeline.unplaced.map((task) => <TaskChip key={task.task.id} task={task} queue={queue} onPull={onPull} />)}
           </div>
         </div>
       )}

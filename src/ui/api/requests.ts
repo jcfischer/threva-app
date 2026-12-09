@@ -25,7 +25,11 @@ export type OutlineCommand =
 export type MyDayCommand =
   | OutlineCommand
   | { op: "todo"; key: string; fingerprint: string }
-  | { op: "done"; id: string };
+  | { op: "done"; id: string }
+  | { op: "start"; ids: string[] }
+  | { op: "close" }
+  | { op: "defer"; id: string }
+  | { op: "undo"; receipt: string };
 
 export type SparMode = "think" | "grill" | "other-side" | "red-team" | "first-principles" | `persona:${string}`;
 

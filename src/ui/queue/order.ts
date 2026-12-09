@@ -1,4 +1,4 @@
-import type { DeskEvent, DeskItem, DeskItemKind, DeskView, MailSweep, StudioList, StudioThread, TodayTask } from "@desk/types";
+import type { DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailSweep, StudioList, StudioThread, TodayTask } from "@desk/types";
 import { isRuleOffer } from "../arrivals/outcomes";
 import { waitsOnYou } from "../studio/served";
 
@@ -6,7 +6,9 @@ export type Entry =
   | { k: string; type: "agent"; item: DeskItem }
   | { k: string; type: "thread"; thread: StudioThread; waits: boolean }
   | { k: string; type: "item"; item: DeskItem; fresh: boolean }
-  | { k: string; type: "task"; task: TodayTask }
+  | { k: string; type: "task"; task: TodayTask; studio: string | null }
+  | { k: string; type: "proposal"; day: DeskDay }
+  | { k: string; type: "close" }
   | { k: string; type: "mail"; item: DeskItem; learning: boolean }
   | { k: string; type: "rule"; item: DeskItem }
   | { k: string; type: "sweep"; sweep: MailSweep }
@@ -66,10 +68,28 @@ export function buildQueue(
     ...(studio?.studio?.active ?? []).filter(waitsOnYou).map((thread): Entry => ({ k: `t:${thread.slug}`, type: "thread", thread, waits: true })),
     ...items.filter((i) => other(i) && isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: true })),
     ...items.filter((i) => other(i) && !isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: false })),
-    ...(view.myDay?.items ?? []).map((task): Entry => ({ k: `d:${task.task.id}`, type: "task", task })),
+    ...dayEntries(view.myDay),
   ];
 
   return promoteInterruptions(applySession(queue, session), view.items, session.pin);
+}
+
+export const PROPOSAL_KEY = "day:proposal";
+export const CLOSE_KEY = "day:close";
+
+function dayEntries(day: DeskDay | undefined): Entry[] {
+  if (!day) return [];
+  switch (day.phase) {
+    case "proposed":
+      return day.items.length > 0 ? [{ k: PROPOSAL_KEY, type: "proposal", day }] : [];
+    case "started":
+      return [
+        ...day.items.map((task): Entry => ({ k: `d:${task.task.id}`, type: "task", task, studio: day.studioTasks.find((s) => s.id === task.task.id)?.slug ?? null })),
+        { k: CLOSE_KEY, type: "close" },
+      ];
+    default:
+      return [];
+  }
 }
 
 function promoteInterruptions(ordered: readonly Entry[], items: readonly DeskItem[], pin: string | null): Entry[] {

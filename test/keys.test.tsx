@@ -6,14 +6,14 @@ import type { DeskView } from "@desk/types";
 import { I18nProvider, createI18n } from "../src/ui/i18n";
 import { keyMap } from "../src/ui/queue/keys";
 import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
-import { afterMeeting, DAY, NOW, item, studio, sweep, thread, view } from "./fixtures/desk";
+import { STARTED, afterMeeting, DAY, NOW, item, studio, sweep, thread, view } from "./fixtures/desk";
 
 const group = sweep({ mails: [{ key: "m1", from: "News", subject: "Issue" }] });
 const task = { task: { id: "todo", title: "Write the report" }, areaTitle: "Work" };
 const ended = { key: "ended", kind: "meeting" as const, title: "Board call", at: NOW - 60 * 60_000, end: NOW - 5 * 60_000 };
 const desk = view({
   items: [afterMeeting("ended", "Board call"), item({ key: "soon", kind: "meeting" }), item({ key: "agent", kind: "decision" }), item({ key: "mail", kind: "mail" }), item({ key: "item", kind: "sensor" })],
-  today: [ended], mailSweeps: [group], myDay: { date: DAY, items: [task] },
+  today: [ended], mailSweeps: [group], myDay: { ...STARTED, date: DAY, items: [task] },
 });
 
 const render = (data: DeskView, key?: string, locale: "en" | "de" = "en") => renderToStaticMarkup(
@@ -31,13 +31,28 @@ describe("front card key map", () => {
   });
 
   test("all other cards have no Enter act; Esc skips except for after-meeting dismissal", () => {
-    expect(queue.map((e) => e.type).sort()).toEqual(["after", "agent", "item", "mail", "soon", "sweep", "task", "thread"]);
+    expect(queue.map((e) => e.type).sort()).toEqual(["after", "agent", "close", "item", "mail", "soon", "sweep", "task", "thread"]);
     for (const entry of queue) {
       const keys = keyMap(entry);
       if (entry.type !== "task" && entry.type !== "sweep") expect(keys?.enter).toBeNull();
       expect(keys?.esc).toEqual(entry.type === "after" ? { kind: "dismiss", label: "meeting.after.nothing" } : { kind: "skip", label: "queue.skip" });
     }
     expect(keyMap(undefined)).toBeNull();
+  });
+});
+
+describe("day keys", () => {
+  const items = [task, { task: { id: "two", title: "Call the bank" }, areaTitle: "Home" }];
+
+  test("Enter on the proposal starts the day with the served ids in served order", () => {
+    const [proposal] = buildQueue(view({ myDay: { ...STARTED, phase: "proposed", date: DAY, items } }), null, EMPTY_SESSION, NOW);
+    expect(keyMap(proposal)?.enter).toEqual({ label: "card.day.start", myDay: { op: "start", ids: ["todo", "two"] } });
+  });
+
+  test("a Studio-owned task has no Enter act", () => {
+    const [studioTask] = buildQueue(view({ myDay: { ...STARTED, studioTasks: [{ id: "todo", slug: "budget" }], date: DAY, items } }), null, EMPTY_SESSION, NOW);
+    expect(studioTask?.k).toBe("d:todo");
+    expect(keyMap(studioTask)?.enter).toBeNull();
   });
 });
 

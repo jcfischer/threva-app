@@ -1,10 +1,10 @@
 import { safeHref } from "@desk/safe-link";
 import { useState } from "react";
-import type { DeskItem, TodayTask } from "@desk/types";
+import type { DeskDay, DeskItem, TodayTask } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
 import { actionText, linkText } from "../i18n/served";
-import { taskDone } from "../queue/keys";
+import { startDay, taskDone } from "../queue/keys";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
 
@@ -111,19 +111,96 @@ export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
   );
 }
 
-export function TaskCard({ task }: { task: TodayTask }) {
+export function TaskCard({ task, studio, onOpenDesk }: { task: TodayTask; studio: string | null; onOpenDesk?: (slug: string) => void }) {
   const { t } = useI18n();
-  const { busy, error, perform } = useAct(taskDone(task));
+  const { busy, error, perform, changeMyDay } = useAct(studio === null ? taskDone(task) : undefined);
   return (
     <Card eyebrow={task.areaTitle || t("card.task.eyebrow")}>
       <span className="q">{task.task.title}<SourceMark external={task.task.external} /></span>
       <div className="row">
-        <button type="button" className="btn pri" disabled={busy} onClick={perform}>
-          {t("card.task.done")}
+        {studio === null ? (
+          <button type="button" className="btn pri" disabled={busy} onClick={perform}>
+            {t("card.task.done")}
+          </button>
+        ) : onOpenDesk && (
+          <button type="button" className="btn pri" onClick={() => { onOpenDesk(studio); }}>
+            {t("desk.open")}
+          </button>
+        )}
+        <button type="button" className="btn" disabled={busy} onClick={() => void changeMyDay({ op: "defer", id: task.task.id })}>
+          {t("card.day.notToday")}
         </button>
         <SourceLink external={task.task.external} className="btn quiet" />
       </div>
       <ErrorLine error={error} />
     </Card>
+  );
+}
+
+export function ProposalCard({ day }: { day: DeskDay }) {
+  const { t } = useI18n();
+  const { busy, error, perform, changeMyDay } = useAct(startDay(day));
+  return (
+    <Card eyebrow={t("card.task.eyebrow")}>
+      <span className="q">{t("card.day.proposal")}</span>
+      <ol className="day-proposal">
+        {day.items.map((item) => (
+          <li key={item.task.id} className="row">
+            <span>
+              {item.task.title}<SourceMark external={item.task.external} />
+              {item.areaTitle && <span className="faint"> · {item.areaTitle}</span>}
+            </span>
+            <button type="button" className="btn quiet" disabled={busy} onClick={() => void changeMyDay({ op: "defer", id: item.task.id })}>
+              {t("card.day.notToday")}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="row">
+        <button type="button" className="btn pri" disabled={busy} onClick={() => { void perform(); }}>
+          {t("card.day.start")}
+        </button>
+      </div>
+      <ErrorLine error={error} />
+    </Card>
+  );
+}
+
+export function CloseDayCard() {
+  const { t } = useI18n();
+  const { busy, error, changeMyDay } = useAct();
+  return (
+    <Card eyebrow={t("card.task.eyebrow")}>
+      <span className="q">{t("card.day.closeHeading")}</span>
+      <div className="row">
+        <button type="button" className="btn" disabled={busy} onClick={() => void changeMyDay({ op: "close" })}>
+          {t("card.day.close")}
+        </button>
+      </div>
+      <ErrorLine error={error} />
+    </Card>
+  );
+}
+
+export function DayUndoLine({ day }: { day: DeskDay | undefined }) {
+  const { t } = useI18n();
+  const { busy, error, changeMyDay } = useAct();
+  const lines = [
+    ...(day?.undos ?? []).map((u) => ({ receipt: u.receipt, text: t("card.day.setAside", { title: u.title }) })),
+    ...(day?.dayUndo ? [{ receipt: day.dayUndo.receipt, text: day.dayUndo.text }] : []),
+  ];
+  if (lines.length === 0) return null;
+  return (
+    <>
+      {lines.map((line) => (
+        <div key={line.receipt} className="toast row">
+          <span>{line.text}</span>
+          <button type="button" className="lk" disabled={busy} onClick={() => void changeMyDay({ op: "undo", receipt: line.receipt })}>
+            {t("undo")}
+          </button>
+        </div>
+      ))}
+      <ErrorLine error={error} />
+    </>
   );
 }

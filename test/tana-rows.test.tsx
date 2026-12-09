@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { act } from "react";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { App } from "../src/ui/app";
-import { DAY, seededApp, TANA_URL, tanaDay, tanaDesk, view } from "./fixtures/desk";
+import { STARTED, DAY, seededApp, TANA_URL, tanaDay, tanaDesk, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
 
 async function open(client: MemoryClient): Promise<MountedDom> {
@@ -118,7 +118,7 @@ test("on the Day, the Tana task card has the mark and Open in Tana, and Done sen
   });
 });
 
-test("a plain task card on the Day is unchanged: no mark, no link", () => withApp(tanaClient(view({ myDay: { date: DAY, items: [{ task: { id: "plain", title: "Book the room" }, areaTitle: "Work" }] } })), async container => {
+test("a plain task card on the Day is unchanged: no mark, no link", () => withApp(tanaClient(view({ myDay: { ...STARTED, date: DAY, items: [{ task: { id: "plain", title: "Book the room" }, areaTitle: "Work" }] } })), async container => {
   const card = Array.from(container.querySelectorAll(".card")).find(el => el.textContent?.includes("Book the room"))!;
   expect(card).toBeDefined();
   expect(card.querySelector(".source-mark")).toBeNull();

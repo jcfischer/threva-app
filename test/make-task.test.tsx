@@ -9,7 +9,7 @@ import { MailCard } from "../src/ui/cards/mail-cards";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { EntryCard } from "../src/ui/queue/queue-view";
 import { EMPTY_SESSION } from "../src/ui/queue/order";
-import { DAY, item, NOW, view } from "./fixtures/desk";
+import { STARTED, DAY, item, NOW, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
 import { outlineFixture } from "./fixtures/outline";
 
@@ -125,7 +125,7 @@ describe("the queue after a card became a task", () => {
     act(async () => {
       dom.root.render(
         <I18nProvider value={createI18n("en")}>
-          <DayView client={client} state={{ view: view({ items, myDay: { date: DAY, items: [] } }), studio: null, error: null, refresh: () => {} }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />
+          <DayView client={client} state={{ view: view({ items, myDay: { ...STARTED, date: DAY, items: [] } }), studio: null, error: null, refresh: () => {} }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />
         </I18nProvider>,
       );
     });

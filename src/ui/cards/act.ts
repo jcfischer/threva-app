@@ -52,5 +52,5 @@ export function useAct(enter?: EnterAct) {
     return () => window.removeEventListener("keydown", onKey);
   });
   const offersTask = (item: DeskItem) => canMakeTask(item) && !!myDayDate;
-  return { busy, error, act, perform, makeTask, offersTask };
+  return { busy, error, act, perform, makeTask, offersTask, changeMyDay };
 }

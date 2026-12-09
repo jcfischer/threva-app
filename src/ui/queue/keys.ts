@@ -1,4 +1,4 @@
-import type { MailSweep, MyDayCommand, TodayTask } from "@desk/types";
+import type { DeskDay, MailSweep, MyDayCommand, TodayTask } from "@desk/types";
 import type { TextKey } from "../i18n/catalog";
 import type { Entry } from "./order";
 
@@ -13,6 +13,23 @@ export function taskDone(task: TodayTask): EnterAct {
   return { label: "card.task.done", myDay: { op: "done", id: task.task.id } };
 }
 
+export function startDay(day: Pick<DeskDay, "items">): EnterAct {
+  return { label: "card.day.start", myDay: { op: "start", ids: day.items.map((item) => item.task.id) } };
+}
+
+function frontEnter(front: Entry): EnterAct | null {
+  switch (front.type) {
+    case "task":
+      return front.studio === null ? taskDone(front.task) : null;
+    case "proposal":
+      return startDay(front.day);
+    case "sweep":
+      return sweepEnter(front.sweep);
+    default:
+      return null;
+  }
+}
+
 export function sweepEnter(sweep: MailSweep): EnterAct {
   return { label: sweep.target === "archive" ? "card.sweep.archive" : "card.sweep.letGo", mail: { action: "sweep", sweep: sweep.id, keys: sweep.mails.map((m) => m.key), target: sweep.target } };
 }
@@ -20,7 +37,7 @@ export function sweepEnter(sweep: MailSweep): EnterAct {
 export function keyMap(front: Entry | undefined): KeyMap | null {
   if (!front) return null;
   return {
-    enter: front.type === "task" ? taskDone(front.task) : front.type === "sweep" ? sweepEnter(front.sweep) : null,
+    enter: frontEnter(front),
     esc: front.type === "after" ? { kind: "dismiss", label: "meeting.after.nothing" } : { kind: "skip", label: "queue.skip" },
   };
 }

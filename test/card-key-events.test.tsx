@@ -4,7 +4,7 @@ import { type Root } from "react-dom/client";
 import { DayView } from "../src/ui/app";
 import { createClient } from "@desk/client";
 import { EMPTY_SESSION, pin } from "../src/ui/queue/order";
-import { DAY, NOW, item, sweep, view } from "./fixtures/desk";
+import { STARTED, DAY, NOW, item, sweep, view } from "./fixtures/desk";
 import { mountDom } from "./fixtures/dom";
 
 describe("front-card keyboard events", () => {
@@ -24,7 +24,7 @@ describe("front-card keyboard events", () => {
   async function render(front: "task" | "sweep") {
     const desk = view({
       items: [item({ key: "mail", kind: "mail", title: "Workshop dates" })],
-      myDay: { date: DAY, items: [{ task: { id: "task", title: "Write the report" }, areaTitle: "Work" }] },
+      myDay: { ...STARTED, date: DAY, items: [{ task: { id: "task", title: "Write the report" }, areaTitle: "Work" }] },
       mailSweeps: [sweep()],
     });
     const client = createClient(async (_url, init) => {
