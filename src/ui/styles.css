@@ -251,6 +251,7 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .whypanel{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
 .day-proposal{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .day-proposal li > .row{justify-content:space-between;flex-wrap:nowrap}
+.day-proposal li > .row > span:first-child{min-width:0;overflow-wrap:anywhere}
 .day-proposal li > .row > .row{flex-wrap:nowrap;flex-shrink:0}
 .day-alternates{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0 6px}
 .toast .lk{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;font-weight:600;cursor:pointer}
