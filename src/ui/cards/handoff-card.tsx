@@ -3,7 +3,7 @@ import type { DeskItem } from "@desk/types";
 import { requests, wiredActions, type HandoffAction, type HandoffOp } from "../arrivals/outcomes";
 import { useI18n, type TextKey } from "../i18n";
 import { actionText } from "../i18n/served";
-import { useAct, useQueue } from "./act";
+import { useAct, useAssistantName, useQueue } from "./act";
 import { Card, ErrorLine } from "./parts";
 
 const READY_ACTIONS = ["assistant.approve", "assistant.edit", "assistant.discard"] as const;
@@ -21,9 +21,9 @@ export function HandoffCard({ item }: { item: DeskItem }) {
   const i18n = useI18n();
   const { t } = i18n;
   const card = useAct();
-  const { client, assistantName } = useQueue();
+  const { client } = useQueue();
   const { busy, error } = card;
-  const name = assistantName ?? t("studio.assistant");
+  const name = useAssistantName();
   const handoff = item.handoff;
   const failed = handoff?.state === "failed";
   const [panel, setPanel] = useState<Panel>(null);

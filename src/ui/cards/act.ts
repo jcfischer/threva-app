@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect } from "react";
 import { useDeskAct, type ActError as SharedActError } from "../act/use-act";
 import type { DeskClient } from "@desk/client";
 import type { DeskItem, MyDayChange, MyDayCommand } from "@desk/types";
+import { useI18n } from "../i18n";
 import { allowsCardKey, type EnterAct } from "../queue/keys";
 
 export interface QueueContextValue {
@@ -21,6 +22,11 @@ export function useQueue(): QueueContextValue {
 }
 
 export type ActError = SharedActError;
+
+export function useAssistantName(): string {
+  const { t } = useI18n();
+  return useQueue().assistantName ?? t("studio.assistant");
+}
 
 function canMakeTask(item: DeskItem): boolean {
   return !!item.todoFingerprint && !item.readOnly;

@@ -9,7 +9,7 @@ import {
 import { useI18n, type TextKey } from "../i18n";
 import { sweepText } from "../i18n/served";
 import { sweepEnter } from "../queue/keys";
-import { useAct, useQueue } from "./act";
+import { useAct, useAssistantName, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
 function mailLink(item: DeskItem): SafeHref | undefined {
@@ -56,7 +56,7 @@ const SNOOZE_LABEL: Record<SnoozeTime, TextKey> = { later: "card.mail.snooze.lat
 
 type Panel = "attach" | "draft" | "ask" | "hand" | null;
 
-export const MAX_INSTRUCTION = 1000;
+const MAX_INSTRUCTION = 1000;
 
 const SHOWS_HANDOFF_LINE = new Set(["working", "failed"]);
 
@@ -74,9 +74,9 @@ export interface MailCardProps {
 export function MailCard({ item, learning = false, initialPanel = null, initialProposal = null }: MailCardProps) {
   const { t } = useI18n();
   const card = useAct();
-  const { client, assistantName } = useQueue();
+  const { client } = useQueue();
   const { busy, error } = card;
-  const name = assistantName ?? t("studio.assistant");
+  const name = useAssistantName();
   const [panel, setPanel] = useState<Panel>(initialPanel);
   const [instruction, setInstruction] = useState("");
   const [handFailed, setHandFailed] = useState(false);
