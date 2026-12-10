@@ -78,6 +78,8 @@ const writes: Case[] = [
     "/api/desk/mail",
     { action: "studio.add", key: "k", requestId: HEX, thread: "slug", includeText: false, reason: "why" },
   ],
+  ["mail.hand", (c) => c.mail.hand("k", undefined, ID), "POST", "/api/desk/mail", { action: "assistant.hand", key: "k", requestId: HEX }],
+  ["mail.hand.instruction", (c) => c.mail.hand("k", "Find the numbers.", ID), "POST", "/api/desk/mail", { action: "assistant.hand", key: "k", requestId: HEX, instruction: "Find the numbers." }],
   ["myDay.change", (c) => c.myDay.change("2026-11-16", { op: "todo", key: "k", fingerprint: "f" } as never, ID), "POST", "/api/desk/my-day", { date: "2026-11-16", requestId: ID, command: { op: "todo", key: "k", fingerprint: "f" } }],
   ["capture.ask", (c) => c.capture.ask("hi"), "POST", "/api/desk/ask", { text: "hi" }],
   ["capture.create", (c) => c.capture.create("capture", { text: "x" }, ID), "POST", "/api/desk/create", { requestId: HEX, kind: "capture", fields: { text: "x" } }],

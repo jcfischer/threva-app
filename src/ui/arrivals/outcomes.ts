@@ -15,6 +15,12 @@ export const MAIL_ACTION_DOES: Record<MailAction, { move: MoveTarget } | { invit
   "invite.decline": { invite: "decline" },
 };
 
+export const HAND_TO_ASSISTANT = "mail.assistant";
+
+export const HANDOFF_ACTIONS = ["assistant.approve", "assistant.edit", "assistant.discard", "assistant.retry"] as const;
+export type HandoffAction = (typeof HANDOFF_ACTIONS)[number];
+export type HandoffOp = Exclude<HandoffAction, "assistant.edit">;
+
 export const WAITING_ACTIONS = ["waiting.snooze", "waiting.done"] as const;
 export type WaitingAction = (typeof WAITING_ACTIONS)[number];
 
@@ -37,6 +43,7 @@ export const requests = {
   draft: (key: string, body: string) => ({ action: "draft", key, body }),
   snooze: (key: string, kind: SnoozeTime) => ({ action: "snooze", key, until: { kind } }),
   rule: (proposal: string, op: "approve" | "later" | "never") => ({ op, proposal }),
+  handoff: (key: string, op: HandoffOp) => ({ action: op, key }),
 };
 
 export function isRuleOffer(item: DeskItem): boolean {

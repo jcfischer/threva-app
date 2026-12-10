@@ -8,6 +8,7 @@ export interface QueueContextValue {
   client: DeskClient;
   refresh: () => void;
   myDayDate?: string;
+  assistantName?: string;
   onTask?: (title: string) => void;
 }
 

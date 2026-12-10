@@ -44,6 +44,7 @@ export interface Around {
 export function whyNow(entry: Entry): WhyNow | null {
   switch (entry.type) {
     case "agent":
+    case "handoff":
     case "item":
     case "mail":
     case "rule":
@@ -70,6 +71,7 @@ export function whyNow(entry: Entry): WhyNow | null {
 export function entryTitle(entry: Entry): string {
   switch (entry.type) {
     case "agent":
+    case "handoff":
     case "item":
     case "mail":
     case "rule":

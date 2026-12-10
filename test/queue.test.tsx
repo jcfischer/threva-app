@@ -39,6 +39,24 @@ describe("buildQueue", () => {
     expect(buildQueue({ ...desk, myDay: { ...STARTED, phase: "proposed", date: DAY, items: [] } }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:agent", "i:fresh", "i:old"]);
   });
 
+  test("a mail hand-off sits right after waiting agents and before mail sweeps and mail", () => {
+    const queue = buildQueue(
+      view({
+        items: [
+          item({ key: "mail:1", kind: "mail", score: 90 }),
+          item({ key: "assistant:h1", kind: "mail-handoff", score: 60 }),
+          item({ key: "agent", kind: "agent-blocked", score: 1 }),
+          item({ key: "old", kind: "reminder", score: 9 }),
+        ],
+        mailSweeps: [{ id: "news", kind: "sweep", basis: "list", target: "archive", title: "", why: "", mails: [{ key: "m1", from: "A", subject: "S" }] }],
+      }),
+      null,
+      EMPTY_SESSION,
+      NOW,
+    );
+    expect(queue.map((e) => `${e.type}:${e.k}`)).toEqual(["agent:i:agent", "handoff:i:assistant:h1", "sweep:s:news", "mail:i:mail:1", "item:i:old"]);
+  });
+
   test("a thread joins the queue only when Cortex marks it as waiting", () => {
     const waiting = thread("a", true);
     const answered = { ...thread("b", false, true), notes: waiting.notes };
@@ -138,6 +156,28 @@ describe("queue rendering", () => {
     });
     expect(html).toContain("Codex finished “Draft the memo”");
     expect(html).toContain("1 card");
+  });
+
+  test("renders a front mail hand-off as the hand-off card, named after Cortex's assistant", () => {
+    const html = render({
+      view: view({
+        assistantName: "Ivy",
+        items: [
+          item({
+            key: "assistant:h1",
+            kind: "mail-handoff",
+            title: "Ivy drafted a reply to Ada",
+            actions: [{ id: "assistant.approve", role: "primary", wired: true }],
+            handoff: { id: "h1", state: "ready", line: "Ready.", since: NOW, findings: ["Found it."], draft: "Hi Ada" },
+          }),
+        ],
+      }),
+      studio: null,
+      error: null,
+    });
+    expect(html).toContain("From Ivy");
+    expect(html).toContain("Save as draft");
+    expect(html).toContain("Hi Ada");
   });
 
   test("shows the empty state in German", () => {
