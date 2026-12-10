@@ -13,15 +13,15 @@ export type Entry =
   | { k: string; type: "mail"; item: DeskItem; learning: boolean }
   | { k: string; type: "rule"; item: DeskItem }
   | { k: string; type: "sweep"; sweep: MailSweep }
-  | { k: string; type: "round"; round: OpenRound; step: RoundStep; learning: boolean; timeZone?: string }
+  | { k: string; type: "round"; round: OpenRound; step: RoundStep; ahead: number; learning: boolean; timeZone?: string }
   | { k: string; type: "soon"; item: DeskItem; event: DeskEvent | null }
   | { k: string; type: "after"; item: DeskItem };
 
 export type OpenRound = MailRound & { id: string };
 
 export type RoundStep =
-  | { kind: "group"; sweep: MailSweep }
-  | { kind: "mail"; mail: MailRoundMail; item: DeskItem | null };
+  | { k: string; kind: "group"; sweep: MailSweep }
+  | { k: string; kind: "mail"; mail: MailRoundMail; item: DeskItem | null };
 
 export function isOpenRound(round: MailRound | undefined): round is OpenRound {
   return round !== undefined && round.due && round.id !== null && round.mails.length > 0;
@@ -33,16 +33,27 @@ export function nextRound(view: DeskView): MailRound | null {
 
 const servedSweeps = (view: Pick<DeskView, "mailSweeps" | "mailDigests">): MailSweep[] => [...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])];
 
-export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">): RoundStep {
+function roundSteps(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">): RoundStep[] {
   const members = new Map(round.mails.map((mail) => [mail.key, mail]));
   const served = servedSweeps(view);
-  for (const group of round.groups) {
+  const grouped = new Set<string>();
+  const groups = round.groups.flatMap((group): RoundStep[] => {
     const left = group.mails.flatMap((key) => members.get(key) ?? []);
     const sweep = served.find((s) => s.id === group.id);
-    if (left.length > 0 && sweep) return { kind: "group", sweep: { ...sweep, mails: left.map(({ key, from, subject, url }) => ({ key, from, subject, url })) } };
-  }
-  const [mail] = round.mails as [MailRoundMail, ...MailRoundMail[]];
-  return { kind: "mail", mail, item: view.items.find((item) => item.key === mail.key) ?? null };
+    if (left.length === 0 || !sweep) return [];
+    for (const mail of left) grouped.add(mail.key);
+    return [{ k: `rs:g:${group.id}`, kind: "group", sweep: { ...sweep, mails: left.map(({ key, from, subject, url }) => ({ key, from, subject, url })) } }];
+  });
+  const mails = round.mails.filter((mail) => !grouped.has(mail.key)).map((mail): RoundStep => ({ k: `rs:m:${mail.key}`, kind: "mail", mail, item: view.items.find((item) => item.key === mail.key) ?? null }));
+  return [...groups, ...mails];
+}
+
+export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">, skipped: readonly string[] = []): { step: RoundStep; ahead: number } {
+  const steps = roundSteps(round, view);
+  const later = skipped.flatMap((k) => steps.filter((s) => s.k === k));
+  const ahead = steps.filter((s) => !skipped.includes(s.k));
+  const [step] = [...ahead, ...later] as [RoundStep, ...RoundStep[]];
+  return { step, ahead: ahead.length };
 }
 
 export type TaskLead =
@@ -121,7 +132,7 @@ export function buildQueue(
   const round = view.mailRound;
   const outsideRound = (item: DeskItem) => !round || isInterrupting(item);
   const roundEntries: Entry[] = isOpenRound(round)
-    ? [{ k: `r:${round.id}`, type: "round", round, step: roundStep(round, view), learning, ...(view.timeZone ? { timeZone: view.timeZone } : {}) }]
+    ? [{ k: `r:${round.id}`, type: "round", round, ...roundStep(round, view, session.skip), learning, ...(view.timeZone ? { timeZone: view.timeZone } : {}) }]
     : [];
   const sweeps = round ? [] : servedSweeps(view);
 
@@ -181,6 +192,17 @@ export function applySession(queue: readonly Entry[], session: Session): Entry[]
   const pin = ordered.findIndex((e) => e.k === session.pin);
   if (pin > 0) ordered.unshift(...ordered.splice(pin, 1));
   return ordered;
+}
+
+export function skipFront(session: Session, front: Entry): Session {
+  if (front.type !== "round") return skip(session, front.k);
+  const passed = skip(session, front.step.k);
+  return front.ahead > 1 ? passed : skip(passed, front.k);
+}
+
+export function canSkip(queue: readonly Entry[]): boolean {
+  const front = queue.at(0);
+  return queue.length > 1 || (front?.type === "round" && front.ahead > 1);
 }
 
 export function skip(session: Session, k: string): Session {
