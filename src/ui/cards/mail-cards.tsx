@@ -1,6 +1,6 @@
 import { safeHref, type SafeHref } from "@desk/safe-link";
 import { useState } from "react";
-import type { DeskClient } from "@desk/client";
+import type { DeskClient, Result } from "@desk/client";
 import type { DeskItem, DoneEntry, MailRoundAnswer, MailSweep, StudioProposal } from "@desk/types";
 import {
   HAND_TO_ASSISTANT, listedAction, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SENDER_MOVES, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
@@ -478,19 +478,20 @@ export function ReceiptLine({ receipt, onClose }: { receipt: MailReceipt; onClos
   const { busy, error } = card;
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
-  const settle = async (body: Record<string, unknown>) => {
-    const result = await sendRaw(card, client, body);
-    if (result.ok) setAnswer(result.data.message?.trim() ? result.data.message : t("receipt.done"));
-    else if (result.status >= 400 && result.status < 500) setAnswer(result.message ?? t("error.network"));
-  };
-  const roundUndo = receipt.kind === "round" ? receipt.undo : undefined;
-  const undoRound = async (token: string) => {
-    const result = await card.act<MailRoundAnswer>({ roundUndo: token }, (requestId) => client.mail.roundUndo(token, requestId));
+  const answerWith = (result: Result<MailRoundAnswer>) => {
     if (result.ok) {
       const phrase = result.data.messagePhrase;
       setAnswer((phrase && roundPhraseText(phrase, i18n, (at) => at)) ?? (result.data.message?.trim() ? result.data.message : t("receipt.done")));
     } else if (result.status >= 400 && result.status < 500) setAnswer(result.message ?? t("error.network"));
   };
+  const settle = async (body: Record<string, unknown>) => {
+    answerWith(await sendRaw(card, client, body));
+  };
+  const undoRound = async (token: string) => {
+    answerWith(await card.act<MailRoundAnswer>({ roundUndo: token }, (requestId) => client.mail.roundUndo(token, requestId)));
+  };
+  const roundToken = receipt.kind === "round" ? receipt.undo : undefined;
+  const undo = receipt.kind === "trust" ? () => settle(requests.trustUndo(receipt.undo)) : roundToken !== undefined ? () => undoRound(roundToken) : null;
   const block = () => {
     if (receipt.kind !== "block") return;
     if (!confirmBlock) {
@@ -502,13 +503,8 @@ export function ReceiptLine({ receipt, onClose }: { receipt: MailReceipt; onClos
   return (
     <div className="toast row" role="status">
       <span>{answer ?? receipt.message}</span>
-      {answer === null && receipt.kind === "trust" && (
-        <button type="button" className="lk" disabled={busy} onClick={() => void settle(requests.trustUndo(receipt.undo))}>
-          {t("undo")}
-        </button>
-      )}
-      {answer === null && roundUndo !== undefined && (
-        <button type="button" className="lk" disabled={busy} onClick={() => void undoRound(roundUndo)}>
+      {answer === null && undo && (
+        <button type="button" className="lk" disabled={busy} onClick={() => void undo()}>
           {t("undo")}
         </button>
       )}

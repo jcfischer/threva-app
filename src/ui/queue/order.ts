@@ -31,9 +31,11 @@ export function nextRound(view: DeskView): MailRound | null {
   return view.mailRound && !isOpenRound(view.mailRound) ? view.mailRound : null;
 }
 
+const servedSweeps = (view: Pick<DeskView, "mailSweeps" | "mailDigests">): MailSweep[] => [...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])];
+
 export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">): RoundStep {
   const members = new Map(round.mails.map((mail) => [mail.key, mail]));
-  const served = [...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])];
+  const served = servedSweeps(view);
   for (const group of round.groups) {
     const left = group.mails.flatMap((key) => members.get(key) ?? []);
     const sweep = served.find((s) => s.id === group.id);
@@ -121,7 +123,7 @@ export function buildQueue(
   const roundEntries: Entry[] = isOpenRound(round)
     ? [{ k: `r:${round.id}`, type: "round", round, step: roundStep(round, view), learning, ...(view.timeZone ? { timeZone: view.timeZone } : {}) }]
     : [];
-  const sweeps = round ? [] : [...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])];
+  const sweeps = round ? [] : servedSweeps(view);
 
   const queue: Entry[] = [
     ...items.filter(isMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "soon", item, event: eventFor(item) })),
