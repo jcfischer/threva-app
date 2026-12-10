@@ -11,6 +11,10 @@ import type {
   DeskStudioDraft,
   DeskStudioThread,
   DeskView as CortexDeskView,
+  DeskPhrase,
+  MailRoundGroupView,
+  MailRoundMailView,
+  MailRoundView,
   MailRuleView,
   MailSweepView,
   MyDayResponse,
@@ -103,6 +107,22 @@ export type MailSweepMail = Pick<SweepMailView, "key" | "from" | "subject" | "ur
 export type MailSweep =
   Pick<MailSweepView, "id" | "kind" | "basis" | "target" | "labelPhrase" | "title" | "why"> & { mails: MailSweepMail[] };
 
+export type MailRoundMail = Pick<MailRoundMailView, "key" | "from" | "subject" | "url" | "groupId">;
+
+export type MailRoundGroup = Pick<MailRoundGroupView, "id" | "mails">;
+
+export type MailRound = Pick<MailRoundView, "id" | "revision" | "due" | "nextScheduledAt" | "waiting" | "unavailable"> & {
+  groups: MailRoundGroup[];
+  mails: MailRoundMail[];
+};
+
+export interface MailRoundAnswer {
+  message?: string;
+  messagePhrase?: DeskPhrase;
+  undo?: string;
+  mailRound?: MailRound;
+}
+
 export type MailRule = Pick<MailRuleView, "id" | "match" | "value" | "action" | "on" | "sentence">;
 
 export interface MailRules {
@@ -126,6 +146,7 @@ export type DeskView =
     myDay?: DeskDay;
     mailSweeps?: MailSweep[];
     mailDigests?: MailSweep[];
+    mailRound?: MailRound;
     autonomy?: Pick<DeskAutonomy, "done">;
     routines?: RoutineView | null;
     agents?: DeskAgents;

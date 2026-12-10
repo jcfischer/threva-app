@@ -16,6 +16,14 @@ Open the page. Day is the view that opens first; the "Day" button in the "View" 
 
 The sample calendar is written relative to the stack's start time, so after about half an hour the "about to start" meeting has started and the first card changes. Restart the stack for a known first card. Acting on a card writes to the stack's data.
 
+## Mail rounds
+
+When Cortex sends `mailRound` (Cortex 6.38 and later always does), mail no longer gets one card per mail. A due round is one card with the eyebrow "Go through mail" and the pill "{count} left", placed where sweep cards stood. It shows the round's first sweep group (the sweep card, limited to the mails still in the round), then each mail as the usual mail card with "Put back" below its actions. Put back answers with the receipt "Put back. Next round at {time}." and Undo ("Back in this round." or "It stays first in the next round."). A mail that interrupts keeps its own card. When no round is open, the why line says "Next round at {time}". Lines under the card say how many mails wait for the next round and which sources could not be read; on the dev stack the sample mail source reports no capabilities, so Cortex lists it as an unreadable calendar and the calendar line always shows.
+
+The dev stack sets `mc.desk.mailRounds.slots` to every full hour, so sample mail older than an hour sits in a due round whenever the stack starts. (A single `00:00` slot is not enough: the sample mail is written relative to the start time and is newer than midnight.)
+
+Drive it with `bun run verify:ui mail-round` (opt-in, it writes). The meeting soon and the budget mail interrupt on the dev stack, and interrupting cards stay in front, so the journey drops `interrupt` from the served items through a route on `/api/desk`; the round itself and every write are Cortex's. It pulls the round from the Then line, puts the first mail back and checks the pill drops by one, undoes it and checks the pill is back, archives everything in the round, and screenshots the "Next round at" line. Run it on a fresh stack: after the default journeys the stack's undo lines and state differ.
+
 ## Mail hand-off
 
 A mail card offers "Hand to {name}" when Cortex wires `mail.assistant` on it. The panel holds the line "{name} looks into this mail and drafts a reply. Nothing is sent.", an optional instruction box, the confirm button and Cancel. A `mail-handoff` item renders as its own card ("From {name}") with the findings, the read-only draft and Save as draft, Edit and Discard; a failed one shows why and "Ask {name} again".
