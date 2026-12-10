@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskItem, DoneEntry, MailSweep, StudioProposal } from "@desk/types";
 import {
-  CONFIRMED_MOVES, HAND_TO_ASSISTANT, listedAction, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SENDER_MOVES, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
+  HAND_TO_ASSISTANT, listedAction, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SENDER_MOVES, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
   type InviteReply, type MailAction, type Outcome, type SenderMove, type SenderRequestMove, type SnoozeTime, type WaitingAction,
 } from "../arrivals/outcomes";
 import { useI18n, type TextKey } from "../i18n";
@@ -42,8 +42,12 @@ async function sendMail(card: Card, client: DeskClient, body: Record<string, unk
   return answer !== null;
 }
 
+function sendRaw(card: Card, client: DeskClient, body: Record<string, unknown>) {
+  return card.act<MailAnswer>({ mail: body }, () => client.mail.send<MailAnswer>(body));
+}
+
 async function answerOf(card: Card, client: DeskClient, body: Record<string, unknown>): Promise<MailAnswer | null> {
-  const result = await card.act<MailAnswer>({ mail: body }, () => client.mail.send<MailAnswer>(body));
+  const result = await sendRaw(card, client, body);
   return result.ok ? result.data : null;
 }
 
@@ -68,6 +72,11 @@ const SENDER_MOVE_LABEL: Record<SenderMove, TextKey> = {
   "mail.unsubscribe.rule": "card.mail.unsubscribe.rule",
   "mail.trust": "card.mail.trust",
   "mail.report": "card.mail.report",
+};
+
+const CONFIRM_MOVE: Partial<Record<SenderRequestMove, { confirm: TextKey; line?: TextKey }>> = {
+  "mail.trust": { confirm: "card.mail.trust.confirm" },
+  "mail.unsubscribe": { confirm: "card.mail.unsubscribe.confirm", line: "card.mail.unsubscribe.line" },
 };
 
 function UnsubscribePage({ item }: { item: DeskItem }) {
@@ -120,14 +129,17 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const more = wiredActions(item, MAIL_ACTIONS);
   const handable = wiredActions(item, [HAND_TO_ASSISTANT]).length > 0;
   const moves = wiredActions(item, SENDER_MOVES);
-
-  const choose = async (outcome: Outcome) => {
+  const clearPanels = () => {
     setDone(null);
+    setPanel(null);
     setSnoozing(false);
     setInvite(null);
     setConfirm(null);
+  };
+
+  const choose = async (outcome: Outcome) => {
+    clearPanels();
     if (outcome === "archive") {
-      setPanel(null);
       await sendMail(card, client, requests.move(item.key, "archive"), noop);
       return;
     }
@@ -161,16 +173,12 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     if (result.ok) finish(result.data.message, t("card.mail.snoozed"));
   };
   const act = async (action: MailAction) => {
-    setDone(null);
-    setPanel(null);
-    setSnoozing(false);
-    setConfirm(null);
+    clearPanels();
     const does = MAIL_ACTION_DOES[action];
     if ("invite" in does) {
       setInvite({ reply: does.invite });
       return;
     }
-    setInvite(null);
     const answer = await answerOf(card, client, requests.move(item.key, does.move));
     if (!answer) return;
     if (does.move === "junk" && answer.block && answer.undo && onReceipt) onReceipt({ kind: "block", message: answer.message ?? "", undo: answer.undo, block: answer.block });
@@ -184,15 +192,11 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     else if (answer.message) setDone(answer.message);
   };
   const startMove = async (move: SenderRequestMove) => {
-    setDone(null);
-    setPanel(null);
-    setSnoozing(false);
-    setInvite(null);
-    if (CONFIRMED_MOVES.has(move)) {
+    clearPanels();
+    if (CONFIRM_MOVE[move]) {
       setConfirm(move);
       return;
     }
-    setConfirm(null);
     await sendMove(move);
   };
   const sendInvite = async (ask: InviteAsk) => {
@@ -203,10 +207,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     }
   };
   const openHand = () => {
-    setDone(null);
-    setSnoozing(false);
-    setInvite(null);
-    setConfirm(null);
+    clearPanels();
     setHandFailed(false);
     setPanel("hand");
   };
@@ -217,6 +218,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     if (result.ok) finish(result.data.message, t("card.mail.handed", { name }));
   };
   const thread = proposal ? proposedThread(proposal) : null;
+  const confirmText = confirm ? CONFIRM_MOVE[confirm] : undefined;
 
   return (
     <Card eyebrow={t("card.mail.eyebrow")} pill={item.suspicious ? <span className="pill wait">{t("card.mail.suspicious")}</span> : undefined}>
@@ -273,11 +275,11 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
           </button>
         </div>
       )}
-      {confirm && (
+      {confirmText && confirm && (
         <div className="row">
-          {confirm === "mail.unsubscribe" && <span className="faint">{t("card.mail.unsubscribe.line")}</span>}
+          {confirmText.line && <span className="faint">{t(confirmText.line)}</span>}
           <button type="button" className="btn pri" disabled={busy} onClick={() => void sendMove(confirm)}>
-            {t(confirm === "mail.unsubscribe" ? "card.mail.unsubscribe.confirm" : "card.mail.trust.confirm")}
+            {t(confirmText.confirm)}
           </button>
           <button type="button" className="btn quiet" onClick={() => { setConfirm(null); }}>
             {t("card.mail.cancel")}
@@ -476,7 +478,7 @@ export function ReceiptLine({ receipt, onClose }: { receipt: MailReceipt; onClos
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const settle = async (body: Record<string, unknown>) => {
-    const result = await card.act<MailAnswer>({ mail: body }, () => client.mail.send<MailAnswer>(body));
+    const result = await sendRaw(card, client, body);
     if (result.ok) setAnswer(result.data.message?.trim() ? result.data.message : t("receipt.done"));
     else if (result.status >= 400 && result.status < 500) setAnswer(result.message ?? t("error.network"));
   };

@@ -25,7 +25,6 @@ const SENDER_REQUEST: Record<SenderRequestMove, string> = {
   "mail.trust": "not-phishing",
   "mail.report": "report",
 };
-export const CONFIRMED_MOVES: ReadonlySet<SenderMove> = new Set<SenderMove>(["mail.trust", "mail.unsubscribe"]);
 
 export const HAND_TO_ASSISTANT = "mail.assistant";
 
