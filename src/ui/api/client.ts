@@ -1,4 +1,4 @@
-import type { DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, SenderRow, DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
@@ -70,6 +70,9 @@ const PATHS = {
   conversationAsks: "/api/conversations/asks",
   conversations: "/api/conversations",
   conversationOverview: "/api/conversations/overview",
+  vips: "/api/desk/vips",
+  unimportant: "/api/desk/unimportant",
+  calendars: "/api/desk/calendars",
 } as const;
 
 const ENTRY_PAGE = 200;
@@ -135,6 +138,17 @@ export interface OverviewQuery {
 
 export type OrganizeChange = Required<Pick<Organize, "pinned">> | Required<Pick<Organize, "state">>;
 
+export interface SettingsCalls {
+  vips(): Call<{ vips: SenderRow[] }>;
+  addVip(address: string, label: string | null): Call<{ vips: SenderRow[] }>;
+  removeVip(address: string): Call<{ vips: SenderRow[] }>;
+  unimportant(): Call<{ unimportant: SenderRow[] }>;
+  addUnimportant(address: string, label: string | null): Call<{ unimportant: SenderRow[] }>;
+  removeUnimportant(address: string): Call<{ unimportant: SenderRow[] }>;
+  calendars(): Call<{ calendars: DeskCalendar[] }>;
+  changeCalendar(change: CalendarChange): Call<{ calendars: DeskCalendar[] }>;
+}
+
 export interface OutlineCalls {
   ask<T = Json>(body: Json, requestId: RequestId): Call<T>;
 }
@@ -156,13 +170,17 @@ export interface DeskClient {
   studio: StudioCalls;
   conversations: ConversationCalls;
   outline: OutlineCalls;
+  settings: SettingsCalls;
   contract: ContractCalls;
 }
 
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
   const read = <T,>(path: string) => call<T>(fetchImpl, path);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
-  const patch = <T,>(path: string, body: unknown) => call<T>(fetchImpl, path, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const send = <T,>(method: "PATCH" | "DELETE", path: string, body?: unknown) =>
+    call<T>(fetchImpl, path, body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const patch = <T,>(path: string, body: unknown) => send<T>("PATCH", path, body);
+  const remove = <T,>(path: string, address: string) => send<T>("DELETE", `${path}?${new URLSearchParams({ address })}`);
   const outline = () => read<MyDayRead>(PATHS.myDay);
   const change = (date: string, command: MyDayCommand, requestId: RequestId) => write<MyDayChange>(PATHS.myDay, { date, requestId, command });
   const list = () => read<StudioList>(PATHS.studio);
@@ -210,6 +228,16 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
     },
     outline: {
       ask: (body, requestId) => write(PATHS.outlineAsk, { requestId, ...body }),
+    },
+    settings: {
+      vips: () => read(PATHS.vips),
+      addVip: (address, label) => write(PATHS.vips, { address, label }),
+      removeVip: (address) => remove(PATHS.vips, address),
+      unimportant: () => read(PATHS.unimportant),
+      addUnimportant: (address, label) => write(PATHS.unimportant, { address, label }),
+      removeUnimportant: (address) => remove(PATHS.unimportant, address),
+      calendars: () => read(PATHS.calendars),
+      changeCalendar: (change) => patch(PATHS.calendars, change),
     },
     contract: () => read<DeskContract>(PATHS.contract),
   };

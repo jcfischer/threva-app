@@ -4,7 +4,8 @@ import { Bar } from "./bar/bar";
 import { Footer } from "./day/footer";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
-import { About } from "./about/about";
+import { AccountMenu } from "./about/about";
+import { SettingsScreen } from "./settings/view";
 import { useI18n } from "./i18n";
 import { QueueView } from "./queue/queue-view";
 import { buildQueue, EMPTY_SESSION, pin, type Entry, type Session } from "./queue/order";
@@ -29,13 +30,13 @@ export function ViewSwitch({ view, onChange }: { view: View; onChange: (view: Vi
   </div>;
 }
 
-export function Header() {
+export function Header({ onSettings }: { onSettings: () => void }) {
   const { t } = useI18n();
   return (
     <header>
       <h1>{t("app.title")}</h1>
       <p className="faint">{t("app.tagline")}</p>
-      <About />
+      <AccountMenu onSettings={onSettings} />
     </header>
   );
 }
@@ -52,10 +53,12 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   const [openedEverything, setOpenedEverything] = useState(false);
   const [desk, setDesk] = useState<{ slug: string; from: Place } | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
   const watchInterruptions = useMemo(() => interruptionWatcher(notifier, key => {
     setView("day");
     setDesk(null);
     setConversation(null);
+    setSettings(false);
     setSession(current => ({ ...current, pin: `i:${key}`, skip: current.skip.filter(k => k !== `i:${key}`) }));
   }), [notifier]);
   useEffect(() => {
@@ -69,8 +72,8 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   }
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
-      <div className="wrap-body" hidden={desk !== null || conversation !== null}>
-        <Header />
+      <div className="wrap-body" hidden={desk !== null || conversation !== null || settings}>
+        <Header onSettings={() => { setDesk(null); setConversation(null); setSettings(true); }} />
         <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
         <ViewSwitch view={view} onChange={next => { setView(next); if (next === "everything") setOpenedEverything(true); }} />
         {view === "day" && <NotifyControl notifier={notifier} />}
@@ -79,6 +82,7 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
         {openedEverything && <div hidden={view !== "everything"}><EverythingView client={api} openRow={openEverythingRow} active={view === "everything" && desk === null && conversation === null} shares={state.view?.mirror?.balance?.areas} assistantName={state.view?.assistantName} onChange={state.refresh} onOpenDesk={slug => { setDesk({ slug, from: "everything" }); }} /></div>}
         {view === "conversations" && <ConversationsView client={api} assistantName={state.view?.assistantName} active={desk === null && conversation === null} onOpen={id => { setDesk(null); setConversation(id); }} />}
       </div>
+      {settings && <SettingsScreen client={api} onChange={state.refresh} onBack={() => { setSettings(false); }} />}
       {conversation !== null && desk === null && <ConversationScreen client={api} id={conversation} assistantName={state.view?.assistantName} onBack={() => { setConversation(null); }} />}
       {desk && <DeskScreen client={api} slug={desk.slug} from={desk.from} state={state} now={now} onBack={() => { setDesk(null); }} />}
     </main>

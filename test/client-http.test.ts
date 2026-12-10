@@ -49,6 +49,9 @@ const reads: Case[] = [
   ["conversations.entries", (c) => c.conversations.entries("c-1"), "GET", "/api/conversations/c-1/entries?limit=200", undefined],
   ["conversations.entries.next", (c) => c.conversations.entries("c-1", "40"), "GET", "/api/conversations/c-1/entries?limit=200&cursor=40", undefined],
   ["conversations.overview", (c) => c.conversations.overview({ state: "current" }), "GET", "/api/conversations/overview?state=current&limit=25", undefined],
+  ["settings.vips", (c) => c.settings.vips(), "GET", "/api/desk/vips", undefined],
+  ["settings.unimportant", (c) => c.settings.unimportant(), "GET", "/api/desk/unimportant", undefined],
+  ["settings.calendars", (c) => c.settings.calendars(), "GET", "/api/desk/calendars", undefined],
   ["conversations.overview.search", (c) => c.conversations.overview({ state: "archived", q: "budget plan", cursor: "abc" }), "GET", "/api/conversations/overview?state=archived&limit=25&q=budget+plan&cursor=abc", undefined],
 ];
 
@@ -89,6 +92,13 @@ const writes: Case[] = [
   ["conversations.send", (c) => c.conversations.send("c-1", "Thanks", ID), "POST", "/api/conversations/c-1/inputs", { inputId: ID, text: "Thanks", mode: "queue", transport: "web" }],
   ["conversations.organize.pin", (c) => c.conversations.organize("a b/c", { pinned: true }), "PATCH", "/api/conversations/a%20b%2Fc", { pinned: true }],
   ["conversations.organize.archive", (c) => c.conversations.organize("c-1", { state: "archived" }), "PATCH", "/api/conversations/c-1", { state: "archived" }],
+  ["settings.addVip", (c) => c.settings.addVip("@example.ch", "Example"), "POST", "/api/desk/vips", { address: "@example.ch", label: "Example" }],
+  ["settings.addVip.noLabel", (c) => c.settings.addVip("ada@example.org", null), "POST", "/api/desk/vips", { address: "ada@example.org", label: null }],
+  ["settings.removeVip", (c) => c.settings.removeVip("ada@example.org"), "DELETE", "/api/desk/vips?address=ada%40example.org", undefined],
+  ["settings.addUnimportant", (c) => c.settings.addUnimportant("@shop.example", null), "POST", "/api/desk/unimportant", { address: "@shop.example", label: null }],
+  ["settings.removeUnimportant", (c) => c.settings.removeUnimportant("news+x@shop.example"), "DELETE", "/api/desk/unimportant?address=news%2Bx%40shop.example", undefined],
+  ["settings.changeCalendar", (c) => c.settings.changeCalendar({ source: "calendar", name: "Work", calendarId: "w1", enabled: false }), "PATCH", "/api/desk/calendars", { source: "calendar", name: "Work", calendarId: "w1", enabled: false }],
+  ["settings.changeCalendar.color", (c) => c.settings.changeCalendar({ source: "ical", name: "Home", color: "#ff0000" }), "PATCH", "/api/desk/calendars", { source: "ical", name: "Home", color: "#ff0000" }],
   ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer", question: "q" }, ID), "POST", "/api/desk/outline/ask", { requestId: ID, row: "r", kind: "answer", question: "q" }],
 ];
 

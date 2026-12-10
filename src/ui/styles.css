@@ -422,3 +422,19 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .about-toggle:hover,.about-toggle[aria-expanded="true"]{color:var(--fg);text-decoration:underline}
 .about-panel{flex-basis:100%;position:absolute;right:0;top:100%;z-index:10;min-width:280px;max-width:min(520px,90vw);margin-top:6px;padding:10px 14px;background:var(--bg);border:1px solid var(--faint);border-radius:8px;font-size:13px}
 .about-panel dl{margin:0}.about-panel dt{color:var(--faint)}.about-panel dd{margin:0 0 8px;overflow-wrap:anywhere;user-select:text}
+
+.account-menu{position:absolute;right:0;top:100%;z-index:10;margin-top:6px;display:flex;flex-direction:column;min-width:160px;padding:4px;background:var(--bg);border:1px solid var(--faint);border-radius:8px}
+.account-menu button{background:none;border:0;text-align:left;padding:6px 10px;border-radius:6px;font:inherit;font-size:14px;color:var(--fg);cursor:pointer}
+.account-menu button:hover{background:var(--sunk)}
+.settings-screen,.settings{display:flex;flex-direction:column;gap:22px}
+.settings-section{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel)}
+.settings-section p{margin:0}
+.settings-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.settings-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.settings-list li span{display:flex;flex-direction:column;min-width:0}
+.settings-list small{color:var(--faint);font-size:12.5px}
+.settings-add{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.settings-add label{flex:1;min-width:180px}
+.settings-calendar{flex-direction:row;align-items:center;gap:10px;font-weight:400;color:var(--fg);font-size:14.5px}
+.settings-list input[type=color]{width:40px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0;background:none}
+.settings-error{color:var(--wait);background:var(--wait-soft);border-radius:8px;padding:6px 10px;font-size:14px}

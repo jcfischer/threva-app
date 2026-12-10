@@ -1,6 +1,7 @@
 import type {
   AreaReview,
   AssistantNote,
+  DeskCalendar,
   DeskAutonomy,
   DeskEvent as CortexDeskEvent,
   DeskInterrupt as CortexDeskInterrupt,
@@ -51,6 +52,12 @@ export type {
 } from "@the-metafactory/cortex/desk-api";
 
 export type { MyDayCommand, OutlineCommand, OutlineDetails, SparMode, StudioAct } from "./requests";
+
+export type { DeskCalendar } from "@the-metafactory/cortex/desk-api";
+
+export type SenderRow = CortexDeskView["vips"][number];
+
+export type CalendarChange = Pick<DeskCalendar, "source" | "name" | "calendarId"> & ({ enabled: boolean; color?: never } | { color: string; enabled?: never });
 
 export type DeskLink = Pick<CortexDeskLink, "kind" | "url" | "labelPhrase">;
 
