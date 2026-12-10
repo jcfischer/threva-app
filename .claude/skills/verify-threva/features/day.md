@@ -16,6 +16,10 @@ Open the page. Day is the view that opens first; the "Day" button in the "View" 
 
 The sample calendar is written relative to the stack's start time, so after about half an hour the "about to start" meeting has started and the first card changes. Restart the stack for a known first card. Acting on a card writes to the stack's data.
 
+## Keep in mind
+
+The rail shows "Keep in mind" under the Delegated line when Cortex serves `notes`, each with "Put away" (accessible name "Put away {text}"), and a due reminder card has a primary "Done"; both send `POST /api/desk/notes/done`. Drive it with `bun run verify:ui keep-in-mind` (opt-in, it writes).
+
 ## Mail rounds
 
 When Cortex sends `mailRound` (Cortex 6.38 and later always does), mail no longer gets one card per mail. A due round is one card with the eyebrow "Go through mail" and the pill "{count} left", placed where sweep cards stood. It shows the round's first sweep group (the sweep card, limited to the mails still in the round), then each mail as the usual mail card with "Put back" below its actions. Put back answers with the receipt "Put back. Next round at {time}." and Undo ("Back in this round." or "It stays first in the next round."). A mail that interrupts keeps its own card. When no round is open, the why line says "Next round at {time}". Lines under the card say how many mails wait for the next round and which sources could not be read; on the dev stack the sample mail source reports no capabilities, so Cortex lists it as an unreadable calendar and the calendar line always shows.

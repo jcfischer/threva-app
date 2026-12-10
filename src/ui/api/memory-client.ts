@@ -40,6 +40,7 @@ const GROUPS = {
   capture: ["ask", "create", "undo"],
   conversations: ["ask", "read", "entries", "send", "overview", "organize"],
   outline: ["ask"],
+  notes: ["done"],
   settings: ["vips", "addVip", "removeVip", "unimportant", "addUnimportant", "removeUnimportant", "calendars", "changeCalendar"],
 } as const satisfies CallLists;
 

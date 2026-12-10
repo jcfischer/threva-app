@@ -74,6 +74,7 @@ const PATHS = {
   vips: "/api/desk/vips",
   unimportant: "/api/desk/unimportant",
   calendars: "/api/desk/calendars",
+  notesDone: "/api/desk/notes/done",
 } as const;
 
 const ENTRY_PAGE = 200;
@@ -158,6 +159,10 @@ export interface SettingsCalls {
   changeCalendar(change: CalendarChange): Call<{ calendars: DeskCalendar[] }>;
 }
 
+export interface NoteCalls {
+  done(id: number): Call<{ ok: true }>;
+}
+
 export interface OutlineCalls {
   ask<T = Json>(body: Json, requestId: RequestId): Call<T>;
 }
@@ -179,6 +184,7 @@ export interface DeskClient {
   studio: StudioCalls;
   conversations: ConversationCalls;
   outline: OutlineCalls;
+  notes: NoteCalls;
   settings: SettingsCalls;
   contract: ContractCalls;
 }
@@ -240,6 +246,9 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
     },
     outline: {
       ask: (body, requestId) => write(PATHS.outlineAsk, { requestId, ...body }),
+    },
+    notes: {
+      done: (id) => write(PATHS.notesDone, { id }),
     },
     settings: {
       vips: () => read(PATHS.vips),

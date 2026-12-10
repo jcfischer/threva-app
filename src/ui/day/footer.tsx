@@ -1,5 +1,8 @@
 import { useState } from "react";
+import type { DeskClient } from "@desk/client";
 import type { DeskView } from "@desk/types";
+import { putNoteAway, useDeskAct } from "../act/use-act";
+import { ErrorLine } from "../cards/parts";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { isMailItem, type Entry } from "../queue/order";
@@ -66,12 +69,39 @@ function DelegatedLine({ agents, now, defaultOpen }: { agents: NonNullable<DeskV
   );
 }
 
-export function Footer({ view, now, defaultOpen = false, queue = [], onPull }: { view: DeskView; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+type Note = NonNullable<DeskView["notes"]>[number];
+
+function KeepInMind({ notes, client, refresh }: { notes: readonly Note[]; client: DeskClient; refresh: () => void }) {
+  const { t } = useI18n();
+  const { busy, error, act } = useDeskAct(refresh);
+  if (notes.length === 0 && !error) return null;
+  return (
+    <div className="slot" style={LINE}>
+      {notes.length > 0 && <b>{t("footer.keep")}</b>}
+      {notes.length > 0 && (
+        <ul className="plain">
+          {notes.map((note) => (
+            <li key={note.id} className="row">
+              <span>{note.text}</span>
+              <button type="button" className="btn quiet" aria-label={t("footer.keep.putAwayLabel", { text: note.text })} disabled={busy} onClick={() => void putNoteAway(act, client, refresh, note.id)}>
+                {t("footer.keep.putAway")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorLine error={error} />
+    </div>
+  );
+}
+
+export function Footer({ view, client, refresh, now, defaultOpen = false, queue = [], onPull }: { view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <DelegatedLine agents={view.agents} now={now ?? Date.now()} defaultOpen={defaultOpen} />}
+      <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
     </section>
   );
 }

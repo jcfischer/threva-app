@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DeskAgents, DeskView, MailSweep } from "@desk/types";
+import { createMemoryClient } from "@desk/memory-client";
 import { Footer } from "../src/ui/day/footer";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
 import { item, NOW, view } from "./fixtures/desk";
@@ -12,7 +13,7 @@ const sweep = (id: string): MailSweep => ({ id, kind: "sweep", basis: "sender", 
 const render = (desk: DeskView, opts: { locale?: Locale; open?: boolean } = {}) =>
   renderToStaticMarkup(
     <I18nProvider value={createI18n(opts.locale ?? "en")}>
-      <Footer view={desk} now={NOW} defaultOpen={opts.open} />
+      <Footer view={desk} client={createMemoryClient()} refresh={() => {}} now={NOW} defaultOpen={opts.open} />
     </I18nProvider>,
   );
 
@@ -61,6 +62,17 @@ describe("Footer", () => {
     expect(html).toContain("Port the timeline</b> <span class=\"faint\">in review · started 1 h 15 min ago");
     expect(html).toContain("Sort mail</b> <span class=\"faint\">started 5 min ago");
     expect(render(desk, { open: true, locale: "de" })).toContain("in review · vor 1 Std. 15 Min. gestartet");
+  });
+
+  test("Keep in mind sits after the Delegated line, in German too", () => {
+    const desk = view({ agents: agents([]), notes: [{ id: 7, text: "Call the bank", createdAt: NOW }] });
+    const html = render(desk);
+    expect(html.indexOf("Keep in mind")).toBeGreaterThan(html.indexOf("Delegated"));
+    expect(html).toContain('aria-label="Put away Call the bank"');
+    const de = render(desk, { locale: "de" });
+    expect(de).toContain("Nicht vergessen");
+    expect(de).toContain('aria-label="Call the bank weglegen"');
+    expect(de).toContain(">Weglegen</button>");
   });
 
   test("with no working agents there is no button", () => {

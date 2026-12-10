@@ -289,6 +289,7 @@ export const en = {
   "studio.cancel": "Cancel",
   "card.item.eyebrow": "For you",
   "card.item.new": "new",
+  "card.reminder.done": "Done",
   "card.task.eyebrow": "Today",
   "card.task.done": "Done",
   "card.task.make": "Make it a task",
@@ -506,4 +507,7 @@ export const en = {
   "footer.delegated.show": "Show delegated",
   "footer.delegated.hide": "Hide",
   "footer.delegated.since": "started {length} ago",
+  "footer.keep": "Keep in mind",
+  "footer.keep.putAway": "Put away",
+  "footer.keep.putAwayLabel": "Put away {text}",
 } as const;

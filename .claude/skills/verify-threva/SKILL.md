@@ -59,6 +59,8 @@ The `mail-round` journey runs only when named, because it writes to the stack. I
 
 The `settings` journey runs only when named, because it writes to the stack. It opens Settings from the Account menu, adds and removes a VIP and an unimportant sender, switches the sample calendar off, checks that Today loses its sample meetings, and switches it back on. See `features/settings.md`.
 
+The `keep-in-mind` journey runs only when named, because it writes to the stack. It keeps "keep in mind probe note" and "remind me in 1 minute to probe reminder" from the bar, waits up to 150 s for the reminder card (a route on `/api/desk` drops other interrupting cards so the reminder can come to the front), presses Done on it and Put away on the note, reloads and checks both are gone. See `features/day.md`.
+
 The `after-meeting` journey runs only when named. It permanently dismisses one served after-meeting card through Cortex, then reads the Desk from a fresh browser context to check persistence. Use an isolated stack with an eligible test meeting; seed a new meeting before repeating it.
 
 Property exploration with Bombadil clicks, types, scrolls and reloads at random and checks the properties in `explore/threva.ts` on every state:

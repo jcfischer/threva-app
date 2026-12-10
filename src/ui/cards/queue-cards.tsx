@@ -6,6 +6,7 @@ import { SourceLink, SourceMark } from "../source-mark";
 import { actionText, gapText, linkText, pickText } from "../i18n/served";
 import type { TaskLead } from "../queue/order";
 import { startDay, taskDone } from "../queue/keys";
+import { putNoteAway } from "../act/use-act";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
 
@@ -87,18 +88,33 @@ export function AgentCard({ item }: { item: DeskItem }) {
   );
 }
 
+const NOTE_ID = /^[1-9]\d*$/;
+
+function reminderNote(item: DeskItem): number | null {
+  if (item.kind !== "reminder") return null;
+  const target = item.actions.find((a) => a.id === "reminder.done")?.target;
+  return target !== undefined && NOTE_ID.test(target) && Number.isSafeInteger(Number(target)) ? Number(target) : null;
+}
+
 export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const card = useAct();
+  const { client, refresh } = useQueue();
   const plan = card.offersTask(item);
+  const note = reminderNote(item);
   const links = item.actions.flatMap((a) => { const url = safeHref(a.url); return url ? [{ ...a, url }] : []; });
   return (
     <Card eyebrow={item.source || t("card.item.eyebrow")} pill={fresh ? <span className="pill think">{t("card.item.new")}</span> : undefined}>
       <span className="q">{item.title}</span>
       <span className="sub">{item.why}</span>
-      {(plan || links.length > 0) && (
+      {(note !== null || plan || links.length > 0) && (
         <div className="row">
+          {note !== null && (
+            <button type="button" className="btn pri" disabled={card.busy} onClick={() => void putNoteAway(card.act, client, refresh, note)}>
+              {t("card.reminder.done")}
+            </button>
+          )}
           <MakeTaskButton item={item} act={card} />
           {links.map((a) => (
             <a key={a.id} className="btn quiet" href={a.url} target="_blank" rel="noreferrer">
