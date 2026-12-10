@@ -15,7 +15,7 @@ import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
 import { around, interruptionReasonMessage, type ThenLine, type WhyNow } from "./around";
 import { allowsCardKey, keyMap } from "./keys";
-import { buildQueue, nextRound, pin, skip, type Entry, type Session } from "./order";
+import { buildQueue, canSkip, nextRound, pin, skipFront, type Entry, type Session } from "./order";
 import type { DeskState } from "./use-desk";
 
 export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, now = Date.now() }: {
@@ -145,7 +145,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const escape = () => {
     if (!first || !keys) return;
     if (keys.esc.kind === "dismiss") void dismissMeeting();
-    else setSession(skip(session, first.k));
+    else setSession(skipFront(session, first));
   };
   useEffect(() => {
     if (!first) return;
@@ -212,7 +212,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
               <span><kbd>{t("queue.key.esc")}</kbd> {t(keys.esc.label)}</span>
             </div>}
             <div className="row">
-              <button type="button" className="btn quiet" disabled={queue.length < 2} onClick={() => setSession(skip(session, first.k))}>
+              <button type="button" className="btn quiet" disabled={!canSkip(queue)} onClick={() => setSession(skipFront(session, first))}>
                 {t("queue.skip")}
               </button>
               <button type="button" className="btn quiet" onClick={() => setSession(pin(session, first.k))}>
