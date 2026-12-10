@@ -321,6 +321,19 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .wrap.wide{max-width:none}
 .wrap-body{display:flex;flex-direction:column;gap:22px}
 .desk{display:flex;flex-direction:column;gap:14px}
+.conversation{display:flex;flex-direction:column;gap:14px;max-width:760px;width:100%;margin:0 auto}
+.conversation-head h2{margin:0;font-size:20px}
+.conversation-stream{display:flex;flex-direction:column;gap:12px}
+.conversation-msg{display:flex;flex-direction:column;gap:4px;border-radius:10px;padding:10px 14px;min-width:0}
+.conversation-msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.conversation-msg.you{background:var(--sunk);align-self:flex-end;max-width:85%}
+.conversation-msg.assistant{background:var(--panel);border:1px solid var(--line)}
+.conversation-msg.failed{background:var(--wait-soft);color:var(--wait);flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+.conversation-answer{overflow-wrap:anywhere}
+.conversation-sent{display:flex;flex-direction:column;gap:4px}
+.conversation-pending{align-self:flex-end}
+.conversation-compose{display:flex;gap:8px;align-items:flex-end}
+.conversation-compose textarea{min-height:64px;resize:vertical}
 .desk-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;position:relative}
 .desk-topic{order:1}.desk-notes{order:2}.desk-material{order:3}
 .desk-side{display:flex;flex-direction:column;gap:8px;min-width:0}

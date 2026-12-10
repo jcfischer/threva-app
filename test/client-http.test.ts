@@ -44,6 +44,10 @@ const reads: Case[] = [
   ["studio.draft", (c) => c.studio.draft("budget-next-year"), "GET", "/api/desk/studio/budget-next-year/draft", undefined],
   ["studio.draft.escaped", (c) => c.studio.draft("a slug/b?#1"), "GET", "/api/desk/studio/a%20slug%2Fb%3F%231/draft", undefined],
   ["contract", (c) => c.contract(), "GET", "/api/desk/contract", undefined],
+  ["conversations.read", (c) => c.conversations.read("c-1"), "GET", "/api/conversations/c-1", undefined],
+  ["conversations.read.escaped", (c) => c.conversations.read("a b/c"), "GET", "/api/conversations/a%20b%2Fc", undefined],
+  ["conversations.entries", (c) => c.conversations.entries("c-1"), "GET", "/api/conversations/c-1/entries?limit=200", undefined],
+  ["conversations.entries.next", (c) => c.conversations.entries("c-1", "40"), "GET", "/api/conversations/c-1/entries?limit=200&cursor=40", undefined],
 ];
 
 const writes: Case[] = [
@@ -78,6 +82,7 @@ const writes: Case[] = [
   ["capture.undo", (c) => c.capture.undo({ id: "capture-1", requestId: ID }), "POST", "/api/desk/capture/undo", { id: "capture-1", requestId: HEX }],
   ["studio.act", (c) => c.studio.act(act, ID), "POST", "/api/desk/studio/act", { ...(act as object), requestId: HEX }],
   ["conversations.ask", (c) => c.conversations.ask("q", ID), "POST", "/api/conversations/asks", { text: "q", startId: ID }],
+  ["conversations.send", (c) => c.conversations.send("c-1", "Thanks", ID), "POST", "/api/conversations/c-1/inputs", { inputId: ID, text: "Thanks", mode: "queue", transport: "web" }],
   ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer", question: "q" }, ID), "POST", "/api/desk/outline/ask", { requestId: ID, row: "r", kind: "answer", question: "q" }],
 ];
 

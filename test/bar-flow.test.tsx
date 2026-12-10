@@ -7,6 +7,7 @@ import { Bar } from "../src/ui/bar/bar";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { mountDom, type MountedDom } from "./fixtures/dom";
 import { view } from "./fixtures/desk";
+import { meta } from "./fixtures/conversation";
 
 const capture: Proposal = { kind: "capture", label: "Capture", fields: { text: "Empty places" }, automatic: true };
 
@@ -169,13 +170,30 @@ describe("filing a note at once", () => {
 
 describe("starting the conversation from the ask row", () => {
   test("asks the named conversations call with the text and reports that it started", async () => {
-    client.seed("conversations.ask", { ok: true, data: {} });
+    client.seed("conversations.ask", { ok: true, data: { ok: true, conversation: meta() } });
     await mount();
     await type(" is the workshop done? ");
     await enter();
     expect(names()).toEqual(["conversations.ask"]);
     expect(client.calls[0]?.args[0]).toBe("is the workshop done?");
-    expect(dom.container.textContent).toContain("The conversation has started. The assistant answers in the Studio.");
+    expect(dom.container.textContent).toContain("The conversation has started.");
+    expect(dom.container.textContent).not.toContain("The assistant answers in the Studio.");
+  });
+
+  test("the started state offers to open the conversation Cortex started", async () => {
+    client.seed("conversations.ask", { ok: true, data: { ok: true, conversation: meta({ id: "c-7" }) } });
+    const opened: string[] = [];
+    await act(async () => {
+      dom.root.render(
+        <I18nProvider value={createI18n("en")}>
+          <Bar client={client} onChange={() => { refreshed += 1; }} onOpenConversation={(id) => { opened.push(id); }} />
+        </I18nProvider>,
+      );
+    });
+    await type("is the workshop done?");
+    await enter();
+    await click("Open the conversation");
+    expect(opened).toEqual(["c-7"]);
   });
 
   test("a refusal shows Cortex's message", async () => {
@@ -202,7 +220,7 @@ describe("the ids the bar shows reach Cortex through the real client", () => {
   });
 
   test("the ask sends a start id with the text", async () => {
-    const { sent, client: http } = wire(() => ({}));
+    const { sent, client: http } = wire(() => ({ ok: true, conversation: meta() }));
     await mountWith(http);
     await type(" is the workshop done? ");
     await enter();

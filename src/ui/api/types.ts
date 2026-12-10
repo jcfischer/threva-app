@@ -21,6 +21,15 @@ import type {
   ThreadThinking,
 } from "@the-metafactory/cortex/desk-api";
 
+export type {
+  ConversationDetail,
+  ConversationEntriesResponse,
+  ConversationEntry,
+  ConversationInputResponse,
+  ConversationMeta,
+  ConversationWrittenResponse,
+  SubmissionView,
+} from "@the-metafactory/cortex/desk-api";
 export type { DeskAction, DeskItemKind, DeskMention, RulingChoice, RulingExplanation, StudioResponse } from "@the-metafactory/cortex/desk-api";
 export type {
   LogEntry as StudioLogEntry,
