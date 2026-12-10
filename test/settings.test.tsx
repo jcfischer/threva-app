@@ -276,6 +276,20 @@ describe("Interruptions", () => {
     expect(calls("interruptions.set")).toEqual([[{ code: "mail.vip", target: "ada@example.org", on: false }], [{ code: "reminder.due", on: true }]]);
   });
 
+  test("every switch stays disabled while one write is in flight, and the reply settles them", async () => {
+    let answer: (r: Result<{ reasons: InterruptReasonView[] }>) => void = () => undefined;
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER, ADA_MAIL] } });
+    client.seed("interruptions.set", () => new Promise((resolve) => { answer = resolve; }));
+    await render();
+    const list = section("Interruptions");
+    await press(box(list, "A reminder is due").input);
+    expect(box(list, "A reminder is due").input.checked).toBe(true);
+    expect(Array.from(list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).every((c) => c.disabled)).toBe(true);
+    await act(async () => { answer({ ok: true, data: { reasons: [{ ...REMINDER, on: true, setBy: "default" }, ADA_MAIL] } }); await settle(); });
+    expect(Array.from(list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).every((c) => !c.disabled)).toBe(true);
+    expect(box(list, "A reminder is due").input.checked).toBe(true);
+  });
+
   test("a failed read shows the error and no switches", async () => {
     client.seed("interruptions.list", { ok: false, status: 503, message: "The Desk database is busy." });
     await render();

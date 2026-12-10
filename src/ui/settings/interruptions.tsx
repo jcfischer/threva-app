@@ -19,7 +19,7 @@ export function InterruptionsSection({ client, onChange }: { client: DeskClient;
   const [rows, setRows] = useState<InterruptReasonView[] | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [readError, setReadError] = useState<string | null>(null);
-  const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [pending, setPending] = useState<{ key: string; on: boolean } | null>(null);
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [message, setMessage] = useState<string | null>(null);
   const failure = (result: { message: string | null }) => result.message ?? t("error.network");
@@ -48,11 +48,11 @@ export function InterruptionsSection({ client, onChange }: { client: DeskClient;
 
   const flip = async (row: InterruptReasonView, on: boolean) => {
     const key = rowKey(row);
-    if (pending.has(key)) return;
-    setPending((now) => new Map(now).set(key, on));
+    if (pending) return;
+    setPending({ key, on });
     setMessage(null);
-    const result = await client.interruptions.set({ code: row.code, ...(row.target !== undefined ? { target: row.target } : {}), on });
-    setPending((now) => without(now, key));
+    const result = await client.interruptions.set({ code: row.code, target: row.target, on });
+    setPending(null);
     if (!result.ok) { setErrors((now) => new Map(now).set(key, failure(result))); return; }
     setErrors((now) => without(now, key));
     setRows(result.data.reasons);
@@ -70,7 +70,7 @@ export function InterruptionsSection({ client, onChange }: { client: DeskClient;
           <ul className="settings-list">
             {rows.map((row) => {
               const key = rowKey(row);
-              const wanted = pending.get(key);
+              const wanted = pending?.key === key ? pending.on : undefined;
               const error = errors.get(key);
               const note = !row.available
                 ? t("settings.interruptions.unavailable")
@@ -78,7 +78,7 @@ export function InterruptionsSection({ client, onChange }: { client: DeskClient;
               return (
                 <li key={key} className="settings-interruption">
                   <label className="settings-calendar">
-                    <input type="checkbox" checked={wanted ?? row.on} disabled={!row.available || wanted !== undefined}
+                    <input type="checkbox" checked={wanted ?? row.on} disabled={!row.available || pending !== null}
                       onChange={(event) => { void flip(row, event.target.checked); }} />
                     <span>{label(row)}{note && <small>{note}</small>}</span>
                   </label>
