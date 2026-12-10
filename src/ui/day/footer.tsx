@@ -3,6 +3,7 @@ import type { DeskClient } from "@desk/client";
 import type { DeskCorrection, DeskView } from "@desk/types";
 import { putNoteAway, useDeskAct } from "../act/use-act";
 import { ErrorLine } from "../cards/parts";
+import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { isMailItem, type Entry } from "../queue/order";
@@ -100,7 +101,6 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
   const { busy, error, act, isInFlight } = useDeskAct(refresh);
   const [message, setMessage] = useState<string | null>(null);
   if (corrections.length === 0 && !error && !message) return null;
-  const modeText = (c: DeskCorrection) => t(c.mode === "always" ? "ranking.always" : "ranking.less");
   const undo = async (c: DeskCorrection) => {
     if (isInFlight()) return;
     setMessage(null);
@@ -114,8 +114,8 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
         <ul className="plain">
           {corrections.map((c) => (
             <li key={`${c.kind}:${c.source}`} className="row">
-              <span>{t(c.mode === "always" ? "ranking.line.always" : "ranking.line.less", { label: c.label })}</span>
-              <button type="button" className="btn quiet" aria-label={t("ranking.undoLabel", { mode: modeText(c), label: c.label })} disabled={busy} onClick={() => void undo(c)}>
+              <span>{t(RANKING_KEYS[c.mode].line, { label: c.label })}</span>
+              <button type="button" className="btn quiet" aria-label={t("ranking.undoLabel", { mode: t(RANKING_KEYS[c.mode].label), label: c.label })} disabled={busy} onClick={() => void undo(c)}>
                 {t("ranking.undo")}
               </button>
             </li>

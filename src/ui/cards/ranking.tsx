@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { DeskCorrectionMode, DeskItem } from "@desk/types";
+import type { TextKey } from "../i18n/catalog";
 import { useDeskAct } from "../act/use-act";
 import { useI18n } from "../i18n";
 import { useQueue } from "./act";
 import { ErrorLine } from "./parts";
 
-const MODES = [["less", "ranking.less"], ["always", "ranking.always"]] as const;
+export const RANKING_KEYS: Record<DeskCorrectionMode, { label: TextKey; line: TextKey }> = {
+  less: { label: "ranking.less", line: "ranking.line.less" },
+  always: { label: "ranking.always", line: "ranking.line.always" },
+};
+
+const MODES = Object.keys(RANKING_KEYS) as DeskCorrectionMode[];
 
 export const offersRanking = (item: DeskItem): boolean => item.kind !== "mail" && !item.readOnly;
 
@@ -49,8 +55,8 @@ export function RankingMenu({ item, onMessage }: { item: DeskItem; onMessage: (t
       </button>
       {open && (
         <div className="ranking-menu-list" role="menu" aria-label={t("ranking.menu")}>
-          {MODES.filter(([mode]) => mode !== item.correction).map(([mode, key]) => (
-            <button key={mode} type="button" role="menuitem" onClick={() => void pick(mode)}>{t(key)}</button>
+          {MODES.filter((mode) => mode !== item.correction).map((mode) => (
+            <button key={mode} type="button" role="menuitem" onClick={() => void pick(mode)}>{t(RANKING_KEYS[mode].label)}</button>
           ))}
           {item.correction && <button type="button" role="menuitem" onClick={() => void pick(null)}>{t("ranking.reset")}</button>}
         </div>
