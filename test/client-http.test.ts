@@ -100,6 +100,10 @@ const writes: Case[] = [
   ["settings.changeCalendar", (c) => c.settings.changeCalendar({ source: "calendar", name: "Work", calendarId: "w1", enabled: false }), "PATCH", "/api/desk/calendars", { source: "calendar", name: "Work", calendarId: "w1", enabled: false }],
   ["settings.changeCalendar.color", (c) => c.settings.changeCalendar({ source: "ical", name: "Home", color: "#ff0000" }), "PATCH", "/api/desk/calendars", { source: "ical", name: "Home", color: "#ff0000" }],
   ["notes.done", (c) => c.notes.done(7), "POST", "/api/desk/notes/done", { id: 7 }],
+  ["ranking.correct", (c) => c.ranking.correct("meeting", "calendar", "less"), "POST", "/api/desk/corrections", { kind: "meeting", source: "calendar", mode: "less" }],
+  ["ranking.correct.always", (c) => c.ranking.correct("reminder", "tana", "always"), "POST", "/api/desk/corrections", { kind: "reminder", source: "tana", mode: "always" }],
+  ["ranking.undo", (c) => c.ranking.undo("meeting", "calendar"), "DELETE", "/api/desk/corrections?kind=meeting&source=calendar", undefined],
+  ["ranking.undo.escaped", (c) => c.ranking.undo("meeting", "ical:a&b c"), "DELETE", "/api/desk/corrections?kind=meeting&source=ical%3Aa%26b+c", undefined],
   ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer", question: "q" }, ID), "POST", "/api/desk/outline/ask", { requestId: ID, row: "r", kind: "answer", question: "q" }],
   ["mail.roundPutBack", (c) => c.mail.roundPutBack({ roundId: "round-1", revision: 4, key: "mail:a" }, ID), "POST", "/api/desk/mail/round", { action: "put-back", roundId: "round-1", revision: 4, key: "mail:a", requestId: HEX }],
   ["mail.roundUndo", (c) => c.mail.roundUndo("tok-1", ID), "POST", "/api/desk/mail/round", { action: "undo", token: "tok-1", requestId: HEX }],
@@ -114,6 +118,7 @@ describe("HTTP adapter sends what the call sites send", () => {
       expect(sent[0]?.method).toBe(method);
       expect(sent[0]?.url).toBe(url);
       if (body) expect(sent[0]?.body).toEqual(body);
+      else expect(sent[0]?.body).toBeUndefined();
     });
   }
 });

@@ -41,6 +41,7 @@ const GROUPS = {
   conversations: ["ask", "read", "entries", "send", "overview", "organize"],
   outline: ["ask"],
   notes: ["done"],
+  ranking: ["correct", "undo"],
   settings: ["vips", "addVip", "removeVip", "unimportant", "addUnimportant", "removeUnimportant", "calendars", "changeCalendar"],
 } as const satisfies CallLists;
 

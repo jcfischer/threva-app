@@ -424,8 +424,10 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .about-panel dl{margin:0}.about-panel dt{color:var(--faint)}.about-panel dd{margin:0 0 8px;overflow-wrap:anywhere;user-select:text}
 
 .account-menu{position:absolute;right:0;top:100%;z-index:10;margin-top:6px;display:flex;flex-direction:column;min-width:160px;padding:4px;background:var(--bg);border:1px solid var(--faint);border-radius:8px}
-.account-menu button{background:none;border:0;text-align:left;padding:6px 10px;border-radius:6px;font:inherit;font-size:14px;color:var(--fg);cursor:pointer}
-.account-menu button:hover{background:var(--sunk)}
+.account-menu button,.ranking-menu-list button{background:none;border:0;text-align:left;padding:6px 10px;border-radius:6px;font:inherit;font-size:14px;color:var(--fg);cursor:pointer}
+.account-menu button:hover,.ranking-menu-list button:hover{background:var(--sunk)}
+.ranking-menu{position:relative}
+.ranking-menu-list{position:absolute;left:0;top:100%;z-index:6;margin-top:4px;display:flex;flex-direction:column;min-width:240px;padding:4px;background:var(--bg);border:1px solid var(--faint);border-radius:8px;box-shadow:0 4px 18px #0002}
 .settings-screen,.settings{display:flex;flex-direction:column;gap:22px}
 .settings-section{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel)}
 .settings-section p{margin:0}

@@ -3,6 +3,7 @@ import type { DeskClient } from "@desk/client";
 import { useDeskAct } from "../act/use-act";
 import { QueueContext, useQueue, type MailReceipt } from "../cards/act";
 import { InterruptionFeedback } from "../cards/interruption";
+import { RankingMenu } from "../cards/ranking";
 import { CardFooterContext } from "../cards/parts";
 import { HandoffCard } from "../cards/handoff-card";
 import { MailCard, ReceiptLine, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
@@ -123,7 +124,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const i18n = useI18n();
   const { t, tn } = i18n;
   const outer = useQueue();
-  const [added, setAdded] = useState<{ title: string; next?: string } | null>(null);
+  const [added, setAdded] = useState<{ text: string; next?: string } | null>(null);
   const [receipt, setReceipt] = useState<{ id: number; receipt: MailReceipt } | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, "yes" | "no">>(() => new Map());
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
@@ -162,7 +163,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const { why, then } = around(queue);
   const waiting = nextRound(state.view);
   return (
-    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ title }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
+    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ text: t("card.task.added", { title }) }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
       <section className="cards" aria-label={t("queue.label")}>
         {state.error && (
           <p className="faint" role="alert">
@@ -171,7 +172,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
         )}
         {added !== null && (
           <div className="toast row" role="status">
-            <span>{t("card.task.added", { title: added.title })}</span>
+            <span>{added.text}</span>
           </div>
         )}
         {receipt && <ReceiptLine key={receipt.id} receipt={receipt.receipt} onClose={() => { setReceipt(null); }} />}
@@ -185,12 +186,15 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
         {waiting && <RoundLines round={waiting} />}
         {first ? (
           <>
-            <CardFooterContext.Provider value={"item" in first ? <InterruptionFeedback
-              key={first.k}
-              item={first.item}
-              answer={answers.get(first.item.key)}
-              onAnswer={answer => setAnswers(current => new Map(current).set(first.item.key, answer))}
-            /> : null}>
+            <CardFooterContext.Provider value={"item" in first ? <>
+              <InterruptionFeedback
+                key={first.k}
+                item={first.item}
+                answer={answers.get(first.item.key)}
+                onAnswer={answer => setAnswers(current => new Map(current).set(first.item.key, answer))}
+              />
+              <RankingMenu key={`ranking:${first.k}`} item={first.item} onMessage={(text) => { setAdded({ text }); }} />
+            </> : null}>
               <EntryCard
                 key={first.k}
                 entry={first}
