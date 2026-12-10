@@ -65,22 +65,10 @@ afterEach(async () => {
 });
 
 async function mount(deskView: DeskView, locale: "en" | "de" = "en") {
-  await act(async () => {
-    dom.root.render(
-      <I18nProvider value={createI18n(locale)}>
-        <QueueContext.Provider value={{ client, refresh: () => { refreshed += 1; } }}>
-          <QueueBody state={{ view: deskView, studio: null, error: null }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />
-        </QueueContext.Provider>
-      </I18nProvider>,
-    );
-  });
-}
-
-async function mountWithSession(deskView: DeskView) {
   let session: Session = EMPTY_SESSION;
   const render = () => {
     dom.root.render(
-      <I18nProvider value={createI18n("en")}>
+      <I18nProvider value={createI18n(locale)}>
         <QueueContext.Provider value={{ client, refresh: () => { refreshed += 1; } }}>
           <QueueBody state={{ view: deskView, studio: null, error: null }} session={session} setSession={(next) => { session = next; render(); }} now={NOW} />
         </QueueContext.Provider>
@@ -198,7 +186,7 @@ describe("the round card", () => {
   });
 
   test("Not now shows the round's next mail, and pulling the round back does not return the mail just passed", async () => {
-    await mountWithSession(desk(round(), { items: [
+    await mount(desk(round(), { items: [
       item({ key: "mail:a", kind: "mail", title: "Ada wrote: Budget for next year", score: 50 }),
       item({ key: "other", kind: "reminder", title: "Water the plants", score: 1 }),
     ] }));
@@ -213,10 +201,13 @@ describe("the round card", () => {
   });
 
   test("Not now stays available on a round with more than one mail even when it is the only card", async () => {
-    await mountWithSession(desk(round()));
+    await mount(desk(round()));
     expect(button("Not now")?.disabled).toBe(false);
     await click("Not now");
     expect(card().textContent).toContain("Offsite in March");
+    expect(button("Not now")?.disabled).toBe(false);
+    await click("Not now");
+    expect(card().textContent).toContain("Budget for next year");
   });
 
   test("speaks German", async () => {

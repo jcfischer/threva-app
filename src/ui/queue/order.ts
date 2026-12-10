@@ -13,7 +13,7 @@ export type Entry =
   | { k: string; type: "mail"; item: DeskItem; learning: boolean }
   | { k: string; type: "rule"; item: DeskItem }
   | { k: string; type: "sweep"; sweep: MailSweep }
-  | { k: string; type: "round"; round: OpenRound; step: RoundStep; ahead: number; learning: boolean; timeZone?: string }
+  | { k: string; type: "round"; round: OpenRound; step: RoundStep; ahead: number; steps: number; learning: boolean; timeZone?: string }
   | { k: string; type: "soon"; item: DeskItem; event: DeskEvent | null }
   | { k: string; type: "after"; item: DeskItem };
 
@@ -48,12 +48,12 @@ function roundSteps(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps
   return [...groups, ...mails];
 }
 
-export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">, skipped: readonly string[] = []): { step: RoundStep; ahead: number } {
+export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">, skipped: readonly string[] = []): { step: RoundStep; ahead: number; steps: number } {
   const steps = roundSteps(round, view);
   const later = skipped.flatMap((k) => steps.filter((s) => s.k === k));
   const ahead = steps.filter((s) => !skipped.includes(s.k));
   const [step] = [...ahead, ...later] as [RoundStep, ...RoundStep[]];
-  return { step, ahead: ahead.length };
+  return { step, ahead: ahead.length, steps: steps.length };
 }
 
 export type TaskLead =
@@ -202,7 +202,7 @@ export function skipFront(session: Session, front: Entry): Session {
 
 export function canSkip(queue: readonly Entry[]): boolean {
   const front = queue.at(0);
-  return queue.length > 1 || (front?.type === "round" && front.ahead > 1);
+  return queue.length > 1 || (front?.type === "round" && front.steps > 1);
 }
 
 export function skip(session: Session, k: string): Session {
