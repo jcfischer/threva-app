@@ -27,7 +27,12 @@ export type {
   ConversationEntry,
   ConversationInputResponse,
   ConversationMeta,
+  ConversationState,
   ConversationWrittenResponse,
+  ExchangeLine,
+  Organize,
+  OverviewPage,
+  OverviewRow,
   SubmissionView,
 } from "@the-metafactory/cortex/desk-api";
 export type { DeskAction, DeskItemKind, DeskMention, RulingChoice, RulingExplanation, StudioResponse } from "@the-metafactory/cortex/desk-api";

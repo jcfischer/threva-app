@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DeskClient, Result } from "@desk/client";
+import type { DeskClient, OrganizeChange, Result } from "@desk/client";
 import type { ConversationDetail, ConversationEntry, SubmissionView } from "@desk/types";
 import { useDeskAct } from "../act/use-act";
 
@@ -56,6 +56,8 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
   const [readError, setReadError] = useState<Failure>(null);
   const [sendError, setSendError] = useState<Failure>(null);
   const [sent, setSent] = useState<Sent[]>([]);
+  const [organizing, setOrganizing] = useState(false);
+  const [organizeFailed, setOrganizeFailed] = useState(false);
   const kick = useRef<() => void>(() => { return; });
   const reads = useRef(0);
   const { act, busy: sending } = useDeskAct(() => { kick.current(); });
@@ -132,5 +134,20 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
     if (!result.ok) setSendError({ message: result.message });
   };
 
-  return { detail, entries, readError, sendError, sent, sending, send, retry };
+  const organize = async (change: OrganizeChange): Promise<void> => {
+    if (organizing) return;
+    setOrganizing(true);
+    setOrganizeFailed(false);
+    const result = await client.conversations.organize(id, change);
+    setOrganizing(false);
+    if (!result.ok) {
+      setOrganizeFailed(true);
+      return;
+    }
+    const { conversation } = result.data;
+    setDetail((current) => (current ? { ...current, conversation } : current));
+    kick.current();
+  };
+
+  return { detail, entries, readError, sendError, sent, sending, send, retry, organize, organizing, organizeFailed };
 }

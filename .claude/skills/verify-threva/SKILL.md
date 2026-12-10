@@ -47,6 +47,8 @@ Each journey screenshots each step, records console errors, uncaught exceptions 
 
 The `conversation` journey runs only when named, because it needs a model: start the stack with a `THREVA_DEV_LANES` file that holds a `local` lane. It asks from the bar, opens the conversation, waits for an answer, sends a second message and waits for a second answer.
 
+The `conversations-list` journey runs only when named, with the same `local` lane. It starts a conversation from the bar, switches to Conversations, finds it by a word from its title, archives it, sees it under Archived and restores it.
+
 The `after-meeting` journey runs only when named. It permanently dismisses one served after-meeting card through Cortex, then reads the Desk from a fresh browser context to check persistence. Use an isolated stack with an eligible test meeting; seed a new meeting before repeating it.
 
 Property exploration with Bombadil clicks, types, scrolls and reloads at random and checks the properties in `explore/threva.ts` on every state:

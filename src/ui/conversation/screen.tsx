@@ -99,9 +99,16 @@ export function ConversationScreen({ client, id, assistantName, onBack, schedule
   return <section className="conversation" aria-label={t("conversation.label")}>
     {back}
     <header className="conversation-head">
-      <h2>{conversation.title}</h2>
-      <p className="faint" data-conversation-status={conversation.activity.status}>{statusLine(t, conversation.activity.status)}</p>
+      <div>
+        <h2>{conversation.title}</h2>
+        <p className="faint" data-conversation-status={conversation.activity.status}>{statusLine(t, conversation.activity.status)}</p>
+      </div>
+      <div className="conversation-organize">
+        <button type="button" className="btn" disabled={c.organizing} aria-pressed={conversation.pinned} onClick={() => { void c.organize({ pinned: !conversation.pinned }); }}>{t(conversation.pinned ? "conversation.unpin" : "conversation.pin")}</button>
+        <button type="button" className={`btn${archived ? " pri" : ""}`} disabled={c.organizing} onClick={() => { void c.organize({ state: archived ? "current" : "archived" }); }}>{t(archived ? "conversation.restore" : "conversation.archive")}</button>
+      </div>
     </header>
+    {c.organizeFailed && <p className="faint" role="alert">{t("conversation.unorganized")}</p>}
     {readAlert}
     <div className="conversation-stream">
       {shown.length === 0 && c.sent.length === 0 && <p className="faint">{t("conversation.empty")}</p>}
