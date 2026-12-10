@@ -326,6 +326,7 @@ export const journeys = {
     const long = lines.find(line => line.what === url);
     const empty = lines.find(line => line.text === "");
     if (!long || !empty) throw new Error("The Earlier today block is missing its fixture lines.");
+    if (!Number.isFinite(empty.one)) throw new Error("The Earlier today line height has no pixel value, so line heights cannot be checked.");
     if (long.height < 2 * empty.one) throw new Error("The unbroken string did not wrap onto further lines.");
     if (Math.abs(empty.height - empty.one) > 1 || empty.overflow > 0) throw new Error(`An empty line is ${empty.height}px high, not one line of ${empty.one}px.`);
     await shot("earlier-wraps");
