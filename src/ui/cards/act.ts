@@ -5,12 +5,17 @@ import type { DeskItem, MyDayChange, MyDayCommand } from "@desk/types";
 import { useI18n } from "../i18n";
 import { allowsCardKey, type EnterAct } from "../queue/keys";
 
+export type MailReceipt =
+  | { kind: "trust"; message: string; undo: string }
+  | { kind: "block"; message: string; undo: string; block: string };
+
 export interface QueueContextValue {
   client: DeskClient;
   refresh: () => void;
   myDayDate?: string;
   assistantName?: string;
   onTask?: (title: string) => void;
+  onReceipt?: (receipt: MailReceipt) => void;
 }
 
 export const QueueContext = createContext<QueueContextValue | null>(null);

@@ -6,8 +6,9 @@ import type { DeskAction, DeskItem } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { MailCard, SweepCard, UndoLine } from "../src/ui/cards/mail-cards";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
-import { EntryCard } from "../src/ui/queue/queue-view";
-import { item, NOW, sweep } from "./fixtures/desk";
+import { EMPTY_SESSION } from "../src/ui/queue/order";
+import { EntryCard, QueueBody } from "../src/ui/queue/queue-view";
+import { item, NOW, sweep, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
 
 const action = (id: string, wired = true): DeskAction => ({ id, role: "secondary", wired });
@@ -87,7 +88,7 @@ describe("the mail actions Cortex lists", () => {
       more: [action("vip.add"), action("mail.spam"), action("mail.unimportant"), action("mail.snooze")],
     });
     await mount(<MailCard item={it} />);
-    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Ask me", "Spam", "Delete"]);
+    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Ask me", "Spam", "Delete", "Unimportant sender"]);
     await click("Spam");
     expect(sends()).toEqual([{ action: "move", key: "mail:1", target: "junk" }]);
   });
@@ -215,5 +216,144 @@ describe("a mail waiting for an answer", () => {
   test("leaves out waiting actions that are unlisted or unwired", async () => {
     await mount(entry({ ...waiting([action("waiting.snooze", false)]), more: [action("waiting.done", false)] }));
     expect(buttons()).toEqual([]);
+  });
+});
+
+describe("the sender and list moves Cortex lists", () => {
+  const moves = [action("mail.unimportant"), action("mail.unsubscribe"), action("mail.unsubscribe.rule"), action("mail.trust"), action("mail.report")];
+  const page = (url: string): DeskAction => ({ ...action("mail.unsubscribe.page"), url });
+  const quiet = () => Array.from(dom.container.querySelectorAll('[role="group"] .btn.quiet')).map((b) => b.textContent);
+  const alert = () => dom.container.querySelector('[role="alert"]')?.textContent;
+
+  test("show one button each after Spam and Delete, and none for a move Cortex does not list", async () => {
+    await mount(<MailCard item={mail([action("mail.spam"), action("mail.trash"), ...moves])} />);
+    expect(quiet()).toEqual(["Open in Mail", "Spam", "Delete", "Unimportant sender", "Unsubscribe", "Archive what this list sends", "Not phishing", "Report phishing"]);
+
+    await mount(<MailCard item={mail([action("mail.trust", false)], { more: [action("mail.report")] })} />);
+    expect(quiet()).toEqual(["Open in Mail", "Report phishing"]);
+
+    await mount(<MailCard item={mail(moves)} />, "de");
+    expect(quiet()).toEqual(["In Mail öffnen", "Unwichtiger Absender", "Abmelden", "Archivieren, was diese Liste schickt", "Kein Phishing", "Phishing melden"]);
+  });
+
+  test("the unsubscribe page is a link only when its URL is safe", async () => {
+    await mount(<MailCard item={mail([page("https://news.example.com/unsubscribe?u=1")])} />);
+    const link = Array.from(dom.container.querySelectorAll("a")).find((a) => a.textContent === "Open the unsubscribe page");
+    expect(link?.getAttribute("href")).toBe("https://news.example.com/unsubscribe?u=1");
+    expect(link?.getAttribute("target")).toBe("_blank");
+
+    await mount(<MailCard item={mail([page("javascript:alert(1)")])} />);
+    expect(dom.container.textContent).not.toContain("Open the unsubscribe page");
+    expect(dom.container.querySelectorAll('a[href^="javascript"]')).toHaveLength(0);
+  });
+
+  test("Unimportant sender is sent at once, and a VIP refusal stays on the card", async () => {
+    client.seed("mail.send", refused("Ada is on your VIP list, and VIPs always show. Remove them there first.", 409));
+    await mount(<MailCard item={mail(moves)} />);
+    await click("Unimportant sender");
+    expect(sends()).toEqual([{ action: "unimportant", key: "mail:1" }]);
+    expect(alert()).toBe("Ada is on your VIP list, and VIPs always show. Remove them there first.");
+    expect(buttons()).toContain("Unimportant sender");
+  });
+
+  test("Not phishing asks first, and Cancel sends nothing", async () => {
+    await mount(<MailCard item={mail(moves)} />);
+    await click("Not phishing");
+    expect(sends()).toEqual([]);
+    expect(buttons()).toContain("Yes, it is not phishing");
+    await click("Cancel");
+    expect(buttons()).not.toContain("Yes, it is not phishing");
+    await click("Not phishing");
+    await click("Yes, it is not phishing");
+    expect(sends()).toEqual([{ action: "not-phishing", key: "mail:1" }]);
+  });
+
+  test("Report phishing is sent at once and the card shows Cortex's message", async () => {
+    client.seed("mail.send", ok({ message: "A report draft to abuse@example.org is in your example Drafts. Send it from there." }));
+    await mount(<MailCard item={mail(moves)} />);
+    await click("Report phishing");
+    expect(sends()).toEqual([{ action: "report", key: "mail:1" }]);
+    expect(dom.container.textContent).toContain("A report draft to abuse@example.org is in your example Drafts.");
+    expect(buttons()).toContain("Report phishing");
+  });
+
+  test("Unsubscribe asks first and says it cannot be undone; Archive what this list sends does not ask", async () => {
+    await mount(<MailCard item={mail(moves)} />);
+    await click("Unsubscribe");
+    expect(sends()).toEqual([]);
+    expect(dom.container.textContent).toContain("This asks the list to take you off. It cannot be undone.");
+    await click("Yes, unsubscribe");
+    await click("Archive what this list sends");
+    expect(sends()).toEqual([{ action: "unsubscribe", key: "mail:1" }, { action: "unsubscribe.rule", key: "mail:1" }]);
+
+    await mount(<MailCard item={mail(moves)} />, "de");
+    await click("Abmelden");
+    expect(buttons()).toEqual(expect.arrayContaining(["Ja, abmelden", "Abbrechen"]));
+  });
+
+  test("a refused unsubscribe stays on the card with Cortex's text", async () => {
+    client.seed("mail.send", refused("This list offers no one-click unsubscribe.", 409));
+    await mount(<MailCard item={mail(moves)} />);
+    await click("Unsubscribe");
+    await click("Yes, unsubscribe");
+    expect(alert()).toBe("This list offers no one-click unsubscribe.");
+    client.seed("mail.send", refused("news.example.com answered 500.", 502));
+    await click("Yes, unsubscribe");
+    expect(alert()).toBe("news.example.com answered 500.");
+    expect(buttons()).toContain("Unsubscribe");
+  });
+});
+
+describe("the queue receipt", () => {
+  const flagged = mail([action("mail.spam"), action("mail.trust")], { title: "Your parcel is waiting", suspicious: true });
+  const queue = async (locale: "en" | "de" = "en") =>
+    mount(<QueueBody state={{ view: view({ items: [flagged] }), studio: null, error: null }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />, locale);
+  const receipt = () => dom.container.querySelector('.toast[role="status"]')?.textContent ?? "";
+
+  test("Spam that Cortex lets block offers the domain, asks once more, then shows Cortex's answer", async () => {
+    client.seed("mail.send", (body: Record<string, unknown>) =>
+      body.action === "block" ? ok({ message: "Blocked @parcel.example: its mail now counts as unimportant." }) : ok({ message: "Moved to Junk.", undo: "m7", block: "@parcel.example" }));
+    await queue();
+    await click("Spam");
+    expect(receipt()).toContain("Moved to Junk.");
+    await click("Also block @parcel.example");
+    expect(sends()).toEqual([{ action: "move", key: "mail:1", target: "junk" }]);
+    await click("Yes, block @parcel.example");
+    expect(sends().at(-1)).toEqual({ action: "block", move: "m7" });
+    expect(receipt()).toContain("Blocked @parcel.example: its mail now counts as unimportant.");
+    expect(buttons()).not.toContain("Yes, block @parcel.example");
+  });
+
+  test("a Spam answer without block offers no block", async () => {
+    client.seed("mail.send", ok({ message: "Moved to Junk.", undo: "m7" }));
+    await queue();
+    await click("Spam");
+    expect(buttons().some((b) => b?.includes("block"))).toBe(false);
+    expect(dom.container.textContent).toContain("Moved to Junk.");
+  });
+
+  test("a refused block shows Cortex's text and no block button", async () => {
+    client.seed("mail.send", (body: Record<string, unknown>) =>
+      body.action === "block" ? refused("@parcel.example has a sender on your VIP list, and VIPs always show. Nothing was blocked.", 409) : ok({ message: "Moved to Junk.", undo: "m7", block: "@parcel.example" }));
+    await queue("de");
+    await click("Spam");
+    await click("Auch @parcel.example blockieren");
+    await click("Ja, @parcel.example blockieren");
+    expect(receipt()).toContain("@parcel.example has a sender on your VIP list, and VIPs always show. Nothing was blocked.");
+    expect(buttons().some((b) => b?.includes("blockieren"))).toBe(false);
+  });
+
+  test("Not phishing with undo puts a receipt with Undo in the queue, and Undo takes the trust back", async () => {
+    client.seed("mail.send", (body: Record<string, unknown>) =>
+      body.action === "not-phishing.undo" ? ok({ message: "The mail is flagged again." }) : ok({ message: "Not phishing: the Desk stops flagging this.", undo: "t1" }));
+    await queue();
+    await click("Not phishing");
+    await click("Yes, it is not phishing");
+    expect(receipt()).toContain("Not phishing: the Desk stops flagging this.");
+    await click("Undo");
+    expect(sends()).toEqual([{ action: "not-phishing", key: "mail:1" }, { action: "not-phishing.undo", trust: "t1" }]);
+    expect(receipt()).toContain("The mail is flagged again.");
+    await click("Close");
+    expect(dom.container.querySelector('.toast[role="status"]')).toBeNull();
   });
 });

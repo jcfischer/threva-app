@@ -1,4 +1,4 @@
-import type { DeskItem, StudioProposal } from "@desk/types";
+import type { DeskAction, DeskItem, StudioProposal } from "@desk/types";
 
 export const OUTCOMES = ["archive", "attach", "draft", "ask"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -15,6 +15,18 @@ export const MAIL_ACTION_DOES: Record<MailAction, { move: MoveTarget } | { invit
   "invite.decline": { invite: "decline" },
 };
 
+export const SENDER_MOVES = ["mail.unimportant", "mail.unsubscribe", "mail.unsubscribe.page", "mail.unsubscribe.rule", "mail.trust", "mail.report"] as const;
+export type SenderMove = (typeof SENDER_MOVES)[number];
+export type SenderRequestMove = Exclude<SenderMove, "mail.unsubscribe.page">;
+const SENDER_REQUEST: Record<SenderRequestMove, string> = {
+  "mail.unimportant": "unimportant",
+  "mail.unsubscribe": "unsubscribe",
+  "mail.unsubscribe.rule": "unsubscribe.rule",
+  "mail.trust": "not-phishing",
+  "mail.report": "report",
+};
+export const CONFIRMED_MOVES: ReadonlySet<SenderMove> = new Set<SenderMove>(["mail.trust", "mail.unsubscribe"]);
+
 export const HAND_TO_ASSISTANT = "mail.assistant";
 
 export const HANDOFF_ACTIONS = ["assistant.approve", "assistant.edit", "assistant.discard", "assistant.retry"] as const;
@@ -29,6 +41,10 @@ export function wiredActions<T extends string>(item: DeskItem, ids: readonly T[]
   return ids.filter((id) => listed.some((a) => a.id === id && a.wired));
 }
 
+export function listedAction(item: DeskItem, id: string): DeskAction | undefined {
+  return [...item.actions, ...(item.more ?? [])].find((a) => a.id === id && a.wired);
+}
+
 export const SNOOZE_TIMES = ["later", "tomorrow", "next-week"] as const;
 export type SnoozeTime = (typeof SNOOZE_TIMES)[number];
 
@@ -38,6 +54,9 @@ export function proposedThread(proposal: StudioProposal): StudioProposal["thread
 
 export const requests = {
   move: (key: string, target: MoveTarget) => ({ action: "move", key, target }),
+  sender: (key: string, move: SenderRequestMove) => ({ action: SENDER_REQUEST[move], key }),
+  trustUndo: (trust: string) => ({ action: "not-phishing.undo", trust }),
+  block: (move: string) => ({ action: "block", move }),
   waiting: (key: string, action: WaitingAction) => ({ action, key }),
   propose: (key: string) => ({ action: "studio.propose", key }),
   draft: (key: string, body: string) => ({ action: "draft", key, body }),

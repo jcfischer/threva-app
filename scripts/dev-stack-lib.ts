@@ -103,6 +103,8 @@ export function resolvePaths(
 
 const q = (s: string) => JSON.stringify(s);
 
+export const SAMPLE_MOVE = "cat > /dev/null; echo '{}'";
+
 export function renderConfig(p: DevStackPaths, extras: DeskExtras = {}): string {
   return [
     "principal: {id: threva-dev}",
@@ -123,6 +125,7 @@ export function renderConfig(p: DevStackPaths, extras: DeskExtras = {}): string 
     `      - {id: sample-mail, command: [/bin/cat, ${q(join(p.stateDir, "sample", "mail.json"))}]}`,
     `    studio: {dir: ${q(join(p.stateDir, "studio"))}${extras.studioFiler ? `, filer: ${JSON.stringify(extras.studioFiler)}` : ""}}`,
     "    interruptions: {transport: none}",
+    `    mail: {actions: {move: [/bin/sh, -c, ${q(SAMPLE_MOVE)}]}}`,
     ...renderDeskExtras(extras),
     "",
   ].join("\n");
@@ -174,7 +177,7 @@ export function renderCalendar(now: number): string {
 
 export function renderMail(now: number): string {
   const ago = (min: number) => new Date(now - min * MIN).toISOString();
-  const mail = (id: string, name: string, address: string, subject: string, min: number, firstParagraph: string) => ({
+  const mail = (id: string, name: string, address: string, subject: string, min: number, firstParagraph: string, headers?: Record<string, string>) => ({
     kind: "mail",
     id,
     from: { name, address },
@@ -183,6 +186,7 @@ export function renderMail(now: number): string {
     unread: true,
     firstParagraph,
     account: "example",
+    ...(headers ? { headers } : {}),
   });
   return `${JSON.stringify(
     {
@@ -190,6 +194,8 @@ export function renderMail(now: number): string {
         mail("budget-2027@example.org", "Ada Lovelace", "ada@example.org", "Budget for next year", 40, "Could you look at the budget draft before our call?"),
         mail("offsite@example.org", "Grace Hopper", "grace@example.org", "Offsite in March", 180, "Which of the two weeks works for your team?"),
         mail("invoice-1142@example.org", "Billing", "billing@example.net", "Invoice 1142", 600, "Your invoice for October is attached."),
+        mail("parcel-77@parcel-notice.example", "Parcel Service", "notice@parcel-notice.example", "Your parcel is waiting", 90, "Confirm your address and pay the customs fee to release your parcel.", { replyTo: "claims@payments-desk.example" }),
+        mail("weekly-48@news.example.com", "Weekly Digest", "digest@news.example.com", "This week in tooling", 300, "Ten links we liked this week.", { listId: "<weekly.news.example.com>", listUnsubscribe: "<https://news.example.com/unsubscribe?u=threva-dev>" }),
       ],
     },
     null,
