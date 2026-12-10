@@ -12,7 +12,7 @@ export type BarState =
   | { phase: "creating"; text: string; proposal: Proposal }
   | { phase: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { phase: "talking"; text: string }
-  | { phase: "conversation"; text: string }
+  | { phase: "conversation"; text: string; id: string }
   | { phase: "error"; text: string; message: string | null };
 
 export type BarEvent =
@@ -31,7 +31,7 @@ export type BarEvent =
   | { type: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { type: "reject" }
   | { type: "ask" }
-  | { type: "started" }
+  | { type: "started"; id: string }
   | { type: "failed"; message: string | null }
   | { type: "reset" };
 
@@ -87,7 +87,7 @@ export function barReducer(state: BarState, event: BarEvent): BarState {
     case "ask":
       return textOf(state).trim() ? { phase: "talking", text: textOf(state) } : state;
     case "started":
-      return { phase: "conversation", text: textOf(state) };
+      return { phase: "conversation", text: textOf(state), id: event.id };
     case "failed":
       return { phase: "error", text: textOf(state), message: event.message };
     case "reset":

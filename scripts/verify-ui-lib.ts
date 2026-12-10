@@ -550,6 +550,49 @@ export const journeys = {
     await toFront(task.first());
     await shot("day-suggestion-back");
   },
+  conversation: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const question = `What is two plus two? Answer in one short sentence. (${Date.now()})`;
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await bar.fill(question);
+    const asked = page.waitForResponse(r => r.url().endsWith("/api/conversations/asks") && r.request().method() === "POST");
+    await page.getByRole("option", { name: `Ask the assistant: “${question}”`, exact: true }).click();
+    const ask = await asked;
+    if (!ask.ok()) throw new Error(`The ask was refused: ${await ask.text()}`);
+    await page.getByText("The conversation has started.", { exact: true }).waitFor();
+    if (await page.getByText("The assistant answers in the Studio.", { exact: false }).count()) throw new Error("The started state still sends the user to the Studio.");
+    await shot("started");
+    await page.getByRole("button", { name: "Open the conversation", exact: true }).click();
+    const screen = page.getByRole("region", { name: "Conversation", exact: true });
+    await screen.getByRole("heading", { level: 2 }).waitFor();
+    if (await page.locator(".wrap-body").isVisible()) throw new Error("The conversation screen did not replace the view.");
+    const answers = screen.locator(".conversation-msg.assistant");
+    const failures = screen.locator(".conversation-msg.failed");
+    const answered = async (count: number) => {
+      await answers.nth(count - 1).or(failures.first()).waitFor({ timeout: 240_000 });
+      if (await failures.count()) throw new Error(`The assistant did not answer: ${await failures.first().textContent()}`);
+    };
+    await screen.locator(".conversation-msg.you").filter({ hasText: question }).waitFor();
+    await answered(1);
+    await shot("first-answer");
+    const follow = "Thanks, one more question: what is three plus three?";
+    await screen.getByRole("textbox", { name: "Message", exact: true }).fill(follow);
+    const posted = page.waitForResponse(r => /\/api\/conversations\/[^/]+\/inputs$/.test(r.url()) && r.request().method() === "POST");
+    await screen.getByRole("button", { name: "Send", exact: true }).click();
+    const input = await posted;
+    if (!input.ok()) throw new Error(`The message was refused: ${await input.text()}`);
+    const body = input.request().postDataJSON() as { inputId?: unknown; mode?: unknown };
+    if (typeof body.inputId !== "string" || !/^[0-9a-f-]{36}$/.test(body.inputId) || body.mode !== "queue") throw new Error(`The message sent ${JSON.stringify(body)}`);
+    if (await screen.getByRole("textbox", { name: "Message", exact: true }).inputValue() !== "") throw new Error("The box kept the sent message.");
+    await screen.locator(".conversation-msg.you").filter({ hasText: follow }).waitFor();
+    await shot("sent");
+    await answered(2);
+    await shot("second-answer", { fullPage: true });
+    await screen.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("group", { name: "View" }).waitFor();
+    await shot("back");
+  },
   "after-meeting": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -590,7 +633,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation"]);
 
 export interface VerifyArgs {
   url: string;

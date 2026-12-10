@@ -16,7 +16,7 @@ function rowLabel(t: I18n["t"], row: Suggestion): string {
   return row.kind === "ask" ? t("bar.row.ask", { text: row.text }) : t("bar.row.note", { text: row.text });
 }
 
-export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, entries = [] }: {
+export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, onOpenConversation, entries = [] }: {
   state: BarState;
   send: (e: BarEvent) => void;
   onSubmit: (row?: Suggestion) => void;
@@ -26,6 +26,7 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
   onAsk: () => void;
   onUndo: () => void;
   onOpenHit: (hit: DeskSearchHit) => void;
+  onOpenConversation?: (id: string) => void;
   entries?: readonly Entry[];
 }) {
   const { t } = useI18n();
@@ -106,7 +107,16 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
           )}
         </div>
       )}
-      {state.phase === "conversation" && <span className="faint">{t("bar.started")}</span>}
+      {state.phase === "conversation" && (
+        <div className="row">
+          <span className="faint" role="status">{t("bar.started")}</span>
+          {onOpenConversation && (
+            <button type="button" className="btn pri" onClick={() => { onOpenConversation(state.id); }}>
+              {t("bar.openConversation")}
+            </button>
+          )}
+        </div>
+      )}
       {state.phase === "search-error" && (
         <div className="card">
           <p className="faint" role="alert">{t("bar.search.unavailable")}</p>
@@ -183,14 +193,15 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend): 
   if (!typed) return;
   send({ type: "ask" });
   const started = await client.conversations.ask(typed, newRequestId());
-  send(started.ok ? { type: "started" } : { type: "failed", message: started.message });
+  send(started.ok ? { type: "started", id: started.data.conversation.id } : { type: "failed", message: started.message });
 }
 
-export function Bar({ client, entries = [], onPull, onChange }: {
+export function Bar({ client, entries = [], onPull, onChange, onOpenConversation }: {
   client: DeskClient;
   entries?: readonly Entry[];
   onPull?: (k: string) => void;
   onChange: () => void;
+  onOpenConversation?: (id: string) => void;
 }) {
   const [state, send] = useReducer(barReducer, INITIAL);
   const { act } = useDeskAct(onChange);
@@ -252,6 +263,7 @@ export function Bar({ client, entries = [], onPull, onChange }: {
       onAsk={() => { void takeAsk(client, text, send); }}
       onUndo={() => { void onUndo(); }}
       onOpenHit={(hit) => { void onOpenHit(hit); }}
+      onOpenConversation={onOpenConversation}
     />
   );
 }

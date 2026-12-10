@@ -45,6 +45,8 @@ bun run verify:ui after-meeting --out "$SCRATCH/evidence"
 
 Each journey screenshots each step, records console errors, uncaught exceptions and HTTP responses of 400 or more, and writes `report.json`. Exit 0 means every journey passed. Add a journey to `journeys` for the feature you changed, using `getByRole` and catalog text, and wait for the loading text (`Loading your cards…`, `Loading your outline…`) to go away before a screenshot; a screenshot of a loading state proves nothing.
 
+The `conversation` journey runs only when named, because it needs a model: start the stack with a `THREVA_DEV_LANES` file that holds a `local` lane. It asks from the bar, opens the conversation, waits for an answer, sends a second message and waits for a second answer.
+
 The `after-meeting` journey runs only when named. It permanently dismisses one served after-meeting card through Cortex, then reads the Desk from a fresh browser context to check persistence. Use an isolated stack with an eligible test meeting; seed a new meeting before repeating it.
 
 Property exploration with Bombadil clicks, types, scrolls and reloads at random and checks the properties in `explore/threva.ts` on every state:

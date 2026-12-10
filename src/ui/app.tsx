@@ -13,6 +13,7 @@ import { useStartup } from "./queue/use-startup";
 import { WeekView } from "./week/view";
 import { EverythingView } from "./everything/view";
 import { Desk } from "./desk/desk";
+import { ConversationScreen } from "./conversation/screen";
 import { browserNotifier, interruptionWatcher, type Notifier } from "./queue/notifier";
 import { NotifyControl } from "./day/notify-control";
 
@@ -49,9 +50,11 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   const [openEverythingRow, setOpenEverythingRow] = useState<{ id: string; request: number } | null>(null);
   const [openedEverything, setOpenedEverything] = useState(false);
   const [desk, setDesk] = useState<{ slug: string; from: Place } | null>(null);
+  const [conversation, setConversation] = useState<string | null>(null);
   const watchInterruptions = useMemo(() => interruptionWatcher(notifier, key => {
     setView("day");
     setDesk(null);
+    setConversation(null);
     setSession(current => ({ ...current, pin: `i:${key}`, skip: current.skip.filter(k => k !== `i:${key}`) }));
   }), [notifier]);
   useEffect(() => {
@@ -65,15 +68,16 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   }
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
-      <div className="wrap-body" hidden={desk !== null}>
+      <div className="wrap-body" hidden={desk !== null || conversation !== null}>
         <Header />
-        <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} />
+        <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
         <ViewSwitch view={view} onChange={next => { setView(next); if (next === "everything") setOpenedEverything(true); }} />
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} />}
         {view === "week" && <WeekView client={api} state={state} onOpenRow={id => { setOpenEverythingRow(current => ({ id, request: (current?.request ?? 0) + 1 })); setOpenedEverything(true); setView("everything"); }} />}
-        {openedEverything && <div hidden={view !== "everything"}><EverythingView client={api} openRow={openEverythingRow} active={view === "everything" && desk === null} shares={state.view?.mirror?.balance?.areas} assistantName={state.view?.assistantName} onChange={state.refresh} onOpenDesk={slug => { setDesk({ slug, from: "everything" }); }} /></div>}
+        {openedEverything && <div hidden={view !== "everything"}><EverythingView client={api} openRow={openEverythingRow} active={view === "everything" && desk === null && conversation === null} shares={state.view?.mirror?.balance?.areas} assistantName={state.view?.assistantName} onChange={state.refresh} onOpenDesk={slug => { setDesk({ slug, from: "everything" }); }} /></div>}
       </div>
+      {conversation !== null && desk === null && <ConversationScreen client={api} id={conversation} assistantName={state.view?.assistantName} onBack={() => { setConversation(null); }} />}
       {desk && <DeskScreen client={api} slug={desk.slug} from={desk.from} state={state} now={now} onBack={() => { setDesk(null); }} />}
     </main>
   );

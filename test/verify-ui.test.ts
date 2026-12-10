@@ -17,6 +17,12 @@ describe("verify:ui arguments", () => {
     expect(parsed.value.names).toEqual(["after-meeting"]);
   });
 
+  test("runs the conversation journey only when named, because it needs a model lane", () => {
+    const parsed = parseArgs(["conversation"], {});
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.value.names).toEqual(["conversation"]);
+  });
+
   test("takes named journeys, a URL and an output directory", () => {
     const parsed = parseArgs(["everything", "--url", "http://x/", "--out", "o"], {});
     expect(parsed).toEqual({ ok: true, value: { url: "http://x/", out: "o", names: ["everything"] } });

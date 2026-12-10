@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from "react";
+import type { DeskClient, Result } from "@desk/client";
+import type { ConversationDetail, ConversationEntry, SubmissionView } from "@desk/types";
+import { useDeskAct } from "../act/use-act";
+
+export const BUSY_MS = 2_000;
+export const IDLE_MS = 15_000;
+export const MAX_PAGES = 25;
+
+export type Schedule = (ms: number, run: () => void) => () => void;
+
+export const timeout: Schedule = (ms, run) => {
+  const handle = setTimeout(run, ms);
+  return () => { clearTimeout(handle); };
+};
+
+export interface Sent {
+  inputId: string;
+  text: string;
+  status: SubmissionView["status"];
+  before: number;
+  since: number;
+}
+
+export type Failure = { message: string | null } | null;
+
+export async function readAllEntries(client: DeskClient, id: string): Promise<Result<ConversationEntry[]>> {
+  const all: ConversationEntry[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const reply = await client.conversations.entries(id, cursor);
+    if (!reply.ok) return reply;
+    all.push(...reply.data.entries);
+    cursor = reply.data.next;
+    if (!cursor) break;
+  }
+  return { ok: true, data: all };
+}
+
+export const isBusy = (detail: ConversationDetail): boolean =>
+  detail.conversation.activity.status === "working" || detail.pending.some((p) => p.status === "queued" || p.status === "placed");
+
+const refused = (status: number): boolean => status === 503 || (status >= 400 && status < 500);
+
+const signatureOf = (detail: ConversationDetail): string =>
+  JSON.stringify([detail.conversation.activity, detail.pending.map((p) => [p.inputId, p.status])]);
+
+export const saidCount = (entries: readonly ConversationEntry[], text: string): number =>
+  entries.filter((entry) => entry.role === "user" && entry.text === text).length;
+
+export function useConversation(client: DeskClient, id: string, schedule: Schedule = timeout) {
+  const [detail, setDetail] = useState<ConversationDetail | null>(null);
+  const [entries, setEntries] = useState<ConversationEntry[]>([]);
+  const [readError, setReadError] = useState<Failure>(null);
+  const [sendError, setSendError] = useState<Failure>(null);
+  const [sent, setSent] = useState<Sent[]>([]);
+  const kick = useRef<() => void>(() => { return; });
+  const reads = useRef(0);
+  const { act, busy: sending } = useDeskAct(() => { kick.current(); });
+
+  useEffect(() => {
+    const run = { live: true };
+    let cancel = () => { return; };
+    let seen = "";
+    const tick = async (full: boolean): Promise<void> => {
+      cancel();
+      reads.current += 1;
+      const mine = reads.current;
+      const gone = () => !run.live || mine !== reads.current;
+      const read = await client.conversations.read(id);
+      if (gone()) return;
+      if (!read.ok) {
+        setReadError({ message: read.message });
+        if (!refused(read.status)) cancel = schedule(IDLE_MS, () => { void tick(false); });
+        return;
+      }
+      const next = read.data;
+      const signature = signatureOf(next);
+      let list: ConversationEntry[] | null = null;
+      if (full || signature !== seen) {
+        const listed = await readAllEntries(client, id);
+        if (gone()) return;
+        if (listed.ok) {
+          list = listed.data;
+          seen = signature;
+        }
+      }
+      setReadError(null);
+      setDetail(next);
+      if (list) {
+        const recorded = list;
+        setEntries(recorded);
+        setSent((current) => current
+          .map((item) => (item.since < mine ? { ...item, status: next.pending.find((p) => p.inputId === item.inputId)?.status ?? "done" } : item))
+          .filter((item) => item.status === "queued" || item.status === "placed" || saidCount(recorded, item.text) <= item.before));
+      }
+      cancel = schedule(isBusy(next) ? BUSY_MS : IDLE_MS, () => { void tick(false); });
+    };
+    kick.current = () => { void tick(true); };
+    void tick(true);
+    return () => {
+      run.live = false;
+      cancel();
+      kick.current = () => { return; };
+    };
+  }, [client, id, schedule]);
+
+  const send = async (text: string): Promise<boolean> => {
+    const typed = text.trim();
+    if (!typed) return false;
+    setSendError(null);
+    const before = saidCount(entries, typed);
+    const since = reads.current;
+    const result = await act({ conversation: id, text: typed }, (inputId) => client.conversations.send(id, typed, inputId));
+    if (!result.ok) {
+      setSendError({ message: result.message });
+      return false;
+    }
+    const { submission } = result.data;
+    setSent((current) => [...current.filter((item) => item.inputId !== submission.inputId), { inputId: submission.inputId, text: typed, status: submission.status, before, since }]);
+    return true;
+  };
+
+  const retry = async (failedEntry: string): Promise<void> => {
+    const said = entries.filter((entry) => entry.role === "user" && entry.text).at(-1)?.text;
+    if (!said) return;
+    setSendError(null);
+    const result = await act({ conversation: id, retry: failedEntry }, (inputId) => client.conversations.send(id, said, inputId));
+    if (!result.ok) setSendError({ message: result.message });
+  };
+
+  return { detail, entries, readError, sendError, sent, sending, send, retry };
+}

@@ -1,6 +1,7 @@
 import type { DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
+import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationWrittenResponse } from "./types";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; message: string | null; status: number; body?: unknown };
@@ -67,7 +68,12 @@ const PATHS = {
   outlineAsk: "/api/desk/outline/ask",
   contract: "/api/desk/contract",
   conversationAsks: "/api/conversations/asks",
+  conversations: "/api/conversations",
 } as const;
+
+export const ENTRY_PAGE = 200;
+
+const conversationPath = (id: string) => `${PATHS.conversations}/${encodeURIComponent(id)}`;
 
 type Json = Record<string, unknown>;
 type Call<T> = Promise<Result<T>>;
@@ -108,7 +114,10 @@ export interface StudioCalls {
 }
 
 export interface ConversationCalls {
-  ask(text: string, startId: RequestId): Call<Json>;
+  ask(text: string, startId: RequestId): Call<ConversationWrittenResponse>;
+  read(id: string): Call<ConversationDetail>;
+  entries(id: string, cursor?: string): Call<ConversationEntriesResponse>;
+  send(id: string, text: string, inputId: RequestId): Call<ConversationInputResponse>;
 }
 
 export interface OutlineCalls {
@@ -175,6 +184,9 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
     }),
     conversations: {
       ask: (text, startId) => write(PATHS.conversationAsks, { text, startId }),
+      read: (id) => read(conversationPath(id)),
+      entries: (id, cursor) => read(`${conversationPath(id)}/entries?${new URLSearchParams({ limit: String(ENTRY_PAGE), ...(cursor ? { cursor } : {}) })}`),
+      send: (id, text, inputId) => write(`${conversationPath(id)}/inputs`, { inputId, text, mode: "queue", transport: "web" }),
     },
     outline: {
       ask: (body, requestId) => write(PATHS.outlineAsk, { requestId, ...body }),
