@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { ConversationState, ExchangeLine, OverviewRow } from "@desk/types";
 import { useI18n } from "../i18n";
+import { MarkdownLine } from "../markdown";
 import { timeout, type Schedule } from "./use-conversation";
 import { useOverview } from "./use-overview";
 
@@ -18,7 +19,7 @@ function Row({ row, searching, assistantName, onOpen }: { row: OverviewRow; sear
   return <li>
     <button type="button" className="conversations-row" data-conversation={conversation.id} onClick={() => { onOpen(conversation.id); }}>
       <strong>{conversation.pinned && <span className="conversations-pin">{t("conversations.pinned")} · </span>}{conversation.title}</strong>
-      <span className="conversations-line">{shown ? t("conversations.line", { who: shown.who === "principal" ? t("conversation.you") : assistantName, text: shown.text }) : t("conversations.noMessages")}</span>
+      <span className="conversations-line">{shown ? <>{t("conversations.who", { who: shown.who === "principal" ? t("conversation.you") : assistantName })}<MarkdownLine text={shown.text} /></> : t("conversations.noMessages")}</span>
       <small className="faint">{t(STATUS[conversation.activity.status])} · {day}{conversation.policy === "local" && ` · ${t("conversations.localOnly")}`}</small>
     </button>
   </li>;

@@ -464,7 +464,7 @@ export const en = {
   "conversations.more": "Show older",
   "conversations.olderFailed": "Older conversations could not be loaded. Press Show older to try again.",
   "conversations.pinned": "Pinned",
-  "conversations.line": "{who}: {text}",
+  "conversations.who": "{who}: ",
   "conversations.noMessages": "No messages yet",
   "conversations.localOnly": "Local only",
   "conversations.noMatch": "No conversation matches.",

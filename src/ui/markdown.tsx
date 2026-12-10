@@ -21,14 +21,14 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return list;
 }
 
-export function Markdown({ text }: { text: string }) {
+function renderer(text: string, oneLine: boolean) {
   const tree = markdown.parse(text);
   const slice = (from: number, to: number) => text.slice(from, to);
   const urlOf = (node: SyntaxNode) => {
     const url = node.getChild("URL");
     return url ? slice(url.from, url.to) : undefined;
   };
-  const anchor = (key: number, href: SafeHref, label: ReactNode) => <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>;
+  const anchor = (key: number, href: SafeHref, label: ReactNode) => oneLine ? <span key={key}>{label}</span> : <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>;
   const refKey = (label: string) => label.replace(/^\[|\]$/g, "").trim().replace(/\s+/g, " ").toLowerCase();
   // Definitions like [1]: https://… anywhere in the text, for links written as [label][1] or [label].
   const references = new Map<string, string>();
@@ -50,7 +50,7 @@ export function Markdown({ text }: { text: string }) {
       if (end <= at) return;
       slice(at, end).split("\n").forEach((line, index) => {
         if (index > 0) {
-          out.push(<br key={`br${at}-${index}`} />);
+          out.push(oneLine ? " " : <br key={`br${at}-${index}`} />);
           lineStart = true;
         }
         const shown = lineStart ? line.trimStart() : line;
@@ -97,7 +97,7 @@ export function Markdown({ text }: { text: string }) {
         const href = safeHref(url);
         return href ? [anchor(key, href, url)] : [slice(node.from, node.to)];
       }
-      case "HardBreak": return [<br key={key} />];
+      case "HardBreak": return [oneLine ? " " : <br key={key} />];
       case "Escape": return [slice(node.from + 1, node.to)];
       case "Entity": return [entity(slice(node.from, node.to))];
       default: return MARKS.has(node.name) ? [] : [slice(node.from, node.to)];
@@ -111,14 +111,18 @@ export function Markdown({ text }: { text: string }) {
     return node.name === "CodeBlock" ? body.replace(/\n {1,4}/g, "\n").replace(/\n$/, "") : body;
   }
 
+  function headingEnd(node: SyntaxNode): number {
+    let end = node.name.startsWith("Setext") && node.lastChild ? node.lastChild.from : node.to;
+    while (end > node.from && /\s/.test(text.charAt(end - 1))) end--;
+    return end;
+  }
+
   function block(node: SyntaxNode): ReactNode {
     const key = node.from;
     const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(node.name);
     if (heading) {
       const level = Number(heading[1]);
-      let end = node.name.startsWith("Setext") && node.lastChild ? node.lastChild.from : node.to;
-      while (end > node.from && /\s/.test(text[end - 1]!)) end--;
-      const content = inline(node, node.from, end, true);
+      const content = inline(node, node.from, headingEnd(node), true);
       return level === 1 ? <h4 key={key}>{content}</h4> : level === 2 ? <h5 key={key}>{content}</h5> : <h6 key={key}>{content}</h6>;
     }
     switch (node.name) {
@@ -141,5 +145,38 @@ export function Markdown({ text }: { text: string }) {
     }
   }
 
+  function flat(node: SyntaxNode): ReactNode[] {
+    const key = node.from;
+    if (/^(?:ATX|Setext)Heading\d$/.test(node.name)) return inline(node, node.from, headingEnd(node), true);
+    switch (node.name) {
+      case "Paragraph": return inline(node, node.from, node.to, true);
+      case "BulletList":
+      case "OrderedList":
+      case "ListItem":
+      case "Blockquote": return spaced(children(node).map(flat));
+      case "FencedCode":
+      case "CodeBlock": return [<code key={key}>{code(node).replace(/\s*\n\s*/g, " ")}</code>];
+      case "HorizontalRule":
+      case "ListMark":
+      case "QuoteMark":
+      case "LinkReference": return [];
+      default: return [slice(node.from, node.to).replace(/\s*\n\s*/g, " ")];
+    }
+  }
+
+  return { tree, block, flat };
+}
+
+function spaced(parts: ReactNode[][]): ReactNode[] {
+  return parts.filter((part) => part.length > 0).flatMap((part, index) => (index > 0 ? [" ", ...part] : part));
+}
+
+export function Markdown({ text }: { text: string }) {
+  const { tree, block } = renderer(text, false);
   return <div className="md">{children(tree.topNode).map(block)}</div>;
+}
+
+export function MarkdownLine({ text }: { text: string }) {
+  const { tree, flat } = renderer(text, true);
+  return <span className="md-line">{spaced(children(tree.topNode).map(flat))}</span>;
 }

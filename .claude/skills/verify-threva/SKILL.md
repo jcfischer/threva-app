@@ -51,6 +51,8 @@ The `conversation-stream` journey runs only when named, with the same `local` la
 
 The `conversations-list` journey runs only when named, with the same `local` lane. It starts a conversation from the bar, switches to Conversations, finds it by a word from its title, archives it, sees it under Archived and restores it.
 
+The `conversations-markdown` journey runs only when named, with the same `local` lane. It asks the assistant to repeat a line with bold text, code and a link, then checks that the Conversations row shows the answer and the search match line with the markdown rendered on one line and the link as plain label text.
+
 The `mail-handoff` journey runs only when named. It hands a sample mail to the assistant and expects Cortex's answer (the "not set up" refusal on a stack without hand-off), then drives a fixture hand-off card. See `features/day.md`.
 
 The `mail-moves` journey runs only when named, because it writes to the stack. On the sample mail it marks the Invoice 1142 sender unimportant, trusts the flagged parcel mail and undoes that, moves the parcel mail to Spam and blocks its domain, and screenshots each receipt. The dev stack moves mail with a command that only answers `{}`, so nothing reaches a real mailbox.

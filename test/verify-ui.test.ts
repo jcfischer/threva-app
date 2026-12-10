@@ -30,6 +30,13 @@ describe("verify:ui arguments", () => {
     expect(parseArgs([], {})).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["conversations-list"]) } });
   });
 
+  test("runs the conversations-markdown journey only when named, because it starts a conversation", () => {
+    const parsed = parseArgs(["conversations-markdown"], {});
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.value.names).toEqual(["conversations-markdown"]);
+    expect(parseArgs([], {})).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["conversations-markdown"]) } });
+  });
+
   test("runs the conversation-stream journey only when named, because it needs a model lane", () => {
     const parsed = parseArgs(["conversation-stream"], {});
     if (!parsed.ok) throw new Error(parsed.error);
