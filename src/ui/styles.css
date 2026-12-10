@@ -439,4 +439,5 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .settings-add label{flex:1;min-width:180px}
 .settings-calendar{flex-direction:row;align-items:center;gap:10px;font-weight:400;color:var(--fg);font-size:14.5px}
 .settings-list input[type=color]{width:40px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0;background:none}
+.settings-list li.settings-interruption{flex-direction:column;align-items:stretch;gap:4px}
 .settings-error{color:var(--wait);background:var(--wait-soft);border-radius:8px;padding:6px 10px;font-size:14px}

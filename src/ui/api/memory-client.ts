@@ -43,6 +43,7 @@ const GROUPS = {
   notes: ["done"],
   ranking: ["correct", "undo"],
   settings: ["vips", "addVip", "removeVip", "unimportant", "addUnimportant", "removeUnimportant", "calendars", "changeCalendar"],
+  interruptions: ["list", "set"],
 } as const satisfies CallLists;
 
 const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;

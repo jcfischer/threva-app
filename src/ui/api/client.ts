@@ -1,4 +1,4 @@
-import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
@@ -57,6 +57,7 @@ const PATHS = {
   search: "/api/desk/search",
   ruling: "/api/desk/ruling",
   interruptionFeedback: "/api/desk/interruptions/feedback",
+  interruptions: "/api/desk/interruptions",
   mail: "/api/desk/mail",
   mailRules: "/api/desk/mail/rules",
   mailRound: "/api/desk/mail/round",
@@ -160,6 +161,17 @@ export interface SettingsCalls {
   changeCalendar(change: CalendarChange): Call<{ calendars: DeskCalendar[] }>;
 }
 
+export interface InterruptionSwitch {
+  code: string;
+  target?: string;
+  on: boolean;
+}
+
+export interface InterruptionCalls {
+  list(): Call<{ reasons: InterruptReasonView[] }>;
+  set(change: InterruptionSwitch): Call<{ message?: string; reasons: InterruptReasonView[] }>;
+}
+
 export interface RankingAnswer {
   message?: string;
   corrections?: DeskCorrection[];
@@ -198,6 +210,7 @@ export interface DeskClient {
   notes: NoteCalls;
   ranking: RankingCalls;
   settings: SettingsCalls;
+  interruptions: InterruptionCalls;
   contract: ContractCalls;
 }
 
@@ -275,6 +288,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       removeUnimportant: (address) => remove(PATHS.unimportant, address),
       calendars: () => read(PATHS.calendars),
       changeCalendar: (change) => patch(PATHS.calendars, change),
+    },
+    interruptions: {
+      list: () => read(PATHS.interruptions),
+      set: ({ code, target, on }) => write(PATHS.interruptions, { code, ...(target !== undefined ? { target } : {}), on }),
     },
     contract: () => read<DeskContract>(PATHS.contract),
   };

@@ -920,6 +920,41 @@ export const journeys = {
     for (const title of meetings) await today.getByText(title, { exact: true }).first().waitFor({ timeout: 20_000 });
     await shot("day-after");
   },
+  interruptions: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    await openSettings(page);
+    const section = page.getByRole("region", { name: "Interruptions", exact: true });
+    const reminder = section.getByRole("checkbox", { name: "A reminder is due", exact: true });
+    await reminder.waitFor();
+    if (!(await reminder.isChecked())) throw new Error("\"A reminder is due\" is off before the journey switched it.");
+    await shot("interruptions");
+    const answered = async (click: () => Promise<void>) => {
+      const reply = page.waitForResponse(r => new URL(r.url()).pathname === "/api/desk/interruptions" && r.request().method() === "POST");
+      await click();
+      const response = await reply;
+      if (!response.ok()) throw new Error(`POST /api/desk/interruptions answered ${response.status()}: ${await response.text()}`);
+      const sent = response.request().postDataJSON() as Record<string, unknown>;
+      return { sent, body: await response.json() as { message?: string } };
+    };
+    const off = await answered(() => reminder.click());
+    if (JSON.stringify(off.sent) !== JSON.stringify({ code: "reminder.due", on: false })) throw new Error(`Unexpected POST body ${JSON.stringify(off.sent)}`);
+    await section.getByRole("status").filter({ hasText: off.body.message ?? "" }).waitFor();
+    if (await reminder.isChecked()) throw new Error("The switch is still on after Cortex switched it off.");
+    await shot("reminder-off");
+    await page.reload({ waitUntil: "networkidle" });
+    await showsThreva(page);
+    await openSettings(page);
+    await reminder.waitFor();
+    if (await reminder.isChecked()) throw new Error("\"A reminder is due\" is on again after a reload.");
+    await shot("reminder-off-after-reload");
+    const on = await answered(() => reminder.click());
+    if (JSON.stringify(on.sent) !== JSON.stringify({ code: "reminder.due", on: true })) throw new Error(`Unexpected POST body ${JSON.stringify(on.sent)}`);
+    if (!on.body.message?.includes("interrupts you from now on")) throw new Error(`Cortex answered ${JSON.stringify(on.body.message)}`);
+    await section.getByRole("status").filter({ hasText: on.body.message }).waitFor();
+    if (!(await reminder.isChecked())) throw new Error("The switch is off after Cortex switched it on.");
+    await shot("reminder-on");
+  },
   "mail-round": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1102,7 +1137,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

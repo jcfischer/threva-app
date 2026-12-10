@@ -59,6 +59,8 @@ The `mail-round` journey runs only when named, because it writes to the stack. I
 
 The `settings` journey runs only when named, because it writes to the stack. It opens Settings from the Account menu, adds and removes a VIP and an unimportant sender, switches the sample calendar off, checks that Today loses its sample meetings, and switches it back on. See `features/settings.md`.
 
+The `interruptions` journey runs only when named, because it writes to the stack. It opens Settings, switches "A reminder is due" off under Interruptions, reloads and checks that it stays off, switches it back on and checks Cortex's "interrupts you from now on" message. See `features/settings.md`.
+
 The `keep-in-mind` journey runs only when named, because it writes to the stack. It keeps "keep in mind probe note" and "remind me in 1 minute to probe reminder" from the bar, waits up to 150 s for the reminder card (a route on `/api/desk` drops other interrupting cards so the reminder can come to the front), presses Done on it and Put away on the note, reloads and checks both are gone. See `features/day.md`.
 
 The `ranking` journey runs only when named, because it writes to the stack. It brings the sample "Budget call with Ada" meeting card to the front, picks "Less like this" from its Ranking menu, checks the status line and the rail's Ranking row, presses that row's Undo, and checks after a reload that the Ranking section is gone. See `features/day.md`.

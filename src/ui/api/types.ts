@@ -7,6 +7,7 @@ import type {
   DeskEvent as CortexDeskEvent,
   DeskInterrupt as CortexDeskInterrupt,
   DeskInterruptReason,
+  InterruptReasonView as CortexInterruptReasonView,
   DeskItem as CortexDeskItem,
   DeskLink as CortexDeskLink,
   DeskStudioDraft,
@@ -71,6 +72,8 @@ export type StudioDraft = Pick<DeskStudioDraft, "text" | "revision" | "editable"
 export type InterruptReason = { code: string } & Omit<DeskInterruptReason, "code" | "phrase"> & {
   phrase?: DeskInterruptReason["phrase"];
 };
+
+export type InterruptReasonView = { code: string } & Omit<CortexInterruptReasonView, "code">;
 
 export type DeskInterrupt = Omit<CortexDeskInterrupt, "reason"> & { reason?: InterruptReason };
 
