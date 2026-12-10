@@ -6,6 +6,7 @@ import { SourceLink, SourceMark } from "../source-mark";
 import { actionText, gapText, linkText, pickText } from "../i18n/served";
 import type { TaskLead } from "../queue/order";
 import { startDay, taskDone } from "../queue/keys";
+import { putNoteAway } from "../act/use-act";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
 
@@ -103,10 +104,6 @@ export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
   const plan = card.offersTask(item);
   const note = reminderNote(item);
   const links = item.actions.flatMap((a) => { const url = safeHref(a.url); return url ? [{ ...a, url }] : []; });
-  const done = async (id: number) => {
-    const result = await card.act({ note: id }, () => client.notes.done(id));
-    if (!result.ok && result.status === 404) refresh();
-  };
   return (
     <Card eyebrow={item.source || t("card.item.eyebrow")} pill={fresh ? <span className="pill think">{t("card.item.new")}</span> : undefined}>
       <span className="q">{item.title}</span>
@@ -114,7 +111,7 @@ export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
       {(note !== null || plan || links.length > 0) && (
         <div className="row">
           {note !== null && (
-            <button type="button" className="btn pri" disabled={card.busy} onClick={() => void done(note)}>
+            <button type="button" className="btn pri" disabled={card.busy} onClick={() => void putNoteAway(card.act, client, refresh, note)}>
               {t("card.reminder.done")}
             </button>
           )}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskView } from "@desk/types";
-import { useDeskAct } from "../act/use-act";
+import { putNoteAway, useDeskAct } from "../act/use-act";
 import { ErrorLine } from "../cards/parts";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
@@ -74,10 +74,6 @@ type Note = NonNullable<DeskView["notes"]>[number];
 function KeepInMind({ notes, client, refresh }: { notes: readonly Note[]; client: DeskClient; refresh: () => void }) {
   const { t } = useI18n();
   const { busy, error, act } = useDeskAct(refresh);
-  const putAway = async (id: number) => {
-    const result = await act({ note: id }, () => client.notes.done(id));
-    if (!result.ok && result.status === 404) refresh();
-  };
   if (notes.length === 0 && !error) return null;
   return (
     <div className="slot" style={LINE}>
@@ -87,7 +83,7 @@ function KeepInMind({ notes, client, refresh }: { notes: readonly Note[]; client
           {notes.map((note) => (
             <li key={note.id} className="row">
               <span>{note.text}</span>
-              <button type="button" className="btn quiet" aria-label={t("footer.keep.putAwayLabel", { text: note.text })} disabled={busy} onClick={() => void putAway(note.id)}>
+              <button type="button" className="btn quiet" aria-label={t("footer.keep.putAwayLabel", { text: note.text })} disabled={busy} onClick={() => void putNoteAway(act, client, refresh, note.id)}>
                 {t("footer.keep.putAway")}
               </button>
             </li>

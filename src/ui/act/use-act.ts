@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { newRequestId, type RequestId, type Result } from "@desk/client";
+import { newRequestId, type DeskClient, type RequestId, type Result } from "@desk/client";
 
 export type ActError = { message: string | null; body?: unknown } | null;
 
@@ -10,6 +10,11 @@ export const actError = (result: Extract<Result<unknown>, { ok: false }>): ActEr
 export type DeskAct = <T>(identity: unknown, call: ActCall<T>) => Promise<Result<T>>;
 
 export const WRITE_LANDED = 200;
+
+export async function putNoteAway(act: DeskAct, client: DeskClient, refresh: () => void, id: number): Promise<void> {
+  const result = await act({ note: id }, () => client.notes.done(id));
+  if (!result.ok && result.status === 404) refresh();
+}
 
 const mayHaveBeenWritten = (result: Result<unknown>): boolean => !result.ok && (result.status === 0 || result.status >= 500);
 

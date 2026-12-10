@@ -116,13 +116,22 @@ describe("a due reminder card", () => {
       expect(byText(container, "Done")).toEqual([]);    }));
   }
 
-  test("a reminder already gone shows Cortex's text and reads the Desk again", () => {
-    const { client } = stack({ items: [reminder("12")] });
-    client.seed("notes.done", { ok: false, status: 404, message: "That reminder or note is already gone." });
+  test("a reminder already gone reads the Desk again, so the stale card goes", () => {
+    const { client, desk } = stack({ items: [reminder("12")] });
+    client.seed("notes.done", () => { desk.current = view(); return { ok: false, status: 404, message: "That reminder or note is already gone." }; });
     return withApp(client, async container => {
       const before = reads(client);
       await act(async () => byText(container, "Done")[0].click());
       expect(reads(client)).toBe(before + 1);
+      expect(container.textContent).not.toContain("Water the plants");
+    });
+  });
+
+  test("while the Desk still serves a reminder Cortex calls gone, the card shows Cortex's text", () => {
+    const { client } = stack({ items: [reminder("12")] });
+    client.seed("notes.done", { ok: false, status: 404, message: "That reminder or note is already gone." });
+    return withApp(client, async container => {
+      await act(async () => byText(container, "Done")[0].click());
       expect(alert(container)).toContain("That reminder or note is already gone.");
     });
   });
