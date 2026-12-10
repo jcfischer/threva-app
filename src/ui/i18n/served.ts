@@ -21,6 +21,15 @@ export function phraseText(phrase: DeskPhrase, i18n: I18n): string | null {
   }
 }
 
+export function roundPhraseText(phrase: DeskPhrase, i18n: I18n, time: (at: string) => string): string | null {
+  switch (phrase.code) {
+    case "mail.put-back": return i18n.t("round.putBack.done", { time: time(phrase.params.nextAt) });
+    case "mail.put-back-undone": return i18n.t("round.undone");
+    case "mail.put-back-next-round": return i18n.t("round.staysFirst");
+    default: return null;
+  }
+}
+
 const PICK_TEXT: Record<PickCode, TextKey> = {
   "day.task-fits": "day.pick.taskFits",
   "day.first-task": "day.pick.firstTask",

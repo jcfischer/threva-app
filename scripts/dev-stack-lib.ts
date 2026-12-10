@@ -103,6 +103,8 @@ export function resolvePaths(
 
 const q = (s: string) => JSON.stringify(s);
 
+export const ROUND_SLOTS: readonly string[] = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
+
 export const SAMPLE_MOVE = "cat > /dev/null; echo '{}'";
 
 export function renderConfig(p: DevStackPaths, extras: DeskExtras = {}): string {
@@ -125,6 +127,7 @@ export function renderConfig(p: DevStackPaths, extras: DeskExtras = {}): string 
     `      - {id: sample-mail, command: [/bin/cat, ${q(join(p.stateDir, "sample", "mail.json"))}]}`,
     `    studio: {dir: ${q(join(p.stateDir, "studio"))}${extras.studioFiler ? `, filer: ${JSON.stringify(extras.studioFiler)}` : ""}}`,
     "    interruptions: {transport: none}",
+    `    mailRounds: {slots: [${ROUND_SLOTS.map(q).join(", ")}]}`,
     `    mail: {actions: {move: [/bin/sh, -c, ${q(SAMPLE_MOVE)}]}}`,
     ...renderDeskExtras(extras),
     "",

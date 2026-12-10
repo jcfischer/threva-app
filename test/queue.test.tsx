@@ -190,3 +190,47 @@ describe("queue rendering", () => {
     expect(html).toContain("Still here");
   });
 });
+
+describe("buildQueue with a mail round", () => {
+  const round = (overrides: Partial<NonNullable<ReturnType<typeof view>["mailRound"]>> = {}) => ({
+    id: "round-1",
+    revision: 1,
+    due: true,
+    nextScheduledAt: "2026-11-13T12:30:00.000Z",
+    waiting: 0,
+    groups: [],
+    mails: [{ key: "mail:1", from: "Ada", subject: "Budget" }, { key: "mail:2", from: "Grace", subject: "Offsite" }],
+    unavailable: { mail: [], calendar: [] },
+    ...overrides,
+  });
+  const items = [
+    item({ key: "mail:1", kind: "mail", score: 90 }),
+    item({ key: "mail:2", kind: "mail", score: 80 }),
+    item({ key: "mail:vip", kind: "mail", score: 10, interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } } }),
+    item({ key: "waiting:1", kind: "mail-waiting", score: 5 }),
+    item({ key: "assistant:h1", kind: "mail-handoff", score: 60 }),
+    item({ key: "agent", kind: "agent-blocked", score: 1 }),
+    item({ key: "old", kind: "reminder", score: 9 }),
+  ];
+  const sweeps = [{ id: "news", kind: "sweep" as const, basis: "list" as const, target: "archive" as const, title: "", why: "", mails: [{ key: "m1", from: "A", subject: "S" }] }];
+  const keys = (mailRound?: ReturnType<typeof round>) => buildQueue(view({ items, mailSweeps: sweeps, ...(mailRound ? { mailRound } : {}) }), null, EMPTY_SESSION, NOW).map((e) => `${e.type}:${e.k}`);
+
+  test("a due round is one entry where sweeps stood, and no mail or sweep entry is left but an interrupting mail", () => {
+    expect(keys(round())).toEqual(["mail:i:mail:vip", "agent:i:agent", "handoff:i:assistant:h1", "round:r:round-1", "item:i:old", "item:i:waiting:1"]);
+  });
+
+  test("a round that is not due, or empty, adds no entry and still keeps mail and sweeps off the queue", () => {
+    const without = ["mail:i:mail:vip", "agent:i:agent", "handoff:i:assistant:h1", "item:i:old", "item:i:waiting:1"];
+    expect(keys(round({ due: false }))).toEqual(without);
+    expect(keys(round({ mails: [] }))).toEqual(without);
+  });
+
+  test("without a round from Cortex the queue is as before", () => {
+    expect(keys()).toEqual(["mail:i:mail:vip", "agent:i:agent", "handoff:i:assistant:h1", "sweep:s:news", "mail:i:mail:1", "mail:i:mail:2", "item:i:old", "item:i:waiting:1"]);
+  });
+
+  test("Skip moves the whole round to the end", () => {
+    const queue = buildQueue(view({ items, mailRound: round() }), null, skip(EMPTY_SESSION, "r:round-1"), NOW);
+    expect(queue.at(-1)?.k).toBe("r:round-1");
+  });
+});

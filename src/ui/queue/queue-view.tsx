@@ -6,6 +6,7 @@ import { InterruptionFeedback } from "../cards/interruption";
 import { CardFooterContext } from "../cards/parts";
 import { HandoffCard } from "../cards/handoff-card";
 import { MailCard, ReceiptLine, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
+import { RoundCard, RoundLines, roundTime } from "../cards/round-card";
 import { AfterMeetingCard, MeetingSoonCard } from "../cards/meeting-cards";
 import { AgentCard, CloseDayCard, DayUndoLine, ItemCard, ProposalCard, TaskCard } from "../cards/queue-cards";
 import { StudioCard } from "../studio/card";
@@ -13,7 +14,7 @@ import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
 import { around, interruptionReasonMessage, type ThenLine, type WhyNow } from "./around";
 import { allowsCardKey, keyMap } from "./keys";
-import { buildQueue, pin, skip, type Entry, type Session } from "./order";
+import { buildQueue, nextRound, pin, skip, type Entry, type Session } from "./order";
 import type { DeskState } from "./use-desk";
 
 export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, now = Date.now() }: {
@@ -48,6 +49,8 @@ export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, no
       return <RuleOfferCard item={entry.item} />;
     case "sweep":
       return <SweepCard sweep={entry.sweep} />;
+    case "round":
+      return <RoundCard entry={entry} now={now} />;
     case "task":
       return <TaskCard task={entry.task} studio={entry.studio} lead={entry.lead} revision={entry.revision} onOpenDesk={onOpenDesk} />;
     case "proposal":
@@ -89,6 +92,11 @@ function ThenLineView({ then, onPull }: { then: ThenLine; onPull: (k: string) =>
   const parts: ReactNode[] = [
     ...then.titles.map(({ k, title }) => <button key={k} type="button" className="lk" onClick={() => onPull(k)}>{title}</button>),
     ...(then.more > 0 ? [<span key="more" className="faint">{tn("queue.then.more", then.more)}</span>] : []),
+    ...(then.round ? [then.round] : []).map((r) => (
+      <button key={r.k} type="button" className="lk" onClick={() => { onPull(r.k); }}>
+        {tn("queue.then.round", r.count)}
+      </button>
+    )),
     ...then.sweeps.map((s) => (
       <button key={s.k} type="button" className="lk" onClick={() => onPull(s.k)}>
         {tn(s.archive ? "queue.then.sweepArchive" : "queue.then.sweep", s.count, { label: sweepText(s.group, i18n) })}
@@ -112,7 +120,8 @@ export interface QueueBodyProps {
 }
 
 export function QueueBody({ state, session, setSession, now, onOpenDesk }: QueueBodyProps) {
-  const { t, tn } = useI18n();
+  const i18n = useI18n();
+  const { t, tn } = i18n;
   const outer = useQueue();
   const [added, setAdded] = useState<{ title: string; next?: string } | null>(null);
   const [receipt, setReceipt] = useState<{ id: number; receipt: MailReceipt } | null>(null);
@@ -151,6 +160,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
     return <p className="faint">{state.error ? (state.error.message ?? t("error.network")) : t("queue.loading")}</p>;
   }
   const { why, then } = around(queue);
+  const waiting = nextRound(state.view);
   return (
     <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ title }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
       <section className="cards" aria-label={t("queue.label")}>
@@ -169,8 +179,10 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
         <DayUndoLine day={state.view.myDay} />
         <div className="whyline">
           {why && <WhyNowText why={why} />}
+          {waiting && <span>{t("round.next", { time: roundTime(waiting.nextScheduledAt, i18n, now, state.view.timeZone) })}</span>}
           <span>{tn("queue.count", queue.length)}</span>
         </div>
+        {waiting && <RoundLines round={waiting} />}
         {first ? (
           <>
             <CardFooterContext.Provider value={"item" in first ? <InterruptionFeedback

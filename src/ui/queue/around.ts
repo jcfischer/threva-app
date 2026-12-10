@@ -34,6 +34,7 @@ export interface ThenLine {
   titles: { k: string; title: string }[];
   more: number;
   sweeps: SweepLink[];
+  round: { k: string; count: number } | null;
 }
 
 export interface Around {
@@ -58,6 +59,8 @@ export function whyNow(entry: Entry): WhyNow | null {
       return entry.item.why ? { kind: "cortex", text: entry.item.why } : null;
     case "sweep":
       return entry.sweep.why ? { kind: "cortex", text: entry.sweep.why } : null;
+    case "round":
+      return null;
     case "thread":
       return entry.waits ? { kind: "thread" } : null;
     case "task":
@@ -80,6 +83,8 @@ export function entryTitle(entry: Entry): string {
       return entry.item.title;
     case "sweep":
       return entry.sweep.title;
+    case "round":
+      return "";
     case "thread":
       return entry.thread.question;
     case "task":
@@ -95,11 +100,12 @@ export function around(queue: readonly Entry[]): Around {
   const [first, ...rest] = queue;
   if (!first) return { why: null, then: null };
   if (rest.length === 0) return { why: whyNow(first), then: null };
-  const cards = rest.filter((e) => e.type !== "sweep" && e.type !== "close");
+  const cards = rest.filter((e) => e.type !== "sweep" && e.type !== "round" && e.type !== "close");
+  const round = rest.find((e) => e.type === "round");
   const sweeps = rest.flatMap((e): SweepLink[] => (e.type === "sweep" ? [{ k: e.k, group: e.sweep, count: e.sweep.mails.length, archive: e.sweep.target === "archive" }] : []));
   return {
     why: whyNow(first),
-    then: { titles: cards.slice(0, THEN_TITLES).map((e) => ({ k: e.k, title: entryTitle(e) })), more: Math.max(0, cards.length - THEN_TITLES), sweeps },
+    then: { titles: cards.slice(0, THEN_TITLES).map((e) => ({ k: e.k, title: entryTitle(e) })), more: Math.max(0, cards.length - THEN_TITLES), sweeps, round: round ? { k: round.k, count: round.round.mails.length } : null },
   };
 }
 
@@ -112,5 +118,5 @@ export function taskCard(queue: readonly Entry[], id: string): Entry | undefined
 }
 
 export function inboxCard(queue: readonly Entry[]): Entry | undefined {
-  return queue.find((e) => e.type === "sweep") ?? queue.find((e) => e.type === "mail");
+  return queue.find((e) => e.type === "round") ?? queue.find((e) => e.type === "sweep") ?? queue.find((e) => e.type === "mail");
 }

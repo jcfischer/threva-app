@@ -48,7 +48,7 @@ describe("around", () => {
   test("takes Cortex's why for the current card and lists up to three next titles", () => {
     const result = around(buildQueue(busyDesk, null, EMPTY_SESSION, NOW));
     expect(result.why).toEqual({ kind: "cortex", text: "Starts in 10 minutes." });
-    expect(result.then).toEqual({ titles: [{ k: "i:m0", title: "Invoice" }, { k: "i:m1", title: "Workshop dates" }, { k: "i:m2", title: "Lunch Friday" }], more: 1, sweeps: [{ k: "s:sw1", group: newsletters, count: 3, archive: true }] });
+    expect(result.then).toEqual({ titles: [{ k: "i:m0", title: "Invoice" }, { k: "i:m1", title: "Workshop dates" }, { k: "i:m2", title: "Lunch Friday" }], more: 1, sweeps: [{ k: "s:sw1", group: newsletters, count: 3, archive: true }], round: null });
   });
 
   test("takes Cortex’s reason for an after-meeting card and catalog reasons for a waiting thread and a task", () => {

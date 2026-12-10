@@ -6,12 +6,16 @@ import type { ActError, useAct } from "./act";
 
 export const CardFooterContext = createContext<ReactNode>(null);
 
+export const CardFrameContext = createContext<{ eyebrow: string; pill: ReactNode } | null>(null);
+
 export function Card({ eyebrow, pill, children, itemKey }: { eyebrow: string; pill?: ReactNode; children: ReactNode; itemKey?: string }) {
   const footer = useContext(CardFooterContext);
+  const frame = useContext(CardFrameContext);
   return (
     <div className="card" data-item-key={itemKey}>
       <span className="row" style={{ justifyContent: "space-between" }}>
-        <span className="eyebrow">{eyebrow}</span>
+        <span className="eyebrow">{frame?.eyebrow ?? eyebrow}</span>
+        {frame?.pill}
         {pill}
       </span>
       {children}

@@ -25,6 +25,8 @@ function frontEnter(front: Entry): EnterAct | null {
       return startDay(front.day);
     case "sweep":
       return sweepEnter(front.sweep);
+    case "round":
+      return front.step.kind === "group" ? sweepEnter(front.step.sweep) : null;
     default:
       return null;
   }

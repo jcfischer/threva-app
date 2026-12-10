@@ -7,7 +7,8 @@ import { allowsCardKey, type EnterAct } from "../queue/keys";
 
 export type MailReceipt =
   | { kind: "trust"; message: string; undo: string }
-  | { kind: "block"; message: string; undo: string; block: string };
+  | { kind: "block"; message: string; undo: string; block: string }
+  | { kind: "round"; message: string; undo?: string };
 
 export interface QueueContextValue {
   client: DeskClient;

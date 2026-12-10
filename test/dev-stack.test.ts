@@ -44,6 +44,11 @@ describe("renderConfig", () => {
     expect(JSON.parse(run.stdout.toString())).toEqual({});
   });
 
+  test("opens a mail round every hour, so sample mail older than an hour is in a due round whenever the stack starts", () => {
+    expect(yaml).toContain('mailRounds: {slots: ["00:00", "01:00", "02:00"');
+    expect(yaml).toContain('"23:00"]}');
+  });
+
   test("has no bus, Discord or Ranger", () => {
     expect(yaml).not.toMatch(/nats|discord|ranger/i);
   });

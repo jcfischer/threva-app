@@ -1,4 +1,4 @@
-import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
+import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailRound, MailRoundMail, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
 import { isRuleOffer } from "../arrivals/outcomes";
 import { waitsOnYou } from "../studio/served";
 
@@ -13,8 +13,37 @@ export type Entry =
   | { k: string; type: "mail"; item: DeskItem; learning: boolean }
   | { k: string; type: "rule"; item: DeskItem }
   | { k: string; type: "sweep"; sweep: MailSweep }
+  | { k: string; type: "round"; round: OpenRound; step: RoundStep; learning: boolean; timeZone?: string }
   | { k: string; type: "soon"; item: DeskItem; event: DeskEvent | null }
   | { k: string; type: "after"; item: DeskItem };
+
+export type OpenRound = MailRound & { id: string };
+
+export type RoundStep =
+  | { kind: "group"; sweep: MailSweep }
+  | { kind: "mail"; mail: MailRoundMail; item: DeskItem | null };
+
+export function isOpenRound(round: MailRound | undefined): round is OpenRound {
+  return round !== undefined && round.due && round.id !== null && round.mails.length > 0;
+}
+
+export function nextRound(view: DeskView): MailRound | null {
+  return view.mailRound && !isOpenRound(view.mailRound) ? view.mailRound : null;
+}
+
+const servedSweeps = (view: Pick<DeskView, "mailSweeps" | "mailDigests">): MailSweep[] => [...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])];
+
+export function roundStep(round: OpenRound, view: Pick<DeskView, "items" | "mailSweeps" | "mailDigests">): RoundStep {
+  const members = new Map(round.mails.map((mail) => [mail.key, mail]));
+  const served = servedSweeps(view);
+  for (const group of round.groups) {
+    const left = group.mails.flatMap((key) => members.get(key) ?? []);
+    const sweep = served.find((s) => s.id === group.id);
+    if (left.length > 0 && sweep) return { kind: "group", sweep: { ...sweep, mails: left.map(({ key, from, subject, url }) => ({ key, from, subject, url })) } };
+  }
+  const [mail] = round.mails as [MailRoundMail, ...MailRoundMail[]];
+  return { kind: "mail", mail, item: view.items.find((item) => item.key === mail.key) ?? null };
+}
 
 export type TaskLead =
   | { kind: "suggested"; reason: PickCode; gap: DayGap }
@@ -89,14 +118,21 @@ export function buildQueue(
   const eventFor = (item: DeskItem) => view.today.find((e) => e.key === item.eventKey) ?? null;
   const other = (i: DeskItem) => !isAgentItem(i) && !isMailHandoff(i) && !isMailItem(i) && !isMeetingItem(i) && !isAfterMeetingItem(i) && !isRuleOffer(i);
   const learning = view.mailLearning === true;
+  const round = view.mailRound;
+  const outsideRound = (item: DeskItem) => !round || isInterrupting(item);
+  const roundEntries: Entry[] = isOpenRound(round)
+    ? [{ k: `r:${round.id}`, type: "round", round, step: roundStep(round, view), learning, ...(view.timeZone ? { timeZone: view.timeZone } : {}) }]
+    : [];
+  const sweeps = round ? [] : servedSweeps(view);
 
   const queue: Entry[] = [
     ...items.filter(isMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "soon", item, event: eventFor(item) })),
     ...items.filter(isAfterMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "after", item })),
     ...items.filter(isAgentItem).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item })),
     ...items.filter(isMailHandoff).map((item): Entry => ({ k: `i:${item.key}`, type: "handoff", item })),
-    ...[...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])].map((sweep): Entry => ({ k: `s:${sweep.id}`, type: "sweep", sweep })),
-    ...items.filter(isMailItem).map((item): Entry => ({ k: `i:${item.key}`, type: "mail", item, learning })),
+    ...roundEntries,
+    ...sweeps.map((sweep): Entry => ({ k: `s:${sweep.id}`, type: "sweep", sweep })),
+    ...items.filter((i) => isMailItem(i) && outsideRound(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "mail", item, learning })),
     ...items.filter(isRuleOffer).map((item): Entry => ({ k: `i:${item.key}`, type: "rule", item })),
     ...(studio?.studio?.active ?? []).filter(waitsOnYou).map((thread): Entry => ({ k: `t:${thread.slug}`, type: "thread", thread, waits: true })),
     ...items.filter((i) => other(i) && isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: true })),

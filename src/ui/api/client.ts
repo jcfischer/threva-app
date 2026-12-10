@@ -1,4 +1,4 @@
-import type { CalendarChange, DeskCalendar, SenderRow, DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
@@ -59,6 +59,7 @@ const PATHS = {
   interruptionFeedback: "/api/desk/interruptions/feedback",
   mail: "/api/desk/mail",
   mailRules: "/api/desk/mail/rules",
+  mailRound: "/api/desk/mail/round",
   myDay: "/api/desk/my-day",
   ask: "/api/desk/ask",
   create: "/api/desk/create",
@@ -100,6 +101,14 @@ export interface MailCalls {
   inviteReply(key: string, reply: MailReply, requestId: RequestId): Call<{ message?: string }>;
   studioAdd(key: string, thread: string | null, reason: string | undefined, requestId: RequestId): Call<{ message?: string }>;
   hand(key: string, instruction: string | undefined, requestId: RequestId): Call<{ message?: string }>;
+  roundPutBack(put: RoundPutBack, requestId: RequestId): Call<MailRoundAnswer>;
+  roundUndo(token: string, requestId: RequestId): Call<MailRoundAnswer>;
+}
+
+export interface RoundPutBack {
+  roundId: string;
+  revision: number;
+  key: string;
 }
 
 export interface MyDayCalls {
@@ -206,6 +215,9 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
         write(PATHS.mail, { action: "studio.add", key, requestId: hex(requestId), thread, includeText: false, ...(reason ? { reason } : {}) }),
       hand: (key, instruction, requestId) =>
         write(PATHS.mail, { action: "assistant.hand", key, requestId: hex(requestId), ...(instruction ? { instruction } : {}) }),
+      roundPutBack: ({ roundId, revision, key }, requestId) =>
+        write(PATHS.mailRound, { action: "put-back", roundId, revision, key, requestId: hex(requestId) }),
+      roundUndo: (token, requestId) => write(PATHS.mailRound, { action: "undo", token, requestId: hex(requestId) }),
     },
     myDay: Object.assign(outline, { outline, change }),
     capture: {

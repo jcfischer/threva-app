@@ -740,7 +740,7 @@ export const journeys = {
       if (!mail) throw new Error("The stack lists no sample mail to hand over.");
       mailTitle = mail.title;
       const offered = { ...mail, interrupt: undefined, more: [...(mail.more ?? []).filter(a => a.id !== "mail.assistant"), { id: "mail.assistant", role: "secondary" as const, wired: true }] };
-      await route.fulfill({ response, json: { ...desk, items: [result ?? offered], mailSweeps: [], mailDigests: [] } });
+      await route.fulfill({ response, json: { ...desk, items: [result ?? offered], mailSweeps: [], mailDigests: [], mailRound: undefined } });
     });
     await page.reload({ waitUntil: "networkidle" });
     await loaded(page, "Loading your cards…");
@@ -869,6 +869,71 @@ export const journeys = {
     for (const title of meetings) await today.getByText(title, { exact: true }).first().waitFor({ timeout: 20_000 });
     await shot("day-after");
   },
+  "mail-round": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      await route.fulfill({ response, json: { ...desk, items: desk.items.map(item => ({ ...item, interrupt: undefined })) } });
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const round = queue.locator(".card").filter({ hasText: "Go through mail" });
+    const pull = queue.getByRole("button", { name: /^Go through mail: \d+ left$/ });
+    await pull.waitFor();
+    await shot("then-line");
+    await pull.click();
+    await round.waitFor();
+    await shot("round-card");
+    const left = async () => Number(((await round.locator(".pill").first().textContent()) ?? "").replace(/\D/g, ""));
+    const posted = async (path: string, click: () => Promise<void>) => {
+      const reply = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST");
+      await click();
+      const response = await reply;
+      const sent = response.request().postDataJSON() as Record<string, unknown>;
+      const answer = await response.json() as { error?: string; undo?: string; message?: string };
+      if (!response.ok()) throw new Error(`POST ${path} answered ${response.status()}: ${answer.error ?? ""} for ${JSON.stringify(sent)}`);
+      return { sent, answer };
+    };
+    const receipt = queue.locator(".toast").filter({ has: page.getByRole("button", { name: "Close", exact: true }) });
+    let putBack = false;
+    for (let step = 0; step < 20 && (await round.isVisible()); step += 1) {
+      const before = await left();
+      const put = round.getByRole("button", { name: "Put back", exact: true });
+      const group = round.getByRole("button", { name: /^(Archive all|Let all go)$/ });
+      if (!putBack && (await put.isVisible())) {
+        putBack = true;
+        const { sent, answer } = await posted("/api/desk/mail/round", () => put.click());
+        if (sent.action !== "put-back" || typeof sent.roundId !== "string" || typeof sent.revision !== "number" || typeof sent.key !== "string" || !/^[0-9a-f]{32}$/.test(String(sent.requestId))) throw new Error(`Put back sent ${JSON.stringify(sent)}`);
+        if (!answer.undo) throw new Error(`Put back came back without undo: ${JSON.stringify(answer)}`);
+        await receipt.getByText(/^Put back\. Next round at .+\.$/).waitFor();
+        await round.locator(".pill").getByText(`${before - 1} left`, { exact: true }).waitFor();
+        await shot("put-back-receipt");
+        const undone = await posted("/api/desk/mail/round", () => receipt.getByRole("button", { name: "Undo", exact: true }).click());
+        if (undone.sent.action !== "undo" || undone.sent.token !== answer.undo || undone.sent.requestId === sent.requestId) throw new Error(`Undo sent ${JSON.stringify(undone.sent)}`);
+        await receipt.getByText(/^(Back in this round\.|It stays first in the next round\.)$/).waitFor();
+        await round.locator(".pill").getByText(`${before} left`, { exact: true }).waitFor();
+        await shot("put-back-undone");
+        continue;
+      }
+      if (await group.isVisible()) {
+        await shot(`group-${step}`);
+        await posted("/api/desk/mail", () => group.click());
+      } else {
+        await posted("/api/desk/mail", () => round.getByRole("group", { name: "What happens to this mail", exact: true }).getByRole("button", { name: "Archive", exact: true }).click());
+      }
+      await page.waitForFunction(({ count }) => {
+        const card = Array.from(document.querySelectorAll(".card")).find(c => c.textContent.includes("Go through mail"));
+        return !card || Number((card.querySelector(".pill")?.textContent ?? "").replace(/\D/g, "")) < count;
+      }, { count: before });
+    }
+    if (!putBack) throw new Error("The round never showed a mail with Put back.");
+    if (await round.isVisible()) throw new Error("The round still shows mail after archiving it all.");
+    await page.locator(".whyline").getByText(/^Next round at /).waitFor();
+    await shot("next-round");
+  },
   "mail-moves": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -876,7 +941,7 @@ export const journeys = {
     await page.route("**/api/desk", async route => {
       const response = await route.fetch();
       const desk = await response.json() as DeskView;
-      await route.fulfill({ response, json: { ...desk, items: desk.items.filter(item => item.kind === "mail" && item.title.includes(showing)).map(item => ({ ...item, interrupt: undefined })), mailSweeps: [], mailDigests: [] } });
+      await route.fulfill({ response, json: { ...desk, items: desk.items.filter(item => item.kind === "mail" && item.title.includes(showing)).map(item => ({ ...item, interrupt: undefined })), mailSweeps: [], mailDigests: [], mailRound: undefined } });
     });
     const queue = page.getByRole("region", { name: "Cards" });
     const receipt = queue.locator(".toast").filter({ has: page.getByRole("button", { name: "Close", exact: true }) });
@@ -940,7 +1005,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves", "settings"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves", "mail-round", "settings"]);
 
 export interface VerifyArgs {
   url: string;
