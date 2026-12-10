@@ -25,6 +25,6 @@ for (const [source, name] of [["tana-todos", "Tana"], ["tana", "Tana"], ["github
   });
 }
 
-test("a row with an empty source id has no pill and no link", async () => {
-  expect(await rendered({ source: "", url: URL })).toEqual({ pill: null, link: null });
+test("a row with an empty source id has no pill and keeps a link that names no source", async () => {
+  expect(await rendered({ source: "", url: URL })).toEqual({ pill: null, link: "Open source" });
 });

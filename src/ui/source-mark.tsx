@@ -16,6 +16,6 @@ export function SourceMark({ external }: { external: External | undefined }) {
 export function SourceLink({ external, className = "source-link" }: { external: External | undefined; className?: string }) {
   const { t } = useI18n();
   const href = safeHref(external?.url);
-  if (!external?.source || !href) return null;
-  return <a className={className} href={href} target="_blank" rel="noreferrer">{t("source.open", { source: sourceName(external) })}</a>;
+  if (!external || !href) return null;
+  return <a className={className} href={href} target="_blank" rel="noreferrer">{external.source ? t("source.open", { source: sourceName(external) }) : t("source.openUnnamed")}</a>;
 }
