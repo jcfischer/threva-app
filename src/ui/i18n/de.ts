@@ -291,6 +291,7 @@ export const de: Messages = {
   "studio.cancel": "Abbrechen",
   "card.item.eyebrow": "Für dich",
   "card.item.new": "neu",
+  "card.reminder.done": "Erledigt",
   "card.task.eyebrow": "Heute",
   "card.task.done": "Erledigt",
   "card.task.make": "Als Aufgabe",
@@ -508,4 +509,7 @@ export const de: Messages = {
   "footer.delegated.show": "Delegiertes zeigen",
   "footer.delegated.hide": "Ausblenden",
   "footer.delegated.since": "vor {length} gestartet",
+  "footer.keep": "Nicht vergessen",
+  "footer.keep.putAway": "Weglegen",
+  "footer.keep.putAwayLabel": "{text} weglegen",
 };

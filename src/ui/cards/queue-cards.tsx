@@ -87,18 +87,37 @@ export function AgentCard({ item }: { item: DeskItem }) {
   );
 }
 
+const NOTE_ID = /^[1-9]\d*$/;
+
+function reminderNote(item: DeskItem): number | null {
+  if (item.kind !== "reminder") return null;
+  const target = item.actions.find((a) => a.id === "reminder.done")?.target;
+  return target !== undefined && NOTE_ID.test(target) && Number.isSafeInteger(Number(target)) ? Number(target) : null;
+}
+
 export function ItemCard({ item, fresh }: { item: DeskItem; fresh: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const card = useAct();
+  const { client, refresh } = useQueue();
   const plan = card.offersTask(item);
+  const note = reminderNote(item);
   const links = item.actions.flatMap((a) => { const url = safeHref(a.url); return url ? [{ ...a, url }] : []; });
+  const done = async (id: number) => {
+    const result = await card.act({ note: id }, () => client.notes.done(id));
+    if (!result.ok && result.status === 404) refresh();
+  };
   return (
     <Card eyebrow={item.source || t("card.item.eyebrow")} pill={fresh ? <span className="pill think">{t("card.item.new")}</span> : undefined}>
       <span className="q">{item.title}</span>
       <span className="sub">{item.why}</span>
-      {(plan || links.length > 0) && (
+      {(note !== null || plan || links.length > 0) && (
         <div className="row">
+          {note !== null && (
+            <button type="button" className="btn pri" disabled={card.busy} onClick={() => void done(note)}>
+              {t("card.reminder.done")}
+            </button>
+          )}
           <MakeTaskButton item={item} act={card} />
           {links.map((a) => (
             <a key={a.id} className="btn quiet" href={a.url} target="_blank" rel="noreferrer">

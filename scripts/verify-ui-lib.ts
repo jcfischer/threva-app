@@ -726,6 +726,57 @@ export const journeys = {
     }
     await shot("dismissed");
   },
+  "keep-in-mind": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      await route.fulfill({ response, json: { ...desk, items: desk.items.filter(item => item.kind === "reminder" || !item.interrupt?.reason) } });
+    });
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    const keep = async (text: string) => {
+      await bar.fill(text);
+      await bar.press("Enter");
+      const created = page.waitForResponse(response => response.url().endsWith("/api/desk/create") && response.request().method() === "POST");
+      await page.getByRole("button", { name: "Keep", exact: true }).click();
+      const creation = await created;
+      if (!creation.ok()) throw new Error(`Keeping "${text}" refused: ${await creation.text()}`);
+    };
+    await keep("keep in mind probe note");
+    await keep("remind me in 1 minute to probe reminder");
+    const note = page.locator(".rail li").filter({ hasText: /probe note/i });
+    await note.waitFor({ timeout: 20_000 });
+    await shot("note-kept");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const reminder = queue.locator(".card").filter({ hasText: /probe reminder/i });
+    const due = Date.now() + 150_000;
+    while (!(await reminder.isVisible())) {
+      if (Date.now() > due) throw new Error("No reminder card within 150 s of keeping a one-minute reminder.");
+      await page.waitForTimeout(5_000);
+      for (let skipped = 0; !(await reminder.isVisible()) && skipped < 30 && await queue.getByRole("button", { name: "Not now", exact: true }).isVisible(); skipped += 1) {
+        await queue.getByRole("button", { name: "Not now", exact: true }).click();
+      }
+    }
+    await shot("reminder-due");
+    const done = page.waitForResponse(response => response.url().endsWith("/api/desk/notes/done"));
+    await reminder.getByRole("button", { name: "Done", exact: true }).click();
+    if (!(await done).ok()) throw new Error(`Done on the reminder refused: ${await (await done).text()}`);
+    await reminder.waitFor({ state: "detached", timeout: 20_000 });
+    const putAway = note.getByRole("button", { name: /^Put away / });
+    if (await putAway.count() !== 1) throw new Error("The kept note has no Put away button.");
+    const away = page.waitForResponse(response => response.url().endsWith("/api/desk/notes/done"));
+    await putAway.click();
+    if (!(await away).ok()) throw new Error(`Put away refused: ${await (await away).text()}`);
+    await note.waitFor({ state: "detached", timeout: 20_000 });
+    await shot("both-away");
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    await page.waitForTimeout(1_000);
+    if (await note.count() !== 0) throw new Error("The note is back after a reload.");
+    if (await queue.locator(".card").filter({ hasText: /probe reminder/i }).count() !== 0) throw new Error("The reminder card is back after a reload.");
+    await shot("after-reload");
+  },
   "mail-handoff": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1005,7 +1056,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves", "mail-round", "settings"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "settings"]);
 
 export interface VerifyArgs {
   url: string;

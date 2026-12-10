@@ -110,7 +110,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
       <QueueView client={client} state={state} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
       {state.view && <aside className="rail">
         <TimelineView view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
-        <Footer view={state.view} now={now} queue={queue} onPull={onPull} />
+        <Footer view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
       </aside>}
     </div>
   );
