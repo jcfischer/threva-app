@@ -285,6 +285,45 @@ export const journeys = {
     await page.getByRole("button", { name: /Prepare the week review/ }).waitFor();
     await shot("week-desk-unavailable");
   },
+  earlier: async (page, shot) => {
+    await showsThreva(page);
+    const url = `https://example.com/${"a".repeat(100)}`;
+    const words = "A normal line with several ordinary words that has to wrap between them and never inside one.";
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      const now = Date.now();
+      const midnight = new Date(now).setHours(0, 0, 0, 0);
+      const entry = (key: string, at: number, message: string) => ({ key, title: message, message, at, ok: true });
+      await route.fulfill({
+        response,
+        json: {
+          ...desk,
+          today: [{ key: "earlier-fixture", at: now - 60_000, end: now + 30 * 60_000, title: "Earlier fixture meeting", kind: "meeting" }],
+          autonomy: { ...desk.autonomy, done: [entry("block-url", midnight, url), entry("block-words", midnight + 1, words), entry("block-empty", midnight + 2, ""), entry("row-url", now, url)] },
+        },
+      });
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    for (const selector of [".earlier", ".happened"]) {
+      const box = page.locator(selector).first();
+      const cell = box.locator(".line .what").filter({ hasText: url });
+      const outer = await box.boundingBox();
+      const inner = await cell.boundingBox();
+      if (!outer || !inner) throw new Error(`${selector} has no rendered box.`);
+      const overflow = await cell.evaluate(el => el.scrollWidth - el.clientWidth);
+      if (overflow > 0 || inner.x + inner.width > outer.x + outer.width + 0.5) throw new Error(`The unbroken string runs past the right edge of ${selector}.`);
+    }
+    const heights = await page.locator(".earlier .line").evaluateAll(lines => lines.map(line => ({ height: line.getBoundingClientRect().height, one: parseFloat(getComputedStyle(line).lineHeight), overflow: line.scrollWidth - line.clientWidth })));
+    const long = heights.at(0);
+    const empty = heights.at(2);
+    if (!long || !empty) throw new Error("The Earlier today block is missing its fixture lines.");
+    if (long.height < 2 * empty.height) throw new Error("The unbroken string did not wrap onto further lines.");
+    if (Math.abs(empty.height - empty.one) > 1 || empty.overflow > 0) throw new Error(`An empty line is ${empty.height}px high, not one line of ${empty.one}px.`);
+    await shot("earlier-wraps");
+  },
   tana: async (page, shot) => {
     await showsThreva(page);
     const syncedAt = new Date().toISOString();

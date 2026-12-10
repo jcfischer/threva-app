@@ -39,7 +39,7 @@ function Happened({ line }: { line: EarlierLine }) {
   return (
     <div className={`line${line.ok ? "" : " failed"}`}>
       <span className="tm">{line.at === undefined ? "" : time(new Date(line.at))}</span>
-      <span>
+      <span className="what">
         {line.kind === "done" ? line.text : <b>{line.text}</b>}
         {line.outcome && <span className="faint"> · {t(OUTCOME[line.outcome])}</span>}
       </span>
