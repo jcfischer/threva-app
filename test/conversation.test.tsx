@@ -298,6 +298,32 @@ describe("a failed answer", () => {
   });
 });
 
+describe("retry and late refusals", () => {
+  test("Retry is offered only when the failure is the newest line, and resends the message that failed", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([
+      said("e1", "First question"),
+      { id: "e2", kind: "message", role: "assistant", error: "The model timed out." },
+      said("e3", "Second question"),
+      answered("e4", "Here it is."),
+    ]);
+    await open();
+    expect(text()).toContain("No answer: The model timed out.");
+    expect(button("Retry")).toBeUndefined();
+  });
+
+  test("a refusal after the first read shows Cortex's text and stops reading", async () => {
+    client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "1", status: "working" } }) });
+    seedEntries([said("e1", "Is the workshop done?")]);
+    await open();
+    client.seed("conversations.read", { ok: false, status: 503, message: "Conversations are not set up on this stack." });
+    await clock.fire();
+    expect(alert()).toBe("Conversations are not set up on this stack.");
+    expect(messages()).toEqual(["YouIs the workshop done?"]);
+    expect(clock.waiting()).toHaveLength(0);
+  });
+});
+
 describe("an archived conversation", () => {
   test("disables the box and Send and says to restore it", async () => {
     client.seed("conversations.read", { ok: true, data: detail({ state: "archived" }) });

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { ConversationEntry, ConversationMeta } from "@desk/types";
 import { useI18n, type I18n } from "../i18n";
 import { Markdown } from "../markdown";
-import { saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
+import { isPending, saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
 
 const HIDDEN_KINDS = new Set([
   "cortex.tool-activity",
@@ -36,6 +36,38 @@ function statusLine(t: I18n["t"], status: ConversationMeta["activity"]["status"]
   return t(STATUS[status]);
 }
 
+const MessageLine = memo(function MessageLine({ who, text, name }: { who: "you" | "assistant"; text: string; name: string }) {
+  return <article className={`conversation-msg ${who}`}>
+    <span className="faint">{name}</span>
+    {who === "assistant" ? <div className="conversation-answer"><Markdown text={text} /></div> : <p>{text}</p>}
+  </article>;
+});
+
+function Compose({ archived, sending, onSend }: { archived: boolean; sending: boolean; onSend: (text: string) => Promise<boolean> }) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const submit = async () => {
+    if (archived || sending) return;
+    const typed = text.trim();
+    if (await onSend(typed)) setText((current) => (current.trim() === typed ? "" : current));
+  };
+  return <div className="conversation-compose">
+    <textarea
+      aria-label={t("conversation.message")}
+      value={text}
+      disabled={archived}
+      onChange={(e) => { setText(e.target.value); }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          void submit();
+        }
+      }}
+    />
+    <button type="button" className="btn pri" disabled={archived || sending || !text.trim()} onClick={() => { void submit(); }}>{t("conversation.send")}</button>
+  </div>;
+}
+
 export function ConversationScreen({ client, id, assistantName, onBack, schedule = timeout }: {
   client: DeskClient;
   id: string;
@@ -45,29 +77,24 @@ export function ConversationScreen({ client, id, assistantName, onBack, schedule
 }) {
   const { t } = useI18n();
   const c = useConversation(client, id, schedule);
-  const [text, setText] = useState("");
   const back = <div className="desk-bar"><button type="button" className="btn quiet" onClick={onBack}>{t("conversation.back")}</button></div>;
+  const readAlert = c.readError ? <p className="faint" role="alert">{c.readError.message ?? t("conversation.unreadable")}</p> : null;
   if (!c.detail) {
     return <section className="conversation" aria-label={t("conversation.label")}>
       {back}
-      {c.readError
-        ? <p className="faint" role="alert">{c.readError.message ?? t("conversation.unreadable")}</p>
-        : <p className="faint" role="status">{t("conversation.opening")}</p>}
+      {readAlert ?? <p className="faint" role="status">{t("conversation.opening")}</p>}
     </section>;
   }
   const { conversation } = c.detail;
   const archived = conversation.state === "archived";
+  const you = t("conversation.you");
   const name = assistantName ?? t("conversation.assistant");
   const shown = lines(c.entries);
-  const lastFailure = shown.findLast((line) => line.kind === "failure");
-  const submit = async () => {
-    if (archived || c.sending) return;
-    const typed = text.trim();
-    if (await c.send(typed)) setText((current) => (current.trim() === typed ? "" : current));
-  };
+  const last = shown.at(-1);
+  const retryable = last?.kind === "failure" && !archived ? last.id : null;
   const unsentLines = (item: Sent) => <div key={`sent:${item.inputId}`} className="conversation-sent">
-    {saidCount(c.entries, item.text) <= item.before && <article className="conversation-msg you"><span className="faint">{t("conversation.you")}</span><p>{item.text}</p></article>}
-    {(item.status === "queued" || item.status === "placed") && <p className="faint conversation-pending" role="status">{t(item.status === "queued" ? "conversation.pending.queued" : "conversation.pending.placed")}</p>}
+    {saidCount(c.entries, item.text) <= item.before && <MessageLine who="you" text={item.text} name={you} />}
+    {isPending(item.status) && <p className="faint conversation-pending" role="status">{t(item.status === "queued" ? "conversation.pending.queued" : "conversation.pending.placed")}</p>}
   </div>;
   return <section className="conversation" aria-label={t("conversation.label")}>
     {back}
@@ -75,35 +102,19 @@ export function ConversationScreen({ client, id, assistantName, onBack, schedule
       <h2>{conversation.title}</h2>
       <p className="faint" data-conversation-status={conversation.activity.status}>{statusLine(t, conversation.activity.status)}</p>
     </header>
+    {readAlert}
     <div className="conversation-stream">
       {shown.length === 0 && c.sent.length === 0 && <p className="faint">{t("conversation.empty")}</p>}
       {shown.map((line) => line.kind === "message"
-        ? <article key={line.key} className={`conversation-msg ${line.who}`}>
-            <span className="faint">{line.who === "you" ? t("conversation.you") : name}</span>
-            {line.who === "assistant" ? <div className="conversation-answer"><Markdown text={line.text} /></div> : <p>{line.text}</p>}
-          </article>
+        ? <MessageLine key={line.key} who={line.who} text={line.text} name={line.who === "you" ? you : name} />
         : <div key={line.key} className="conversation-msg failed">
             <span>{t("conversation.failed", { error: line.error })}</span>
-            {line === lastFailure && !archived && <button type="button" className="btn" disabled={c.sending} onClick={() => { void c.retry(line.id); }}>{t("conversation.retry")}</button>}
+            {line.id === retryable && <button type="button" className="btn" disabled={c.sending} onClick={() => { void c.retry(line.id); }}>{t("conversation.retry")}</button>}
           </div>)}
       {c.sent.map(unsentLines)}
     </div>
     {archived && <p className="faint" role="status">{t("conversation.archived")}</p>}
-    <div className="conversation-compose">
-      <textarea
-        aria-label={t("conversation.message")}
-        value={text}
-        disabled={archived}
-        onChange={(e) => { setText(e.target.value); }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-      />
-      <button type="button" className="btn pri" disabled={archived || c.sending || !text.trim()} onClick={() => { void submit(); }}>{t("conversation.send")}</button>
-    </div>
+    <Compose archived={archived} sending={c.sending} onSend={c.send} />
     {c.sendError && <p className="faint" role="alert">{c.sendError.message ?? t("conversation.unsent")}</p>}
   </section>;
 }

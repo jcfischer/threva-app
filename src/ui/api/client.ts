@@ -71,7 +71,7 @@ const PATHS = {
   conversations: "/api/conversations",
 } as const;
 
-export const ENTRY_PAGE = 200;
+const ENTRY_PAGE = 200;
 
 const conversationPath = (id: string) => `${PATHS.conversations}/${encodeURIComponent(id)}`;
 

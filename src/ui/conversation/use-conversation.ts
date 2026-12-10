@@ -37,8 +37,10 @@ export async function readAllEntries(client: DeskClient, id: string): Promise<Re
   return { ok: true, data: all };
 }
 
+export const isPending = (status: SubmissionView["status"]): boolean => status === "queued" || status === "placed";
+
 export const isBusy = (detail: ConversationDetail): boolean =>
-  detail.conversation.activity.status === "working" || detail.pending.some((p) => p.status === "queued" || p.status === "placed");
+  detail.conversation.activity.status === "working" || detail.pending.some((p) => isPending(p.status));
 
 const refused = (status: number): boolean => status === 503 || (status >= 400 && status < 500);
 
@@ -92,7 +94,7 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
         setEntries(recorded);
         setSent((current) => current
           .map((item) => (item.since < mine ? { ...item, status: next.pending.find((p) => p.inputId === item.inputId)?.status ?? "done" } : item))
-          .filter((item) => item.status === "queued" || item.status === "placed" || saidCount(recorded, item.text) <= item.before));
+          .filter((item) => isPending(item.status) || saidCount(recorded, item.text) <= item.before));
       }
       cancel = schedule(isBusy(next) ? BUSY_MS : IDLE_MS, () => { void tick(false); });
     };
@@ -122,7 +124,8 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
   };
 
   const retry = async (failedEntry: string): Promise<void> => {
-    const said = entries.filter((entry) => entry.role === "user" && entry.text).at(-1)?.text;
+    const failedAt = entries.findIndex((entry) => entry.id === failedEntry);
+    const said = entries.slice(0, failedAt < 0 ? entries.length : failedAt).filter((entry) => entry.role === "user" && entry.text).at(-1)?.text;
     if (!said) return;
     setSendError(null);
     const result = await act({ conversation: id, retry: failedEntry }, (inputId) => client.conversations.send(id, said, inputId));
