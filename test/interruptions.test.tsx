@@ -109,7 +109,7 @@ describe("interruption feedback on the rendered card", () => {
     expect(dom.container.textContent).not.toContain("Was that important enough?");
     if (!important) {
       const status = dom.container.querySelector('.card [role="status"]');
-      expect(status?.textContent).toBe("This reason will no longer interrupt you.");
+      expect(status?.textContent).toBe("This reason will no longer interrupt you. You can switch it back on under Interruptions in Settings.");
       expect(status?.querySelector("button")).toBeNull();
     }
     // A pending poll must not make the question reappear after leaving and returning.
@@ -122,7 +122,7 @@ describe("interruption feedback on the rendered card", () => {
     expect(dom.container.textContent).toContain("War das wichtig genug?");
     await click("Nein");
     expect(writes()[0]?.args[0]).toEqual({ key: "due", code: "reminder.due", important: false });
-    expect(dom.container.textContent).toContain("Dieser Grund wird dich nicht mehr unterbrechen.");
+    expect(dom.container.querySelector('.card [role="status"]')?.textContent).toBe("Dieser Grund wird dich nicht mehr unterbrechen. Du kannst ihn unter Unterbrechungen in den Einstellungen wieder einschalten.");
   });
   test("Cortex refusal stays verbatim on the card and permits retry", async () => {
     client.seed("queue.interruptionFeedback", { ok: false, message: "That address is not a VIP.", status: 404 });

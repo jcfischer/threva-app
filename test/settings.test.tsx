@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { Result } from "@desk/client";
-import type { DeskCalendar, SenderRow } from "@desk/types";
+import type { DeskCalendar, InterruptReasonView, SenderRow } from "@desk/types";
 import { App } from "../src/ui/app";
 import { SettingsView } from "../src/ui/settings/view";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
@@ -25,6 +25,7 @@ beforeEach(() => {
   client.seed("settings.vips", { ok: true, data: { vips: [ADA] } });
   client.seed("settings.unimportant", { ok: true, data: { unimportant: [] } });
   client.seed("settings.calendars", { ok: true, data: { calendars: [WORK, HOME] } });
+  client.seed("interruptions.list", { ok: true, data: { reasons: [] } });
 });
 afterEach(async () => {
   await dom.cleanup();
@@ -64,8 +65,8 @@ const alertIn = (root: Element) => root.querySelector('[role="alert"]')?.textCon
 describe("Settings", () => {
   test("shows the three sections and reads each list", async () => {
     await render();
-    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars"]);
-    expect(client.calls.map((c) => c.name).sort()).toEqual(["settings.calendars", "settings.unimportant", "settings.vips"]);
+    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Interruptions"]);
+    expect(client.calls.map((c) => c.name).sort()).toEqual(["interruptions.list", "settings.calendars", "settings.unimportant", "settings.vips", "settings.vips"]);
   });
 
   test("a VIP shows its name and address, and Remove sends the address and shows the reply", async () => {
@@ -196,6 +197,134 @@ describe("Settings", () => {
   });
 });
 
+describe("Interruptions", () => {
+  const REMINDER: InterruptReasonView = { code: "reminder.due", on: false, available: true, setBy: "feedback", changedAt: 1_765_000_000_000 };
+  const ADA_MAIL: InterruptReasonView = { code: "mail.vip", target: "ada@example.org", on: true, available: true, setBy: "default" };
+  const BOB_MAIL: InterruptReasonView = { code: "mail.vip", target: "bob@example.org", on: true, available: true, setBy: "default" };
+  const MEETING: InterruptReasonView = { code: "meeting.soon", on: false, available: false, setBy: "default" };
+  const box = (root: Element, text: string) => {
+    const found = Array.from(root.querySelectorAll("li")).find((li) => li.querySelector("span")?.firstChild?.textContent === text);
+    const input = found?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    if (!found || !input) throw new Error(`No switch "${text}".`);
+    return { row: found, input };
+  };
+  const statusIn = (root: Element) => root.querySelector('[role="status"]')?.textContent;
+
+  test("a reason switched off by feedback shows an unchecked switch with its note", async () => {
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER] } });
+    await render();
+    const { row, input } = box(section("Interruptions"), "A reminder is due");
+    expect(input.checked).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(row.querySelector("small")?.textContent).toBe("Switched off when you answered No.");
+  });
+
+  test("checking it sends exactly code and on, shows Cortex's message and the replied reasons", async () => {
+    const message = '"A reminder is due" interrupts you from now on.';
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER] } });
+    client.seed("interruptions.set", { ok: true, data: { message, reasons: [{ ...REMINDER, on: true, setBy: "default" }, BOB_MAIL] } });
+    await render();
+    const list = section("Interruptions");
+    await press(box(list, "A reminder is due").input);
+    expect(calls("interruptions.set")).toEqual([[{ code: "reminder.due", on: true }]]);
+    const after = box(list, "A reminder is due");
+    expect(after.input.checked).toBe(true);
+    expect(after.row.querySelector("small")).toBeNull();
+    expect(statusIn(list)).toBe(message);
+    expect(box(list, "Mail from bob@example.org").input.checked).toBe(true);
+    expect(changes).toBe(1);
+  });
+
+  test("a VIP reason reads the VIP's name, falls back to the address, and switches per target", async () => {
+    client.seed("interruptions.list", { ok: true, data: { reasons: [ADA_MAIL, BOB_MAIL] } });
+    client.seed("interruptions.set", { ok: true, data: { reasons: [{ ...ADA_MAIL, on: false, setBy: "switch" }, BOB_MAIL] } });
+    await render();
+    const list = section("Interruptions");
+    expect(Array.from(list.querySelectorAll("li span")).map((s) => s.firstChild?.textContent)).toEqual(["Mail from Ada", "Mail from bob@example.org"]);
+    await press(box(list, "Mail from Ada").input);
+    expect(calls("interruptions.set")).toEqual([[{ code: "mail.vip", target: "ada@example.org", on: false }]]);
+    expect(box(list, "Mail from Ada").input.checked).toBe(false);
+  });
+
+  test("an unavailable reason is disabled and says it is not set up; an unknown code shows as sent", async () => {
+    client.seed("interruptions.list", { ok: true, data: { reasons: [MEETING, { code: "future.reason", on: true, available: true, setBy: "default" }] } });
+    await render();
+    const list = section("Interruptions");
+    const meeting = box(list, "A meeting is about to start");
+    expect(meeting.input.disabled).toBe(true);
+    expect(meeting.row.querySelector("small")?.textContent).toBe("Not set up on this stack.");
+    expect(box(list, "future.reason").input.checked).toBe(true);
+  });
+
+  for (const status of [409, 400, 404]) test(`a ${status} refusal shows under its row, the switch goes back, and other rows still work`, async () => {
+    const error = "Mail interruptions are turned off for this stack (mc.desk.interruptions.mail).";
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER, ADA_MAIL] } });
+    client.seed("interruptions.set", (change) => change.code === "mail.vip"
+      ? { ok: false, status, message: error, body: { ok: false, error } }
+      : { ok: true, data: { reasons: [{ ...REMINDER, on: true, setBy: "default" }, ADA_MAIL] } });
+    await render();
+    const list = section("Interruptions");
+    await press(box(list, "Mail from Ada").input);
+    const ada = box(list, "Mail from Ada");
+    expect(ada.row.querySelector('[role="alert"]')?.textContent).toBe(error);
+    expect(ada.input.checked).toBe(true);
+    expect(ada.input.disabled).toBe(false);
+    expect(box(list, "A reminder is due").row.querySelector('[role="alert"]')).toBeNull();
+    expect(changes).toBe(0);
+    await press(box(list, "A reminder is due").input);
+    expect(box(list, "A reminder is due").input.checked).toBe(true);
+    expect(calls("interruptions.set")).toEqual([[{ code: "mail.vip", target: "ada@example.org", on: false }], [{ code: "reminder.due", on: true }]]);
+  });
+
+  test("every switch stays disabled while one write is in flight, and the reply settles them", async () => {
+    let answer: (r: Result<{ reasons: InterruptReasonView[] }>) => void = () => undefined;
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER, ADA_MAIL] } });
+    client.seed("interruptions.set", () => new Promise((resolve) => { answer = resolve; }));
+    await render();
+    const list = section("Interruptions");
+    await press(box(list, "A reminder is due").input);
+    expect(box(list, "A reminder is due").input.checked).toBe(true);
+    expect(Array.from(list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).every((c) => c.disabled)).toBe(true);
+    await act(async () => { answer({ ok: true, data: { reasons: [{ ...REMINDER, on: true, setBy: "default" }, ADA_MAIL] } }); await settle(); });
+    expect(Array.from(list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).every((c) => !c.disabled)).toBe(true);
+    expect(box(list, "A reminder is due").input.checked).toBe(true);
+  });
+
+  test("a failed read shows the error and no switches", async () => {
+    client.seed("interruptions.list", { ok: false, status: 503, message: "The Desk database is busy." });
+    await render();
+    const list = section("Interruptions");
+    expect(alertIn(list)).toBe("The Desk database is busy.");
+    expect(list.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+  });
+
+  test("adding a VIP reads the interruptions again so the new VIP gets a switch", async () => {
+    client.seed("interruptions.list", { ok: true, data: { reasons: [] } });
+    client.seed("settings.addVip", { ok: true, data: { vips: [ADA, { address: "bob@example.org", label: "Bob" }] } });
+    await render();
+    client.seed("interruptions.list", { ok: true, data: { reasons: [ADA_MAIL, BOB_MAIL] } });
+    client.seed("settings.vips", { ok: true, data: { vips: [ADA, { address: "bob@example.org", label: "Bob" }] } });
+    const vips = section("VIPs");
+    await inputText(field(vips, "Address or @domain"), "bob@example.org");
+    await inputText(field(vips, "Name (optional)"), "Bob");
+    await press(named(vips, "Add"));
+    await act(async () => { await settle(); });
+    expect(Array.from(section("Interruptions").querySelectorAll("li span")).map((s) => s.firstChild?.textContent)).toEqual(["Mail from Ada", "Mail from Bob"]);
+  });
+
+  test("German labels and notes come from the catalog", async () => {
+    client.seed("interruptions.list", { ok: true, data: { reasons: [REMINDER, ADA_MAIL, MEETING] } });
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("de")}><SettingsView client={client} onChange={() => undefined} /></I18nProvider>);
+      await settle();
+    });
+    const list = section("Unterbrechungen");
+    expect(box(list, "Eine Erinnerung ist fällig").row.querySelector("small")?.textContent).toBe("Ausgeschaltet, als du Nein geantwortet hast.");
+    expect(box(list, "Mail von Ada").input.checked).toBe(true);
+    expect(box(list, "Ein Termin beginnt gleich").row.querySelector("small")?.textContent).toBe("Auf diesem Stack nicht eingerichtet.");
+  });
+});
+
 describe("the account menu", () => {
   async function app() {
     await act(async () => {
@@ -211,7 +340,7 @@ describe("the account menu", () => {
     expect(views?.textContent).not.toContain("Settings");
     await press(button("Account"));
     await press(button("Settings"));
-    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars"]);
+    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Interruptions"]);
     expect(client.calls.map((c) => c.name)).toEqual(expect.arrayContaining(["settings.vips", "settings.unimportant", "settings.calendars"]));
     expect(dom.container.querySelector(".wrap-body")?.hasAttribute("hidden")).toBe(true);
     await press(button("Back"));

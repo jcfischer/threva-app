@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { DeskClient, Result } from "@desk/client";
 import type { CalendarChange, DeskCalendar, SenderRow } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
+import { InterruptionsSection } from "./interruptions";
 
 type SenderList = "vips" | "unimportant";
 type Rows<K extends SenderList> = Record<K, SenderRow[]>;
@@ -156,11 +157,14 @@ function CalendarSection({ client, onChange }: { client: DeskClient; onChange: (
 
 export function SettingsView({ client, onChange }: { client: DeskClient; onChange: () => void }) {
   const s = client.settings;
+  const [vipEdits, setVipEdits] = useState(0);
   return (
     <div className="settings">
-      <SenderSection list="vips" calls={{ read: () => s.vips(), add: (address, label) => s.addVip(address, label), remove: (address) => s.removeVip(address) }} onChange={onChange} />
+      <SenderSection list="vips" calls={{ read: () => s.vips(), add: (address, label) => s.addVip(address, label), remove: (address) => s.removeVip(address) }}
+        onChange={() => { setVipEdits((n) => n + 1); onChange(); }} />
       <SenderSection list="unimportant" calls={{ read: () => s.unimportant(), add: (address, label) => s.addUnimportant(address, label), remove: (address) => s.removeUnimportant(address) }} onChange={onChange} />
       <CalendarSection client={client} onChange={onChange} />
+      <InterruptionsSection key={vipEdits} client={client} onChange={onChange} />
     </div>
   );
 }

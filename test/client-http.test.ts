@@ -52,6 +52,7 @@ const reads: Case[] = [
   ["settings.vips", (c) => c.settings.vips(), "GET", "/api/desk/vips", undefined],
   ["settings.unimportant", (c) => c.settings.unimportant(), "GET", "/api/desk/unimportant", undefined],
   ["settings.calendars", (c) => c.settings.calendars(), "GET", "/api/desk/calendars", undefined],
+  ["interruptions.list", (c) => c.interruptions.list(), "GET", "/api/desk/interruptions", undefined],
   ["conversations.overview.search", (c) => c.conversations.overview({ state: "archived", q: "budget plan", cursor: "abc" }), "GET", "/api/conversations/overview?state=archived&limit=25&q=budget+plan&cursor=abc", undefined],
 ];
 
@@ -99,6 +100,8 @@ const writes: Case[] = [
   ["settings.removeUnimportant", (c) => c.settings.removeUnimportant("news+x@shop.example"), "DELETE", "/api/desk/unimportant?address=news%2Bx%40shop.example", undefined],
   ["settings.changeCalendar", (c) => c.settings.changeCalendar({ source: "calendar", name: "Work", calendarId: "w1", enabled: false }), "PATCH", "/api/desk/calendars", { source: "calendar", name: "Work", calendarId: "w1", enabled: false }],
   ["settings.changeCalendar.color", (c) => c.settings.changeCalendar({ source: "ical", name: "Home", color: "#ff0000" }), "PATCH", "/api/desk/calendars", { source: "ical", name: "Home", color: "#ff0000" }],
+  ["interruptions.set", (c) => c.interruptions.set({ code: "reminder.due", on: true }), "POST", "/api/desk/interruptions", { code: "reminder.due", on: true }],
+  ["interruptions.set.vip", (c) => c.interruptions.set({ code: "mail.vip", target: "ada@example.org", on: false }), "POST", "/api/desk/interruptions", { code: "mail.vip", target: "ada@example.org", on: false }],
   ["notes.done", (c) => c.notes.done(7), "POST", "/api/desk/notes/done", { id: 7 }],
   ["ranking.correct", (c) => c.ranking.correct("meeting", "calendar", "less"), "POST", "/api/desk/corrections", { kind: "meeting", source: "calendar", mode: "less" }],
   ["ranking.correct.always", (c) => c.ranking.correct("reminder", "tana", "always"), "POST", "/api/desk/corrections", { kind: "reminder", source: "tana", mode: "always" }],
