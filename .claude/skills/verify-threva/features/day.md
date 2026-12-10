@@ -26,7 +26,7 @@ Every non-mail, non-read-only card in the queue has a quiet "Ranking" button tha
 
 ## Earlier today
 
-`bun run verify:ui earlier` serves done entries through a route on `/api/desk` at 1280 px: a 120-character URL above the timeline and one under a meeting row, a line of ordinary words and a line with empty text. It checks that the URL stays inside its box and wraps, that the empty line is one line high, and screenshots `earlier-wraps`.
+`bun run verify:ui earlier` serves done entries through a route on `/api/desk` at 1280 px: a 120-character URL above the timeline and one under a meeting row, a line of ordinary words, and a win with an empty title, which renders neither time nor text. It checks that both boxes stay inside the Day column, that the URL stays inside its box and wraps, that the empty line is one line high, and screenshots `earlier-wraps`.
 
 ## Mail rounds
 

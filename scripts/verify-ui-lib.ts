@@ -300,13 +300,18 @@ export const journeys = {
         json: {
           ...desk,
           today: [{ key: "earlier-fixture", at: now - 60_000, end: now + 30 * 60_000, title: "Earlier fixture meeting", kind: "meeting" }],
-          autonomy: { ...desk.autonomy, done: [entry("block-url", midnight, url), entry("block-words", midnight + 1, words), entry("block-empty", midnight + 2, ""), entry("row-url", now, url)] },
+          myDay: desk.myDay && { ...desk.myDay, wins: [{ taskId: "block-empty", title: "" }] },
+          autonomy: { ...desk.autonomy, done: [entry("block-url", midnight, url), entry("block-words", midnight + 1, words), entry("row-url", now, url)] },
         },
       });
     });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.reload({ waitUntil: "networkidle" });
     await loaded(page, "Loading your cards…");
+    const grid = await page.locator(".daygrid").boundingBox();
+    const column = await page.locator(".daygrid > aside.rail").boundingBox();
+    if (!grid || !column) throw new Error("The Day column has no rendered box.");
+    const edge = Math.min(grid.x + grid.width, column.x + column.width) + 0.5;
     for (const selector of [".earlier", ".happened"]) {
       const box = page.locator(selector).first();
       const cell = box.locator(".line .what").filter({ hasText: url });
@@ -314,13 +319,14 @@ export const journeys = {
       const inner = await cell.boundingBox();
       if (!outer || !inner) throw new Error(`${selector} has no rendered box.`);
       const overflow = await cell.evaluate(el => el.scrollWidth - el.clientWidth);
-      if (overflow > 0 || inner.x + inner.width > outer.x + outer.width + 0.5) throw new Error(`The unbroken string runs past the right edge of ${selector}.`);
+      if (outer.x + outer.width > edge) throw new Error(`${selector} runs past the right edge of the Day column.`);
+      if (overflow > 0 || inner.x + inner.width > Math.min(outer.x + outer.width + 0.5, edge)) throw new Error(`The unbroken string runs past the right edge of ${selector}.`);
     }
-    const heights = await page.locator(".earlier .line").evaluateAll(lines => lines.map(line => ({ height: line.getBoundingClientRect().height, one: parseFloat(getComputedStyle(line).lineHeight), overflow: line.scrollWidth - line.clientWidth })));
-    const long = heights.at(0);
-    const empty = heights.at(2);
+    const lines = await page.locator(".earlier .line").evaluateAll(found => found.map(line => ({ text: line.textContent, what: line.querySelector(".what")?.textContent, height: line.getBoundingClientRect().height, one: parseFloat(getComputedStyle(line).lineHeight), overflow: line.scrollWidth - line.clientWidth })));
+    const long = lines.find(line => line.what === url);
+    const empty = lines.find(line => line.text === "");
     if (!long || !empty) throw new Error("The Earlier today block is missing its fixture lines.");
-    if (long.height < 2 * empty.height) throw new Error("The unbroken string did not wrap onto further lines.");
+    if (long.height < 2 * empty.one) throw new Error("The unbroken string did not wrap onto further lines.");
     if (Math.abs(empty.height - empty.one) > 1 || empty.overflow > 0) throw new Error(`An empty line is ${empty.height}px high, not one line of ${empty.one}px.`);
     await shot("earlier-wraps");
   },
