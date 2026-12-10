@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskItem, DoneEntry, MailSweep, StudioProposal } from "@desk/types";
 import {
-  HAND_TO_ASSISTANT, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
-  type InviteReply, type MailAction, type Outcome, type SnoozeTime, type WaitingAction,
+  HAND_TO_ASSISTANT, listedAction, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SENDER_MOVES, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
+  type InviteReply, type MailAction, type Outcome, type SenderMove, type SenderRequestMove, type SnoozeTime, type WaitingAction,
 } from "../arrivals/outcomes";
 import { useI18n, type TextKey } from "../i18n";
 import { sweepText } from "../i18n/served";
 import { sweepEnter } from "../queue/keys";
-import { useAct, useAssistantName, useQueue } from "./act";
+import { useAct, useAssistantName, useQueue, type MailReceipt } from "./act";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
 function mailLink(item: DeskItem): SafeHref | undefined {
@@ -30,10 +30,25 @@ const noop = (): void => undefined;
 
 type Card = ReturnType<typeof useAct>;
 
+interface MailAnswer {
+  message?: string;
+  undo?: string;
+  block?: string;
+}
+
 async function sendMail(card: Card, client: DeskClient, body: Record<string, unknown>, show: (message: string) => void): Promise<boolean> {
-  const result = await card.act<{ message?: string }>({ mail: body }, () => client.mail.send<{ message?: string }>(body));
-  if (result.ok && result.data.message) show(result.data.message);
-  return result.ok;
+  const answer = await answerOf(card, client, body);
+  if (answer?.message) show(answer.message);
+  return answer !== null;
+}
+
+function sendRaw(card: Card, client: DeskClient, body: Record<string, unknown>) {
+  return card.act<MailAnswer>({ mail: body }, () => client.mail.send<MailAnswer>(body));
+}
+
+async function answerOf(card: Card, client: DeskClient, body: Record<string, unknown>): Promise<MailAnswer | null> {
+  const result = await sendRaw(card, client, body);
+  return result.ok ? result.data : null;
 }
 
 const OUTCOME_LABEL: Record<Outcome, TextKey> = {
@@ -49,6 +64,30 @@ const MAIL_ACTION_LABEL: Record<MailAction, TextKey> = {
   "invite.accept": "card.mail.invite.accept",
   "invite.decline": "card.mail.invite.decline",
 };
+
+const SENDER_MOVE_LABEL: Record<SenderMove, TextKey> = {
+  "mail.unimportant": "card.mail.unimportant",
+  "mail.unsubscribe": "card.mail.unsubscribe",
+  "mail.unsubscribe.page": "card.mail.unsubscribe.page",
+  "mail.unsubscribe.rule": "card.mail.unsubscribe.rule",
+  "mail.trust": "card.mail.trust",
+  "mail.report": "card.mail.report",
+};
+
+const CONFIRM_MOVE: Partial<Record<SenderRequestMove, { confirm: TextKey; line?: TextKey }>> = {
+  "mail.trust": { confirm: "card.mail.trust.confirm" },
+  "mail.unsubscribe": { confirm: "card.mail.unsubscribe.confirm", line: "card.mail.unsubscribe.line" },
+};
+
+function UnsubscribePage({ item }: { item: DeskItem }) {
+  const { t } = useI18n();
+  const link = safeHref(listedAction(item, "mail.unsubscribe.page")?.url);
+  return link ? (
+    <a className="btn quiet" href={link} target="_blank" rel="noreferrer">
+      {t("card.mail.unsubscribe.page")}
+    </a>
+  ) : null;
+}
 
 const SEND_INVITE_LABEL: Record<InviteReply, TextKey> = { accept: "card.mail.invite.sendAccept", decline: "card.mail.invite.sendDecline" };
 
@@ -74,7 +113,7 @@ export interface MailCardProps {
 export function MailCard({ item, learning = false, initialPanel = null, initialProposal = null }: MailCardProps) {
   const { t } = useI18n();
   const card = useAct();
-  const { client } = useQueue();
+  const { client, onReceipt } = useQueue();
   const { busy, error } = card;
   const name = useAssistantName();
   const [panel, setPanel] = useState<Panel>(initialPanel);
@@ -85,16 +124,22 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const [body, setBody] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const [invite, setInvite] = useState<InviteAsk | null>(null);
+  const [confirm, setConfirm] = useState<SenderRequestMove | null>(null);
   const suggested = item.outcome ?? null;
   const more = wiredActions(item, MAIL_ACTIONS);
   const handable = wiredActions(item, [HAND_TO_ASSISTANT]).length > 0;
-
-  const choose = async (outcome: Outcome) => {
+  const moves = wiredActions(item, SENDER_MOVES);
+  const clearPanels = () => {
     setDone(null);
+    setPanel(null);
     setSnoozing(false);
     setInvite(null);
+    setConfirm(null);
+  };
+
+  const choose = async (outcome: Outcome) => {
+    clearPanels();
     if (outcome === "archive") {
-      setPanel(null);
       await sendMail(card, client, requests.move(item.key, "archive"), noop);
       return;
     }
@@ -128,16 +173,31 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     if (result.ok) finish(result.data.message, t("card.mail.snoozed"));
   };
   const act = async (action: MailAction) => {
-    setDone(null);
-    setPanel(null);
-    setSnoozing(false);
+    clearPanels();
     const does = MAIL_ACTION_DOES[action];
     if ("invite" in does) {
       setInvite({ reply: does.invite });
       return;
     }
-    setInvite(null);
-    await sendMail(card, client, requests.move(item.key, does.move), setDone);
+    const answer = await answerOf(card, client, requests.move(item.key, does.move));
+    if (!answer) return;
+    if (does.move === "junk" && answer.block && answer.undo && onReceipt) onReceipt({ kind: "block", message: answer.message ?? "", undo: answer.undo, block: answer.block });
+    else if (answer.message) setDone(answer.message);
+  };
+  const sendMove = async (move: SenderRequestMove) => {
+    const answer = await answerOf(card, client, requests.sender(item.key, move));
+    if (!answer) return;
+    setConfirm(null);
+    if (move === "mail.trust" && answer.undo && onReceipt) onReceipt({ kind: "trust", message: answer.message ?? "", undo: answer.undo });
+    else if (answer.message) setDone(answer.message);
+  };
+  const startMove = async (move: SenderRequestMove) => {
+    clearPanels();
+    if (CONFIRM_MOVE[move]) {
+      setConfirm(move);
+      return;
+    }
+    await sendMove(move);
   };
   const sendInvite = async (ask: InviteAsk) => {
     const result = await card.act<{ message?: string }>({ invite: item.key, reply: ask.reply }, (requestId) => client.mail.inviteReply(item.key, ask.reply, requestId));
@@ -147,9 +207,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     }
   };
   const openHand = () => {
-    setDone(null);
-    setSnoozing(false);
-    setInvite(null);
+    clearPanels();
     setHandFailed(false);
     setPanel("hand");
   };
@@ -160,6 +218,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
     if (result.ok) finish(result.data.message, t("card.mail.handed", { name }));
   };
   const thread = proposal ? proposedThread(proposal) : null;
+  const confirmText = confirm ? CONFIRM_MOVE[confirm] : undefined;
 
   return (
     <Card eyebrow={t("card.mail.eyebrow")} pill={item.suspicious ? <span className="pill wait">{t("card.mail.suspicious")}</span> : undefined}>
@@ -190,6 +249,15 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             {t(MAIL_ACTION_LABEL[action])}
           </button>
         ))}
+        {moves.map((move) =>
+          move === "mail.unsubscribe.page" ? (
+            <UnsubscribePage key={move} item={item} />
+          ) : (
+            <button key={move} type="button" className="btn quiet" aria-pressed={confirm === move} disabled={busy} onClick={() => void startMove(move)}>
+              {t(SENDER_MOVE_LABEL[move])}
+            </button>
+          ),
+        )}
         {handable && (
           <button type="button" className="btn quiet" aria-pressed={panel === "hand"} disabled={busy} onClick={openHand}>
             {t("card.mail.hand", { name })}
@@ -203,6 +271,17 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             {t(SEND_INVITE_LABEL[invite.reply])}
           </button>
           <button type="button" className="btn quiet" onClick={() => setInvite(null)}>
+            {t("card.mail.cancel")}
+          </button>
+        </div>
+      )}
+      {confirmText && confirm && (
+        <div className="row">
+          {confirmText.line && <span className="faint">{t(confirmText.line)}</span>}
+          <button type="button" className="btn pri" disabled={busy} onClick={() => void sendMove(confirm)}>
+            {t(confirmText.confirm)}
+          </button>
+          <button type="button" className="btn quiet" onClick={() => { setConfirm(null); }}>
             {t("card.mail.cancel")}
           </button>
         </div>
@@ -389,6 +468,47 @@ export const UNDO_WINDOW_MS = 10 * 60 * 1000;
 export function latestUndoable(done: readonly DoneEntry[], now: number): DoneEntry | null {
   const candidates = done.filter((d) => d.ok && d.undo && d.action && UNDO_BY[d.action] && now - d.at < UNDO_WINDOW_MS);
   return candidates.reduce<DoneEntry | null>((best, d) => (!best || d.at > best.at ? d : best), null);
+}
+
+export function ReceiptLine({ receipt, onClose }: { receipt: MailReceipt; onClose: () => void }) {
+  const { t } = useI18n();
+  const card = useAct();
+  const { client } = useQueue();
+  const { busy, error } = card;
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
+  const settle = async (body: Record<string, unknown>) => {
+    const result = await sendRaw(card, client, body);
+    if (result.ok) setAnswer(result.data.message?.trim() ? result.data.message : t("receipt.done"));
+    else if (result.status >= 400 && result.status < 500) setAnswer(result.message ?? t("error.network"));
+  };
+  const block = () => {
+    if (receipt.kind !== "block") return;
+    if (!confirmBlock) {
+      setConfirmBlock(true);
+      return;
+    }
+    void settle(requests.block(receipt.undo));
+  };
+  return (
+    <div className="toast row" role="status">
+      <span>{answer ?? receipt.message}</span>
+      {answer === null && receipt.kind === "trust" && (
+        <button type="button" className="lk" disabled={busy} onClick={() => void settle(requests.trustUndo(receipt.undo))}>
+          {t("undo")}
+        </button>
+      )}
+      {answer === null && receipt.kind === "block" && (
+        <button type="button" className="lk" disabled={busy} onClick={block}>
+          {t(confirmBlock ? "receipt.block.confirm" : "receipt.block", { domain: receipt.block })}
+        </button>
+      )}
+      <button type="button" className="lk" onClick={onClose}>
+        {t("receipt.close")}
+      </button>
+      {answer === null && <ErrorLine error={error} />}
+    </div>
+  );
 }
 
 export function UndoLine({ done, now }: { done: readonly DoneEntry[]; now: number }) {

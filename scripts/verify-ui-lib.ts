@@ -804,11 +804,78 @@ export const journeys = {
     await handoff.getByRole("alert").filter({ hasText: refusal.error ?? "" }).waitFor();
     await shot("approve-refused");
   },
+  "mail-moves": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    let showing = "";
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      await route.fulfill({ response, json: { ...desk, items: desk.items.filter(item => item.kind === "mail" && item.title.includes(showing)).map(item => ({ ...item, interrupt: undefined })), mailSweeps: [], mailDigests: [] } });
+    });
+    const queue = page.getByRole("region", { name: "Cards" });
+    const receipt = queue.locator(".toast").filter({ has: page.getByRole("button", { name: "Close", exact: true }) });
+    const show = async (title: string) => {
+      showing = title;
+      await page.reload({ waitUntil: "networkidle" });
+      await loaded(page, "Loading your cards…");
+      const card = queue.locator(".card").filter({ hasText: title }).first();
+      await card.waitFor();
+      return card;
+    };
+    const post = async (click: () => Promise<void>, expected: Record<string, unknown>) => {
+      const posted = page.waitForResponse(r => r.url().endsWith("/api/desk/mail") && r.request().method() === "POST");
+      await click();
+      const response = await posted;
+      const sent: unknown = response.request().postDataJSON();
+      const answer = await response.json() as { message?: string; error?: string; undo?: string; block?: string };
+      for (const [key, value] of Object.entries(expected)) {
+        if ((sent as Record<string, unknown>)[key] !== value) throw new Error(`Expected ${JSON.stringify(expected)}, sent ${JSON.stringify(sent)}`);
+      }
+      if (!response.ok()) throw new Error(`Cortex refused ${JSON.stringify(sent)}: ${response.status()} ${answer.error ?? ""}`);
+      return answer;
+    };
+    const moves = (card: ReturnType<typeof queue.locator>) => card.getByRole("group", { name: "What happens to this mail", exact: true });
+
+    const invoice = await show("Invoice 1142");
+    await shot("unimportant-card");
+    const unimportant = await post(() => moves(invoice).getByRole("button", { name: "Unimportant sender", exact: true }).click(), { action: "unimportant" });
+    if (!unimportant.undo) throw new Error(`Unimportant sender did not move the mail: ${JSON.stringify(unimportant)}`);
+    await invoice.waitFor({ state: "hidden" });
+    await queue.getByRole("button", { name: "Undo", exact: true }).waitFor();
+    await shot("unimportant-receipt");
+
+    const parcel = await show("Your parcel is waiting");
+    await parcel.getByText("Looks suspicious", { exact: true }).waitFor();
+    await moves(parcel).getByRole("button", { name: "Not phishing", exact: true }).click();
+    await shot("trust-confirm");
+    const trusted = await post(() => parcel.getByRole("button", { name: "Yes, it is not phishing", exact: true }).click(), { action: "not-phishing" });
+    if (!trusted.undo) throw new Error(`Not phishing came back without undo: ${JSON.stringify(trusted)}`);
+    await receipt.getByRole("button", { name: "Undo", exact: true }).waitFor();
+    await shot("trust-receipt");
+    const untrusted = await post(() => receipt.getByRole("button", { name: "Undo", exact: true }).click(), { action: "not-phishing.undo", trust: trusted.undo });
+    if (untrusted.message) await receipt.getByText(untrusted.message).waitFor();
+    await shot("trust-undone");
+
+    const flagged = await show("Your parcel is waiting");
+    const spam = await post(() => moves(flagged).getByRole("button", { name: "Spam", exact: true }).click(), { action: "move", target: "junk" });
+    if (!spam.block || !spam.undo) throw new Error(`The Spam answer carries no block offer: ${JSON.stringify(spam)}`);
+    const offer = receipt.getByRole("button", { name: `Also block ${spam.block}`, exact: true });
+    await offer.waitFor();
+    await shot("spam-receipt");
+    await offer.click();
+    const confirm = receipt.getByRole("button", { name: `Yes, block ${spam.block}`, exact: true });
+    await confirm.waitFor();
+    await shot("block-confirm");
+    const blocked = await post(() => confirm.click(), { action: "block", move: spam.undo });
+    await receipt.getByText(blocked.message ?? "Done.", { exact: true }).waitFor();
+    await shot("blocked");
+  },
 } satisfies Record<string, Journey>;
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves"]);
 
 export interface VerifyArgs {
   url: string;

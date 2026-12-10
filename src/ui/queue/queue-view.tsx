@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { DeskClient } from "@desk/client";
 import { useDeskAct } from "../act/use-act";
-import { QueueContext, useQueue } from "../cards/act";
+import { QueueContext, useQueue, type MailReceipt } from "../cards/act";
 import { InterruptionFeedback } from "../cards/interruption";
 import { CardFooterContext } from "../cards/parts";
 import { HandoffCard } from "../cards/handoff-card";
-import { MailCard, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
+import { MailCard, ReceiptLine, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
 import { AfterMeetingCard, MeetingSoonCard } from "../cards/meeting-cards";
 import { AgentCard, CloseDayCard, DayUndoLine, ItemCard, ProposalCard, TaskCard } from "../cards/queue-cards";
 import { StudioCard } from "../studio/card";
@@ -115,6 +115,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const { t, tn } = useI18n();
   const outer = useQueue();
   const [added, setAdded] = useState<{ title: string; next?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ id: number; receipt: MailReceipt } | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, "yes" | "no">>(() => new Map());
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const first = queue.at(0);
@@ -151,7 +152,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   }
   const { why, then } = around(queue);
   return (
-    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ title }) }}>
+    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ title }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
       <section className="cards" aria-label={t("queue.label")}>
         {state.error && (
           <p className="faint" role="alert">
@@ -163,6 +164,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
             <span>{t("card.task.added", { title: added.title })}</span>
           </div>
         )}
+        {receipt && <ReceiptLine key={receipt.id} receipt={receipt.receipt} onClose={() => { setReceipt(null); }} />}
         <UndoLine done={state.view.autonomy?.done ?? []} now={now} />
         <DayUndoLine day={state.view.myDay} />
         <div className="whyline">
