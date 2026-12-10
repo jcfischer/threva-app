@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskItem, DoneEntry, MailSweep, StudioProposal } from "@desk/types";
 import {
-  MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
+  HAND_TO_ASSISTANT, MAIL_ACTION_DOES, MAIL_ACTIONS, OUTCOMES, proposedThread, requests, SNOOZE_TIMES, WAITING_ACTIONS, wiredActions,
   type InviteReply, type MailAction, type Outcome, type SnoozeTime, type WaitingAction,
 } from "../arrivals/outcomes";
 import { useI18n, type TextKey } from "../i18n";
 import { sweepText } from "../i18n/served";
 import { sweepEnter } from "../queue/keys";
-import { useAct, useQueue } from "./act";
+import { useAct, useAssistantName, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
 function mailLink(item: DeskItem): SafeHref | undefined {
@@ -54,7 +54,11 @@ const SEND_INVITE_LABEL: Record<InviteReply, TextKey> = { accept: "card.mail.inv
 
 const SNOOZE_LABEL: Record<SnoozeTime, TextKey> = { later: "card.mail.snooze.later", tomorrow: "card.mail.snooze.tomorrow", "next-week": "card.mail.snooze.nextWeek" };
 
-type Panel = "attach" | "draft" | "ask" | null;
+type Panel = "attach" | "draft" | "ask" | "hand" | null;
+
+const MAX_INSTRUCTION = 1000;
+
+const SHOWS_HANDOFF_LINE = new Set(["working", "failed"]);
 
 interface InviteAsk {
   reply: InviteReply;
@@ -72,7 +76,10 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const card = useAct();
   const { client } = useQueue();
   const { busy, error } = card;
+  const name = useAssistantName();
   const [panel, setPanel] = useState<Panel>(initialPanel);
+  const [instruction, setInstruction] = useState("");
+  const [handFailed, setHandFailed] = useState(false);
   const [proposal, setProposal] = useState<StudioProposal | null>(initialProposal);
   const [snoozing, setSnoozing] = useState(false);
   const [body, setBody] = useState("");
@@ -80,6 +87,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const [invite, setInvite] = useState<InviteAsk | null>(null);
   const suggested = item.outcome ?? null;
   const more = wiredActions(item, MAIL_ACTIONS);
+  const handable = wiredActions(item, [HAND_TO_ASSISTANT]).length > 0;
 
   const choose = async (outcome: Outcome) => {
     setDone(null);
@@ -138,6 +146,19 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       setInvite(null);
     }
   };
+  const openHand = () => {
+    setDone(null);
+    setSnoozing(false);
+    setInvite(null);
+    setHandFailed(false);
+    setPanel("hand");
+  };
+  const hand = async () => {
+    const text = instruction.trim();
+    const result = await card.act<{ message?: string }>({ hand: item.key }, (requestId) => client.mail.hand(item.key, text === "" ? undefined : text, requestId));
+    setHandFailed(!result.ok);
+    if (result.ok) finish(result.data.message, t("card.mail.handed", { name }));
+  };
   const thread = proposal ? proposedThread(proposal) : null;
 
   return (
@@ -145,6 +166,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       <span className="q">{item.title}</span>
       {(item.excerpt || item.detail.summary) && <span className="sub">{item.excerpt || item.detail.summary}</span>}
       <span className="faint">{item.why}</span>
+      {item.handoff && SHOWS_HANDOFF_LINE.has(item.handoff.state) && <span className="faint">{item.handoff.line}</span>}
       {item.suspicious && item.detail.suspicion?.map((s) => <span key={s} className="faint">{s}</span>)}
       {learning && <span className="faint">{t("card.mail.learning")}</span>}
       {suggested && <span className="faint">{t("card.mail.suggested", { outcome: t(OUTCOME_LABEL[suggested]) })}</span>}
@@ -168,6 +190,11 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             {t(MAIL_ACTION_LABEL[action])}
           </button>
         ))}
+        {handable && (
+          <button type="button" className="btn quiet" aria-pressed={panel === "hand"} disabled={busy} onClick={openHand}>
+            {t("card.mail.hand", { name })}
+          </button>
+        )}
       </div>
       {invite && (
         <div className="row">
@@ -218,6 +245,28 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             </button>
           </div>
         </>
+      )}
+      {panel === "hand" && (
+        <div className="ivy" role="group" aria-label={t("card.mail.hand", { name })}>
+          <span>{t("card.mail.hand.line", { name })}</span>
+          <textarea
+            aria-label={t("card.mail.hand.instruction", { name })}
+            placeholder={t("card.mail.hand.placeholder", { name })}
+            maxLength={MAX_INSTRUCTION}
+            rows={3}
+            value={instruction}
+            disabled={busy}
+            onInput={(e) => { setInstruction(e.currentTarget.value); }}
+          />
+          <div className="row">
+            <button type="button" className="btn pri" disabled={busy} onClick={() => void hand()}>
+              {handFailed ? t("card.mail.hand.again") : t("card.mail.hand", { name })}
+            </button>
+            <button type="button" className="btn quiet" disabled={busy} onClick={() => { setPanel(null); }}>
+              {t("card.mail.cancel")}
+            </button>
+          </div>
+        </div>
       )}
       {panel === "ask" && (
         <div className="row">

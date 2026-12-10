@@ -4,6 +4,7 @@ import { waitsOnYou } from "../studio/served";
 
 export type Entry =
   | { k: string; type: "agent"; item: DeskItem }
+  | { k: string; type: "handoff"; item: DeskItem }
   | { k: string; type: "thread"; thread: StudioThread; waits: boolean }
   | { k: string; type: "item"; item: DeskItem; fresh: boolean }
   | { k: string; type: "task"; task: TodayTask; studio: string | null; lead: TaskLead | null; revision: number | null }
@@ -68,6 +69,10 @@ export function isAfterMeetingItem(item: DeskItem): boolean {
   return item.kind === "meeting-after";
 }
 
+export function isMailHandoff(item: DeskItem): boolean {
+  return item.kind === "mail-handoff";
+}
+
 export function isAgentItem(item: DeskItem): boolean {
   return AGENT_KINDS.has(item.kind);
 }
@@ -82,13 +87,14 @@ export function buildQueue(
   const items = [...view.items].sort((a, b) => b.score - a.score);
   const isFresh = (item: DeskItem) => item.since !== undefined && now - item.since < DAY;
   const eventFor = (item: DeskItem) => view.today.find((e) => e.key === item.eventKey) ?? null;
-  const other = (i: DeskItem) => !isAgentItem(i) && !isMailItem(i) && !isMeetingItem(i) && !isAfterMeetingItem(i) && !isRuleOffer(i);
+  const other = (i: DeskItem) => !isAgentItem(i) && !isMailHandoff(i) && !isMailItem(i) && !isMeetingItem(i) && !isAfterMeetingItem(i) && !isRuleOffer(i);
   const learning = view.mailLearning === true;
 
   const queue: Entry[] = [
     ...items.filter(isMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "soon", item, event: eventFor(item) })),
     ...items.filter(isAfterMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "after", item })),
     ...items.filter(isAgentItem).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item })),
+    ...items.filter(isMailHandoff).map((item): Entry => ({ k: `i:${item.key}`, type: "handoff", item })),
     ...[...(view.mailSweeps ?? []), ...(view.mailDigests ?? [])].map((sweep): Entry => ({ k: `s:${sweep.id}`, type: "sweep", sweep })),
     ...items.filter(isMailItem).map((item): Entry => ({ k: `i:${item.key}`, type: "mail", item, learning })),
     ...items.filter(isRuleOffer).map((item): Entry => ({ k: `i:${item.key}`, type: "rule", item })),

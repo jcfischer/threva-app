@@ -719,11 +719,96 @@ export const journeys = {
     }
     await shot("dismissed");
   },
+  "mail-handoff": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    let name = "the assistant";
+    let mailTitle = "";
+    let result: DeskView["items"][number] | null = null;
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      const desk = await response.json() as DeskView;
+      name = desk.assistantName ?? name;
+      const mail = desk.items.find(item => item.kind === "mail");
+      if (!mail) throw new Error("The stack lists no sample mail to hand over.");
+      mailTitle = mail.title;
+      const offered = { ...mail, interrupt: undefined, more: [...(mail.more ?? []).filter(a => a.id !== "mail.assistant"), { id: "mail.assistant", role: "secondary" as const, wired: true }] };
+      await route.fulfill({ response, json: { ...desk, items: [result ?? offered], mailSweeps: [], mailDigests: [] } });
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const card = queue.locator(".card").filter({ hasText: mailTitle }).first();
+    await card.waitFor();
+    await card.getByRole("group", { name: "What happens to this mail", exact: true }).getByRole("button", { name: `Hand to ${name}`, exact: true }).click();
+    const panel = card.getByRole("group", { name: `Hand to ${name}`, exact: true });
+    await panel.getByText(`${name} looks into this mail and drafts a reply. Nothing is sent.`, { exact: true }).waitFor();
+    const instruction = "Find the March numbers.";
+    await panel.getByRole("textbox", { name: `Your instruction for ${name}`, exact: true }).fill(instruction);
+    await shot("hand-panel");
+    const posted = page.waitForResponse(r => r.url().endsWith("/api/desk/mail") && r.request().method() === "POST");
+    await panel.getByRole("button", { name: `Hand to ${name}`, exact: true }).click();
+    const response = await posted;
+    const sent: unknown = response.request().postDataJSON();
+    const body = sent as { action?: unknown; requestId?: unknown; instruction?: unknown };
+    if (body.action !== "assistant.hand" || typeof body.requestId !== "string" || !/^[0-9a-f]{32}$/.test(body.requestId) || body.instruction !== instruction) throw new Error(`The hand-off request is not what Cortex takes: ${JSON.stringify(sent)}`);
+    const answer = await response.json() as { error?: string; message?: string };
+    if (response.status() === 409) {
+      await card.getByRole("alert").filter({ hasText: answer.error ?? "" }).waitFor();
+      await panel.getByRole("button", { name: "Try again", exact: true }).waitFor();
+      await shot("hand-refused");
+    } else {
+      if (!response.ok()) throw new Error(`Hand-off failed: ${response.status()} ${JSON.stringify(answer)}`);
+      await page.getByText(answer.message ?? `Handed to ${name}.`).waitFor();
+      await shot("handed");
+    }
+    result = {
+      key: "assistant:probe-handoff",
+      kind: "mail-handoff",
+      source: "probe",
+      area: null,
+      urgency: "today",
+      score: 60,
+      title: `${name} drafted a reply: “${mailTitle}”`,
+      why: "",
+      actions: [{ id: "assistant.approve", role: "primary", wired: true }, { id: "assistant.edit", role: "secondary", wired: true }, { id: "assistant.discard", role: "secondary", wired: true }],
+      detail: { summary: "", links: [] },
+      handoff: { id: "probe-handoff", state: "ready", line: "", since: Date.now(), findings: ["The budget draft is in the shared folder.", "Ada needs an answer before Friday's call."], draft: "Hi Ada,\n\nThanks for the draft. I will go through it tomorrow morning and send you my notes before the call.\n\nBest" },
+    };
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    const handoff = queue.locator(".card").filter({ hasText: `From ${name}` }).first();
+    await handoff.getByRole("button", { name: "Save as draft", exact: true }).waitFor();
+    await shot("handoff-card");
+    await handoff.getByRole("button", { name: "Edit", exact: true }).click();
+    const edited = "Hi Ada, thanks. Friday works for me.";
+    await handoff.getByRole("textbox", { name: "Your reply", exact: true }).fill(edited);
+    await shot("handoff-edit");
+    const drafted = page.waitForResponse(r => r.url().endsWith("/api/desk/mail") && r.request().method() === "POST");
+    await handoff.getByRole("button", { name: "Save this draft", exact: true }).click();
+    const draft = await drafted;
+    const draftBody: unknown = draft.request().postDataJSON();
+    if (JSON.stringify(draftBody) !== JSON.stringify({ action: "draft", key: "assistant:probe-handoff", body: edited })) throw new Error(`Save this draft sent ${JSON.stringify(draftBody)}`);
+    const draftRefusal = await draft.json() as { error?: string };
+    if (draft.status() !== 409 || draftRefusal.error !== "The Desk no longer knows this hand-off.") throw new Error(`Cortex did not route the edited draft to the hand-off: ${draft.status()} ${JSON.stringify(draftRefusal)}`);
+    await handoff.getByRole("alert").filter({ hasText: draftRefusal.error }).waitFor();
+    await shot("handoff-edit-refused");
+    await handoff.getByRole("button", { name: "Cancel", exact: true }).click();
+    const approved = page.waitForResponse(r => r.url().endsWith("/api/desk/mail") && r.request().method() === "POST");
+    await handoff.getByRole("button", { name: "Save as draft", exact: true }).click();
+    const approve = await approved;
+    const approveBody: unknown = approve.request().postDataJSON();
+    if (JSON.stringify(approveBody) !== JSON.stringify({ action: "assistant.approve", key: "assistant:probe-handoff" })) throw new Error(`Save as draft sent ${JSON.stringify(approveBody)}`);
+    if (approve.ok()) throw new Error("Cortex accepted an approve for a hand-off it never made.");
+    const refusal = await approve.json() as { error?: string };
+    await handoff.getByRole("alert").filter({ hasText: refusal.error ?? "" }).waitFor();
+    await shot("approve-refused");
+  },
 } satisfies Record<string, Journey>;
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff"]);
 
 export interface VerifyArgs {
   url: string;

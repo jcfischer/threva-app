@@ -96,6 +96,7 @@ export interface MailCalls {
   send<T = Json>(body: Json): Call<T>;
   inviteReply(key: string, reply: MailReply, requestId: RequestId): Call<{ message?: string }>;
   studioAdd(key: string, thread: string | null, reason: string | undefined, requestId: RequestId): Call<{ message?: string }>;
+  hand(key: string, instruction: string | undefined, requestId: RequestId): Call<{ message?: string }>;
 }
 
 export interface MyDayCalls {
@@ -185,6 +186,8 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
         write(PATHS.mail, { action: "invite.reply", key, reply, requestId, commitment: null, confirmed: true }),
       studioAdd: (key, thread, reason, requestId) =>
         write(PATHS.mail, { action: "studio.add", key, requestId: hex(requestId), thread, includeText: false, ...(reason ? { reason } : {}) }),
+      hand: (key, instruction, requestId) =>
+        write(PATHS.mail, { action: "assistant.hand", key, requestId: hex(requestId), ...(instruction ? { instruction } : {}) }),
     },
     myDay: Object.assign(outline, { outline, change }),
     capture: {

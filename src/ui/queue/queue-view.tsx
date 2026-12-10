@@ -4,6 +4,7 @@ import { useDeskAct } from "../act/use-act";
 import { QueueContext, useQueue } from "../cards/act";
 import { InterruptionFeedback } from "../cards/interruption";
 import { CardFooterContext } from "../cards/parts";
+import { HandoffCard } from "../cards/handoff-card";
 import { MailCard, RuleOfferCard, SweepCard, UndoLine, WaitingCard } from "../cards/mail-cards";
 import { AfterMeetingCard, MeetingSoonCard } from "../cards/meeting-cards";
 import { AgentCard, CloseDayCard, DayUndoLine, ItemCard, ProposalCard, TaskCard } from "../cards/queue-cards";
@@ -29,6 +30,8 @@ export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, no
       return <AfterMeetingCard item={entry.item} onDismiss={onDismissMeeting} dismissBusy={dismissBusy} />;
     case "agent":
       return <AgentCard item={entry.item} />;
+    case "handoff":
+      return <HandoffCard item={entry.item} />;
     case "thread":
       return (
         <StudioCard
@@ -148,7 +151,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   }
   const { why, then } = around(queue);
   return (
-    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, onTask: (title) => setAdded({ title }) }}>
+    <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ title }) }}>
       <section className="cards" aria-label={t("queue.label")}>
         {state.error && (
           <p className="faint" role="alert">
