@@ -1,4 +1,4 @@
-import type { CalendarChange, DeskCalendar, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
@@ -75,6 +75,7 @@ const PATHS = {
   unimportant: "/api/desk/unimportant",
   calendars: "/api/desk/calendars",
   notesDone: "/api/desk/notes/done",
+  corrections: "/api/desk/corrections",
 } as const;
 
 const ENTRY_PAGE = 200;
@@ -159,6 +160,16 @@ export interface SettingsCalls {
   changeCalendar(change: CalendarChange): Call<{ calendars: DeskCalendar[] }>;
 }
 
+export interface RankingAnswer {
+  message?: string;
+  corrections?: DeskCorrection[];
+}
+
+export interface RankingCalls {
+  correct(kind: DeskItemKind, source: string, mode: DeskCorrectionMode): Call<RankingAnswer>;
+  undo(kind: DeskItemKind, source: string): Call<RankingAnswer>;
+}
+
 export interface NoteCalls {
   done(id: number): Call<{ ok: true }>;
 }
@@ -185,6 +196,7 @@ export interface DeskClient {
   conversations: ConversationCalls;
   outline: OutlineCalls;
   notes: NoteCalls;
+  ranking: RankingCalls;
   settings: SettingsCalls;
   contract: ContractCalls;
 }
@@ -192,7 +204,7 @@ export interface DeskClient {
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
   const read = <T,>(path: string) => call<T>(fetchImpl, path);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
-  const send = <T,>(method: "PATCH" | "DELETE", path: string, body?: unknown) =>
+  const send = <T,>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
     call<T>(fetchImpl, path, body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const patch = <T,>(path: string, body: unknown) => send<T>("PATCH", path, body);
   const remove = <T,>(path: string, address: string) => send<T>("DELETE", `${path}?${new URLSearchParams({ address })}`);
@@ -249,6 +261,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
     },
     notes: {
       done: (id) => write(PATHS.notesDone, { id }),
+    },
+    ranking: {
+      correct: (kind, source, mode) => send("POST", PATHS.corrections, { kind, source, mode }),
+      undo: (kind, source) => send("DELETE", `${PATHS.corrections}?${new URLSearchParams({ kind, source })}`),
     },
     settings: {
       vips: () => read(PATHS.vips),

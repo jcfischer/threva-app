@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { DeskAgents, DeskView, MailSweep } from "@desk/types";
-import { createMemoryClient } from "@desk/memory-client";
+import type { DeskAgents, DeskCorrection, DeskView, MailSweep } from "@desk/types";
+import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { Footer } from "../src/ui/day/footer";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
 import { item, NOW, view } from "./fixtures/desk";
+import { mountDom } from "./fixtures/dom";
 
 const MIN = 60_000;
 
@@ -80,5 +82,80 @@ describe("Footer", () => {
     expect(html).toContain("Agents: not connected");
     expect(html).not.toContain("Show delegated");
     expect(html).not.toContain("Hide");
+  });
+});
+
+describe("Ranking section", () => {
+  const MEETINGS: DeskCorrection = { kind: "meeting", source: "calendar", mode: "less", label: "Meetings, from calendar", createdAt: NOW };
+  const TANA: DeskCorrection = { kind: "reminder", source: "tana", mode: "always", label: "Reminders, from tana", createdAt: NOW };
+  const UNDO = "Undo Less like this for Meetings, from calendar";
+  const RESET = "The Desk ranks those items by its base rules again.";
+
+  test("the rail lists each served correction with an Undo button named for it", () => {
+    const html = render(view({ corrections: [MEETINGS, TANA] }));
+    expect(html).toContain("<b>Ranking</b>");
+    expect(html).toContain("Less like this: Meetings, from calendar");
+    expect(html).toContain(`aria-label="${UNDO}"`);
+    expect(html).toContain("Always first: Reminders, from tana");
+    expect(html).toContain('aria-label="Undo Always show this first for Reminders, from tana"');
+    const de = render(view({ corrections: [MEETINGS] }), { locale: "de" });
+    expect(de).toContain("<b>Rangfolge</b>");
+    expect(de).toContain("Weniger davon: Meetings, from calendar");
+    expect(de).toContain('aria-label="Weniger davon für Meetings, from calendar rückgängig machen"');
+    expect(de).toContain(">Rückgängig</button>");
+  });
+
+  test("with no corrections, or corrections absent, there is no Ranking heading", () => {
+    expect(render(view({ corrections: [] }))).not.toContain("Ranking");
+    expect(render(view())).not.toContain("Ranking");
+  });
+
+  async function mountFooter(client: MemoryClient, first: DeskView, run: (scope: HTMLElement, reads: () => number) => Promise<void>) {
+    const dom = mountDom();
+    let reads = 0;
+    const show = (desk: DeskView) => {
+      dom.root.render(
+        <I18nProvider value={createI18n("en")}>
+          <Footer view={desk} client={client} refresh={() => { reads += 1; void client.queue.desk().then((r) => { if (r.ok) show(r.data); }); }} now={NOW} />
+        </I18nProvider>,
+      );
+    };
+    await act(async () => { show(first); });
+    try {
+      await run(dom.container, () => reads);
+    } finally {
+      await dom.cleanup();
+    }
+  }
+  const byLabel = (scope: ParentNode, label: string) => scope.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const settle = () => act(async () => { await Promise.resolve(); });
+
+  test("Undo sends the DELETE for the row, shows Cortex's message and reads the Desk again; the row is gone", async () => {
+    const client = createMemoryClient();
+    client.seed("ranking.undo", { ok: true, data: { message: RESET, corrections: [] } });
+    client.seed("queue.desk", { ok: true, data: view({ corrections: [] }) });
+    await mountFooter(client, view({ corrections: [MEETINGS] }), async (scope, reads) => {
+      await act(async () => { byLabel(scope, UNDO)!.click(); });
+      await settle();
+      expect(client.calls.filter((c) => c.name === "ranking.undo").map((c) => c.args)).toEqual([["meeting", "calendar"]]);
+      expect(reads()).toBe(1);
+      expect(scope.querySelector('[role="status"]')?.textContent).toBe(RESET);
+      expect(scope.textContent).not.toContain("Meetings, from calendar");
+      expect(scope.querySelector("b")?.textContent).not.toBe("Ranking");
+    });
+  });
+
+  test("a 404 shows Cortex's error beside the row, the row stays and Undo works again", async () => {
+    const client = createMemoryClient();
+    client.seed("ranking.undo", { ok: false, status: 404, message: "There is no such correction." });
+    await mountFooter(client, view({ corrections: [MEETINGS] }), async (scope, reads) => {
+      await act(async () => { byLabel(scope, UNDO)!.click(); });
+      expect(scope.querySelector('[role="alert"]')?.textContent).toBe("There is no such correction.");
+      expect(reads()).toBe(0);
+      expect(scope.textContent).toContain("Less like this: Meetings, from calendar");
+      expect(byLabel(scope, UNDO)?.disabled).toBe(false);
+      await act(async () => { byLabel(scope, UNDO)!.click(); });
+      expect(client.calls.filter((c) => c.name === "ranking.undo")).toHaveLength(2);
+    });
   });
 });

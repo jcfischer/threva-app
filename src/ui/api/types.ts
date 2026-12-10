@@ -3,6 +3,7 @@ import type {
   AssistantNote,
   DeskCalendar,
   DeskAutonomy,
+  DeskCorrection,
   DeskEvent as CortexDeskEvent,
   DeskInterrupt as CortexDeskInterrupt,
   DeskInterruptReason,
@@ -57,7 +58,7 @@ export type {
 
 export type { MyDayCommand, OutlineCommand, OutlineDetails, SparMode, StudioAct } from "./requests";
 
-export type { DeskCalendar } from "@the-metafactory/cortex/desk-api";
+export type { DeskCalendar, DeskCorrection, DeskCorrectionMode } from "@the-metafactory/cortex/desk-api";
 
 export type SenderRow = CortexDeskView["vips"][number];
 
@@ -151,6 +152,7 @@ export type DeskView =
     routines?: RoutineView | null;
     agents?: DeskAgents;
     mirror?: CortexDeskView["mirror"];
+    corrections?: DeskCorrection[];
   };
 
 export type MyDayOutline =

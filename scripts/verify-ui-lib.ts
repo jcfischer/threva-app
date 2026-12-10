@@ -985,6 +985,52 @@ export const journeys = {
     await page.locator(".whyline").getByText(/^Next round at /).waitFor();
     await shot("next-round");
   },
+  ranking: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const queue = page.getByRole("region", { name: "Cards" });
+    const card = queue.locator(".card").filter({ hasText: "Budget call with Ada" }).first();
+    for (let skipped = 0; !(await card.isVisible()) && skipped < 30 && await queue.getByRole("button", { name: "Not now", exact: true }).isEnabled(); skipped += 1) {
+      await queue.getByRole("button", { name: "Not now", exact: true }).click();
+    }
+    await card.waitFor();
+    await shot("meeting-card");
+    await card.getByRole("button", { name: "Ranking", exact: true }).click();
+    const menu = card.getByRole("menu", { name: "Ranking", exact: true });
+    await menu.waitFor();
+    await shot("menu-open");
+    const posted = page.waitForResponse(r => new URL(r.url()).pathname === "/api/desk/corrections" && r.request().method() === "POST");
+    await menu.getByRole("menuitem", { name: "Less like this", exact: true }).click();
+    const response = await posted;
+    const sent = response.request().postDataJSON() as Record<string, unknown>;
+    const answer = await response.json() as { message?: string; error?: string; corrections?: { kind: string; source: string; mode: string; label: string }[] };
+    if (!response.ok()) throw new Error(`POST /api/desk/corrections answered ${response.status()}: ${answer.error ?? ""}`);
+    if (JSON.stringify(sent) !== JSON.stringify({ kind: "meeting", source: "calendar", mode: "less" })) throw new Error(`Less like this sent ${JSON.stringify(sent)}`);
+    if (!answer.message) throw new Error(`Cortex answered without a message: ${JSON.stringify(answer)}`);
+    await queue.locator(".toast").getByText(answer.message, { exact: true }).waitFor();
+    const label = answer.corrections?.find(c => c.kind === "meeting" && c.source === "calendar")?.label;
+    if (!label) throw new Error(`Cortex's answer lists no meeting correction: ${JSON.stringify(answer)}`);
+    const rail = page.locator("aside.rail");
+    const row = rail.locator("li").filter({ hasText: `Less like this: ${label}` });
+    await row.waitFor({ timeout: 20_000 });
+    await rail.getByText("Ranking", { exact: true }).waitFor();
+    await shot("corrected");
+    const removed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/desk/corrections" && r.request().method() === "DELETE");
+    await row.getByRole("button", { name: `Undo Less like this for ${label}`, exact: true }).click();
+    const undone = await removed;
+    const query = new URL(undone.url()).searchParams;
+    if (query.get("kind") !== "meeting" || query.get("source") !== "calendar") throw new Error(`Undo sent ${undone.url()}`);
+    const undoAnswer = await undone.json() as { message?: string; error?: string };
+    if (!undone.ok() || !undoAnswer.message) throw new Error(`Undo answered ${undone.status()}: ${JSON.stringify(undoAnswer)}`);
+    await rail.getByRole("status").getByText(undoAnswer.message, { exact: true }).waitFor();
+    await row.waitFor({ state: "detached", timeout: 20_000 });
+    await shot("undone");
+    await page.reload({ waitUntil: "networkidle" });
+    await loaded(page, "Loading your cards…");
+    await page.waitForTimeout(1_000);
+    if (await rail.getByText("Ranking", { exact: true }).count() !== 0) throw new Error("The Ranking section is still in the rail after a reload.");
+    await shot("after-reload");
+  },
   "mail-moves": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1056,7 +1102,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "settings"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

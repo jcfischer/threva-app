@@ -510,4 +510,13 @@ export const en = {
   "footer.keep": "Keep in mind",
   "footer.keep.putAway": "Put away",
   "footer.keep.putAwayLabel": "Put away {text}",
+  "ranking.menu": "Ranking",
+  "ranking.less": "Less like this",
+  "ranking.always": "Always show this first",
+  "ranking.reset": "Rank by the usual rules again",
+  "ranking.title": "Ranking",
+  "ranking.line.less": "Less like this: {label}",
+  "ranking.line.always": "Always first: {label}",
+  "ranking.undo": "Undo",
+  "ranking.undoLabel": "Undo {mode} for {label}",
 } as const;

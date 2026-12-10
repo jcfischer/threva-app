@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
-import type { DeskView } from "@desk/types";
+import type { DeskCorrection, DeskView } from "@desk/types";
 import { putNoteAway, useDeskAct } from "../act/use-act";
 import { ErrorLine } from "../cards/parts";
 import { useI18n } from "../i18n";
@@ -95,6 +95,39 @@ function KeepInMind({ notes, client, refresh }: { notes: readonly Note[]; client
   );
 }
 
+function RankingSection({ corrections, client, refresh }: { corrections: readonly DeskCorrection[]; client: DeskClient; refresh: () => void }) {
+  const { t } = useI18n();
+  const { busy, error, act, isInFlight } = useDeskAct(refresh);
+  const [message, setMessage] = useState<string | null>(null);
+  if (corrections.length === 0 && !error && !message) return null;
+  const modeText = (c: DeskCorrection) => t(c.mode === "always" ? "ranking.always" : "ranking.less");
+  const undo = async (c: DeskCorrection) => {
+    if (isInFlight()) return;
+    setMessage(null);
+    const result = await act({ ranking: { kind: c.kind, source: c.source, mode: null } }, () => client.ranking.undo(c.kind, c.source));
+    if (result.ok) setMessage(result.data.message ?? null);
+  };
+  return (
+    <div className="slot" style={LINE}>
+      {corrections.length > 0 && <b>{t("ranking.title")}</b>}
+      {corrections.length > 0 && (
+        <ul className="plain">
+          {corrections.map((c) => (
+            <li key={`${c.kind}:${c.source}`} className="row">
+              <span>{t(c.mode === "always" ? "ranking.line.always" : "ranking.line.less", { label: c.label })}</span>
+              <button type="button" className="btn quiet" aria-label={t("ranking.undoLabel", { mode: modeText(c), label: c.label })} disabled={busy} onClick={() => void undo(c)}>
+                {t("ranking.undo")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {message && <span className="faint" role="status">{message}</span>}
+      <ErrorLine error={error} />
+    </div>
+  );
+}
+
 export function Footer({ view, client, refresh, now, defaultOpen = false, queue = [], onPull }: { view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
   return (
     <section className="rail">
@@ -102,6 +135,7 @@ export function Footer({ view, client, refresh, now, defaultOpen = false, queue 
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <DelegatedLine agents={view.agents} now={now ?? Date.now()} defaultOpen={defaultOpen} />}
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
+      <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />
     </section>
   );
 }

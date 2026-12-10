@@ -512,4 +512,13 @@ export const de: Messages = {
   "footer.keep": "Nicht vergessen",
   "footer.keep.putAway": "Weglegen",
   "footer.keep.putAwayLabel": "{text} weglegen",
+  "ranking.menu": "Rangfolge",
+  "ranking.less": "Weniger davon",
+  "ranking.always": "Immer zuerst zeigen",
+  "ranking.reset": "Wieder nach den üblichen Regeln ordnen",
+  "ranking.title": "Rangfolge",
+  "ranking.line.less": "Weniger davon: {label}",
+  "ranking.line.always": "Immer zuerst: {label}",
+  "ranking.undo": "Rückgängig",
+  "ranking.undoLabel": "{mode} für {label} rückgängig machen",
 };

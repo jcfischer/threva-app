@@ -20,6 +20,10 @@ The sample calendar is written relative to the stack's start time, so after abou
 
 The rail shows "Keep in mind" under the Delegated line when Cortex serves `notes`, each with "Put away" (accessible name "Put away {text}"), and a due reminder card has a primary "Done"; both send `POST /api/desk/notes/done`. Drive it with `bun run verify:ui keep-in-mind` (opt-in, it writes).
 
+## Ranking
+
+Every non-mail, non-read-only card in the queue has a quiet "Ranking" button that opens a menu: "Less like this", "Always show this first" and, when the item carries a `correction`, "Rank by the usual rules again" in place of the mode already set. They send `POST /api/desk/corrections` with the item's `kind` and `source`, or `DELETE /api/desk/corrections?kind=…&source=…`; Cortex's `message` shows in the status line above the card. The rail lists `corrections` from `GET /api/desk` under "Ranking", each row with "Undo" (accessible name "Undo {mode} for {label}"). Drive it with `bun run verify:ui ranking` (opt-in, it writes).
+
 ## Mail rounds
 
 When Cortex sends `mailRound` (Cortex 6.38 and later always does), mail no longer gets one card per mail. A due round is one card with the eyebrow "Go through mail" and the pill "{count} left", placed where sweep cards stood. It shows the round's first sweep group (the sweep card, limited to the mails still in the round), then each mail as the usual mail card with "Put back" below its actions. Put back answers with the receipt "Put back. Next round at {time}." and Undo ("Back in this round." or "It stays first in the next round."). A mail that interrupts keeps its own card. When no round is open, the why line says "Next round at {time}". Lines under the card say how many mails wait for the next round and which sources could not be read; on the dev stack the sample mail source reports no capabilities, so Cortex lists it as an unreadable calendar and the calendar line always shows.

@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createClient, newRequestId, type Fetch } from "@desk/client";
+import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
+import type { DeskItem } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
-import { buildQueue, EMPTY_SESSION, pin, skip } from "../src/ui/queue/order";
+import { buildQueue, EMPTY_SESSION, pin, skip, type Session } from "../src/ui/queue/order";
 import { taskCard } from "../src/ui/queue/around";
-import { QueueBody } from "../src/ui/queue/queue-view";
+import { QueueBody, QueueView } from "../src/ui/queue/queue-view";
 import { loadDesk } from "../src/ui/queue/use-desk";
 import { STARTED, DAY, item, NOW, studio, thread, view } from "./fixtures/desk";
+import { mountDom } from "./fixtures/dom";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -232,5 +236,122 @@ describe("buildQueue with a mail round", () => {
   test("Skip moves the whole round to the end", () => {
     const queue = buildQueue(view({ items, mailRound: round() }), null, skip(EMPTY_SESSION, "r:round-1"), NOW);
     expect(queue.at(-1)?.k).toBe("r:round-1");
+  });
+});
+
+describe("ranking menu", () => {
+  const meeting = (overrides: Partial<DeskItem> = {}) => item({ key: "calendar:budget", kind: "meeting", source: "calendar", title: "Budget call with Ada", ...overrides });
+  const MESSAGE = '"Meetings, from calendar" rank lower from now on. You can undo this under Ranking in the margin.';
+
+  async function mountQueue(client: MemoryClient, run: (scope: HTMLElement, sessions: Session[]) => Promise<void>) {
+    const dom = mountDom(["Element", "HTMLElement", "Node"]);
+    const sessions: Session[] = [];
+    const render = async () => {
+      const read = await client.queue.desk();
+      dom.root.render(
+        <I18nProvider value={createI18n("en")}>
+          <QueueView client={client} state={{ view: read.ok ? read.data : view(), studio: null, error: null, refresh: () => void render() }}
+            session={EMPTY_SESSION} setSession={(s) => { sessions.push(s); }} now={NOW} />
+        </I18nProvider>,
+      );
+    };
+    await act(async () => { await render(); });
+    try {
+      await run(dom.container, sessions);
+    } finally {
+      await dom.cleanup();
+    }
+  }
+
+  const button = (scope: ParentNode, text: string) => Array.from(scope.querySelectorAll("button")).find((b) => b.textContent === text);
+  const menuItems = (scope: ParentNode) => Array.from(scope.querySelectorAll('[role="menu"] [role="menuitem"]')).map((b) => b.textContent);
+  const click = (el: Element | undefined) => act(async () => { (el as HTMLElement).click(); });
+  const settle = () => act(async () => { await Promise.resolve(); });
+  const reads = (client: MemoryClient) => client.calls.filter((c) => c.name === "queue.desk").length;
+  const ranking = (client: MemoryClient) => client.calls.filter((c) => c.name.startsWith("ranking.")).map((c) => [c.name, ...c.args]);
+
+  test("Less like this sends the item's kind and source, shows Cortex's message above the card and reads the Desk again", async () => {
+    const client = createMemoryClient();
+    client.seed("queue.desk", { ok: true, data: view({ items: [meeting()] }) });
+    client.seed("ranking.correct", { ok: true, data: { message: MESSAGE } });
+    await mountQueue(client, async (scope) => {
+      expect(scope.querySelector('[role="menu"]')).toBeNull();
+      await click(button(scope, "Ranking"));
+      expect(menuItems(scope)).toEqual(["Less like this", "Always show this first"]);
+      const before = reads(client);
+      await click(button(scope, "Less like this"));
+      await settle();
+      expect(ranking(client)).toEqual([["ranking.correct", "meeting", "calendar", "less"]]);
+      expect(reads(client)).toBe(before + 1);
+      const status = scope.querySelector('.toast[role="status"]');
+      expect(status?.textContent).toBe(MESSAGE);
+      expect(status!.compareDocumentPosition(scope.querySelector(".card")!) & 4).toBe(4);
+      expect(scope.querySelector('[role="menu"]')).toBeNull();
+    });
+  });
+
+  test("with a correction set the menu offers the other mode and a reset, and the reset sends the DELETE", async () => {
+    const client = createMemoryClient();
+    client.seed("queue.desk", { ok: true, data: view({ items: [meeting({ correction: "less" })] }) });
+    client.seed("ranking.undo", { ok: true, data: { message: "The Desk ranks those items by its base rules again." } });
+    await mountQueue(client, async (scope) => {
+      await click(button(scope, "Ranking"));
+      expect(menuItems(scope)).toEqual(["Always show this first", "Rank by the usual rules again"]);
+      await click(button(scope, "Rank by the usual rules again"));
+      await settle();
+      expect(ranking(client)).toEqual([["ranking.undo", "meeting", "calendar"]]);
+      expect(scope.querySelector('.toast[role="status"]')?.textContent).toBe("The Desk ranks those items by its base rules again.");
+    });
+  });
+
+  test("a mail card and a read-only card have no Ranking menu", async () => {
+    for (const shown of [item({ key: "mail:1", kind: "mail", source: "mail", title: "Hello" }), meeting({ readOnly: true })]) {
+      const client = createMemoryClient();
+      client.seed("queue.desk", { ok: true, data: view({ items: [shown] }) });
+      await mountQueue(client, async (scope) => {
+        expect(scope.querySelector(".card")).not.toBeNull();
+        expect(button(scope, "Ranking")).toBeUndefined();
+      });
+    }
+  });
+
+  for (const [status, error] of [[400, "Mail is corrected one mail at a time."], [404, "There is no such correction."]] as const) {
+    test(`a ${status} shows Cortex's error beside the menu, changes nothing and the menu works again`, async () => {
+      const client = createMemoryClient();
+      client.seed("queue.desk", { ok: true, data: view({ items: [meeting()] }) });
+      client.seed("ranking.correct", { ok: false, status, message: error });
+      await mountQueue(client, async (scope) => {
+        const before = reads(client);
+        await click(button(scope, "Ranking"));
+        await click(button(scope, "Always show this first"));
+        await settle();
+        expect(scope.querySelector('.ranking-menu [role="alert"]')?.textContent).toBe(error);
+        expect(reads(client)).toBe(before);
+        expect(scope.querySelector('.toast[role="status"]')).toBeNull();
+        expect(button(scope, "Ranking")?.disabled).toBe(false);
+        client.seed("ranking.correct", { ok: true, data: { message: "ok" } });
+        await click(button(scope, "Ranking"));
+        await click(button(scope, "Always show this first"));
+        await settle();
+        expect(ranking(client)).toEqual([["ranking.correct", "meeting", "calendar", "always"], ["ranking.correct", "meeting", "calendar", "always"]]);
+        expect(scope.querySelector('.ranking-menu [role="alert"]')).toBeNull();
+      });
+    });
+  }
+
+  test("Escape or a click outside closes the menu without sending anything, and Escape does not skip the card", async () => {
+    const client = createMemoryClient();
+    client.seed("queue.desk", { ok: true, data: view({ items: [meeting(), item({ key: "other", kind: "reminder" })] }) });
+    await mountQueue(client, async (scope, sessions) => {
+      await click(button(scope, "Ranking"));
+      expect(scope.querySelector('[role="menu"]')).not.toBeNull();
+      await act(async () => { button(scope, "Less like this")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+      expect(scope.querySelector('[role="menu"]')).toBeNull();
+      expect(sessions).toEqual([]);
+      await click(button(scope, "Ranking"));
+      await act(async () => { document.body.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true })); });
+      expect(scope.querySelector('[role="menu"]')).toBeNull();
+      expect(ranking(client)).toEqual([]);
+    });
   });
 });
