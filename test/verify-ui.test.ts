@@ -23,6 +23,13 @@ describe("verify:ui arguments", () => {
     expect(parsed.value.names).toEqual(["conversation"]);
   });
 
+  test("runs the conversations-list journey only when named, because it starts a conversation", () => {
+    const parsed = parseArgs(["conversations-list"], {});
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.value.names).toEqual(["conversations-list"]);
+    expect(parseArgs([], {})).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["conversations-list"]) } });
+  });
+
   test("takes named journeys, a URL and an output directory", () => {
     const parsed = parseArgs(["everything", "--url", "http://x/", "--out", "o"], {});
     expect(parsed).toEqual({ ok: true, value: { url: "http://x/", out: "o", names: ["everything"] } });

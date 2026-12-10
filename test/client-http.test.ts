@@ -48,6 +48,8 @@ const reads: Case[] = [
   ["conversations.read.escaped", (c) => c.conversations.read("a b/c"), "GET", "/api/conversations/a%20b%2Fc", undefined],
   ["conversations.entries", (c) => c.conversations.entries("c-1"), "GET", "/api/conversations/c-1/entries?limit=200", undefined],
   ["conversations.entries.next", (c) => c.conversations.entries("c-1", "40"), "GET", "/api/conversations/c-1/entries?limit=200&cursor=40", undefined],
+  ["conversations.overview", (c) => c.conversations.overview({ state: "current" }), "GET", "/api/conversations/overview?state=current&limit=25", undefined],
+  ["conversations.overview.search", (c) => c.conversations.overview({ state: "archived", q: "budget plan", cursor: "abc" }), "GET", "/api/conversations/overview?state=archived&limit=25&q=budget+plan&cursor=abc", undefined],
 ];
 
 const writes: Case[] = [
@@ -83,6 +85,8 @@ const writes: Case[] = [
   ["studio.act", (c) => c.studio.act(act, ID), "POST", "/api/desk/studio/act", { ...(act as object), requestId: HEX }],
   ["conversations.ask", (c) => c.conversations.ask("q", ID), "POST", "/api/conversations/asks", { text: "q", startId: ID }],
   ["conversations.send", (c) => c.conversations.send("c-1", "Thanks", ID), "POST", "/api/conversations/c-1/inputs", { inputId: ID, text: "Thanks", mode: "queue", transport: "web" }],
+  ["conversations.organize.pin", (c) => c.conversations.organize("a b/c", { pinned: true }), "PATCH", "/api/conversations/a%20b%2Fc", { pinned: true }],
+  ["conversations.organize.archive", (c) => c.conversations.organize("c-1", { state: "archived" }), "PATCH", "/api/conversations/c-1", { state: "archived" }],
   ["outline.ask", (c) => c.outline.ask({ row: "r", kind: "answer", question: "q" }, ID), "POST", "/api/desk/outline/ask", { requestId: ID, row: "r", kind: "answer", question: "q" }],
 ];
 

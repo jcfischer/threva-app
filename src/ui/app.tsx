@@ -14,10 +14,11 @@ import { WeekView } from "./week/view";
 import { EverythingView } from "./everything/view";
 import { Desk } from "./desk/desk";
 import { ConversationScreen } from "./conversation/screen";
+import { ConversationsView } from "./conversation/list";
 import { browserNotifier, interruptionWatcher, type Notifier } from "./queue/notifier";
 import { NotifyControl } from "./day/notify-control";
 
-const VIEWS = ["day", "week", "everything"] as const;
+const VIEWS = ["day", "week", "everything", "conversations"] as const;
 type View = typeof VIEWS[number];
 type Place = "day" | "everything";
 
@@ -76,6 +77,7 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
         {view === "day" && desk === null && <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} />}
         {view === "week" && <WeekView client={api} state={state} onOpenRow={id => { setOpenEverythingRow(current => ({ id, request: (current?.request ?? 0) + 1 })); setOpenedEverything(true); setView("everything"); }} />}
         {openedEverything && <div hidden={view !== "everything"}><EverythingView client={api} openRow={openEverythingRow} active={view === "everything" && desk === null && conversation === null} shares={state.view?.mirror?.balance?.areas} assistantName={state.view?.assistantName} onChange={state.refresh} onOpenDesk={slug => { setDesk({ slug, from: "everything" }); }} /></div>}
+        {view === "conversations" && <ConversationsView client={api} assistantName={state.view?.assistantName} active={desk === null && conversation === null} onOpen={id => { setDesk(null); setConversation(id); }} />}
       </div>
       {conversation !== null && desk === null && <ConversationScreen client={api} id={conversation} assistantName={state.view?.assistantName} onBack={() => { setConversation(null); }} />}
       {desk && <DeskScreen client={api} slug={desk.slug} from={desk.from} state={state} now={now} onBack={() => { setDesk(null); }} />}

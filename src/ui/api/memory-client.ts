@@ -38,7 +38,7 @@ const GROUPS = {
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
   mail: ["rules", "rule", "send", "inviteReply", "studioAdd"],
   capture: ["ask", "create", "undo"],
-  conversations: ["ask", "read", "entries", "send"],
+  conversations: ["ask", "read", "entries", "send", "overview", "organize"],
   outline: ["ask"],
 } as const satisfies CallLists;
 

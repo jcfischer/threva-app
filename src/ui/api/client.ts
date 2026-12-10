@@ -1,7 +1,7 @@
 import type { DeskView, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
-import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationWrittenResponse } from "./types";
+import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; message: string | null; status: number; body?: unknown };
@@ -69,9 +69,11 @@ const PATHS = {
   contract: "/api/desk/contract",
   conversationAsks: "/api/conversations/asks",
   conversations: "/api/conversations",
+  conversationOverview: "/api/conversations/overview",
 } as const;
 
 const ENTRY_PAGE = 200;
+export const OVERVIEW_PAGE = 25;
 
 const conversationPath = (id: string) => `${PATHS.conversations}/${encodeURIComponent(id)}`;
 
@@ -118,7 +120,17 @@ export interface ConversationCalls {
   read(id: string): Call<ConversationDetail>;
   entries(id: string, cursor?: string): Call<ConversationEntriesResponse>;
   send(id: string, text: string, inputId: RequestId): Call<ConversationInputResponse>;
+  overview(query: OverviewQuery): Call<OverviewPage>;
+  organize(id: string, change: OrganizeChange): Call<ConversationWrittenResponse>;
 }
+
+export interface OverviewQuery {
+  state: ConversationState;
+  q?: string;
+  cursor?: string;
+}
+
+export type OrganizeChange = Required<Pick<Organize, "pinned">> | Required<Pick<Organize, "state">>;
 
 export interface OutlineCalls {
   ask<T = Json>(body: Json, requestId: RequestId): Call<T>;
@@ -147,6 +159,7 @@ export interface DeskClient {
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
   const read = <T,>(path: string) => call<T>(fetchImpl, path);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
+  const patch = <T,>(path: string, body: unknown) => call<T>(fetchImpl, path, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const outline = () => read<MyDayRead>(PATHS.myDay);
   const change = (date: string, command: MyDayCommand, requestId: RequestId) => write<MyDayChange>(PATHS.myDay, { date, requestId, command });
   const list = () => read<StudioList>(PATHS.studio);
@@ -187,6 +200,8 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       read: (id) => read(conversationPath(id)),
       entries: (id, cursor) => read(`${conversationPath(id)}/entries?${new URLSearchParams({ limit: String(ENTRY_PAGE), ...(cursor ? { cursor } : {}) })}`),
       send: (id, text, inputId) => write(`${conversationPath(id)}/inputs`, { inputId, text, mode: "queue", transport: "web" }),
+      overview: ({ state, q, cursor }) => read(`${PATHS.conversationOverview}?${new URLSearchParams({ state, limit: String(OVERVIEW_PAGE), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) })}`),
+      organize: (id, change) => patch(conversationPath(id), change),
     },
     outline: {
       ask: (body, requestId) => write(PATHS.outlineAsk, { requestId, ...body }),

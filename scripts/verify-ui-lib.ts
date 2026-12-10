@@ -11,7 +11,7 @@ async function showsThreva(page: Page): Promise<void> {
   await page.getByRole("group", { name: "View" }).waitFor();
 }
 
-async function switchView(page: Page, name: "Day" | "Week" | "Everything"): Promise<void> {
+async function switchView(page: Page, name: "Day" | "Week" | "Everything" | "Conversations"): Promise<void> {
   const button = page.getByRole("group", { name: "View" }).getByRole("button", { name });
   await button.click();
   if ((await button.getAttribute("aria-pressed")) !== "true") throw new Error(`The ${name} button is not pressed after a click.`);
@@ -593,6 +593,58 @@ export const journeys = {
     await page.getByRole("group", { name: "View" }).waitFor();
     await shot("back");
   },
+  "conversations-list": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const word = `Quokka${Date.now()}`;
+    const question = `${word}: what is two plus two? Answer in one short sentence.`;
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await bar.fill(question);
+    const asked = page.waitForResponse(r => r.url().endsWith("/api/conversations/asks") && r.request().method() === "POST");
+    await page.getByRole("option", { name: `Ask the assistant: “${question}”`, exact: true }).click();
+    const ask = await asked;
+    if (!ask.ok()) throw new Error(`The ask was refused: ${await ask.text()}`);
+    const { conversation } = await ask.json() as { conversation: { id: string; title: string } };
+    await page.getByText("The conversation has started.", { exact: true }).waitFor();
+    await switchView(page, "Conversations");
+    const list = page.getByRole("region", { name: "Conversations", exact: true });
+    await loaded(page, "Loading your conversations…");
+    await shot("current");
+    const searched = page.waitForResponse(r => r.url().includes("/api/conversations/overview") && new URL(r.url()).searchParams.get("q") === word);
+    await list.getByRole("searchbox", { name: "Search conversations", exact: true }).fill(word);
+    const search = await searched;
+    if (!search.ok()) throw new Error(`The search was refused: ${await search.text()}`);
+    const row = list.locator(`.conversations-row[data-conversation="${conversation.id}"]`);
+    await row.waitFor();
+    if (await list.locator(".conversations-row").count() !== 1) throw new Error(`Searching for ${word} did not narrow the list to the new conversation.`);
+    await shot("found");
+    const screen = page.getByRole("region", { name: "Conversation", exact: true });
+    const organize = async (label: "Archive" | "Restore", state: "archived" | "current") => {
+      await row.click();
+      await screen.getByRole("heading", { level: 2, name: conversation.title }).waitFor();
+      const patched = page.waitForResponse(r => r.url().endsWith(`/api/conversations/${encodeURIComponent(conversation.id)}`) && r.request().method() === "PATCH");
+      await screen.getByRole("button", { name: label, exact: true }).click();
+      const change = await patched;
+      if (!change.ok()) throw new Error(`${label} was refused: ${await change.text()}`);
+      if (JSON.stringify(change.request().postDataJSON()) !== JSON.stringify({ state })) throw new Error(`${label} sent ${change.request().postData() ?? ""}`);
+      await screen.getByRole("button", { name: label === "Archive" ? "Restore" : "Archive", exact: true }).waitFor();
+      await shot(`${state}-screen`);
+      await screen.getByRole("button", { name: "Back", exact: true }).click();
+      if (await list.getByRole("searchbox", { name: "Search conversations", exact: true }).inputValue() !== word) throw new Error("Back lost the search.");
+    };
+    await organize("Archive", "archived");
+    await row.waitFor({ state: "detached" });
+    await list.getByText("No conversation matches.", { exact: true }).waitFor();
+    await shot("gone-from-current");
+    await list.getByRole("button", { name: "Archived", exact: true }).click();
+    await row.waitFor();
+    await shot("under-archived");
+    await organize("Restore", "current");
+    await row.waitFor({ state: "detached" });
+    await list.getByRole("button", { name: "Current", exact: true }).click();
+    await row.waitFor();
+    await shot("restored");
+  },
   "after-meeting": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -633,7 +685,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversations-list"]);
 
 export interface VerifyArgs {
   url: string;
