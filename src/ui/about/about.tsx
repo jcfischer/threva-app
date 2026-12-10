@@ -22,15 +22,15 @@ export function AboutPanel({ info = buildInfo }: { info?: BuildInfo }) {
   );
 }
 
-export function About({ info }: { info?: BuildInfo }) {
+export function AccountMenu({ info, onSettings }: { info?: BuildInfo; onSettings: () => void }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"menu" | "about" | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
     const onPointer = (event: MouseEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(null);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onPointer);
@@ -41,8 +41,12 @@ export function About({ info }: { info?: BuildInfo }) {
   }, [open]);
   return (
     <div className="about" ref={root}>
-      <button type="button" className="about-toggle" aria-expanded={open} onClick={() => { setOpen(value => !value); }}>{t("about.title")}</button>
-      {open && <AboutPanel info={info} />}
+      <button type="button" className="about-toggle" aria-expanded={open !== null} aria-controls="account-menu" onClick={() => { setOpen(value => (value ? null : "menu")); }}>{t("menu.account")}</button>
+      {open === "menu" && <div className="account-menu" id="account-menu" role="group" aria-label={t("menu.account")}>
+        <button type="button" onClick={() => { setOpen(null); onSettings(); }}>{t("menu.settings")}</button>
+        <button type="button" onClick={() => { setOpen("about"); }}>{t("about.title")}</button>
+      </div>}
+      {open === "about" && <AboutPanel info={info} />}
     </div>
   );
 }

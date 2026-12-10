@@ -55,6 +55,8 @@ The `mail-handoff` journey runs only when named. It hands a sample mail to the a
 
 The `mail-moves` journey runs only when named, because it writes to the stack. On the sample mail it marks the Invoice 1142 sender unimportant, trusts the flagged parcel mail and undoes that, moves the parcel mail to Spam and blocks its domain, and screenshots each receipt. The dev stack moves mail with a command that only answers `{}`, so nothing reaches a real mailbox.
 
+The `settings` journey runs only when named, because it writes to the stack. It opens Settings from the Account menu, adds and removes a VIP and an unimportant sender, switches the sample calendar off, checks that Today loses its sample meetings, and switches it back on. See `features/settings.md`.
+
 The `after-meeting` journey runs only when named. It permanently dismisses one served after-meeting card through Cortex, then reads the Desk from a fresh browser context to check persistence. Use an isolated stack with an eligible test meeting; seed a new meeting before repeating it.
 
 Property exploration with Bombadil clicks, types, scrolls and reloads at random and checks the properties in `explore/threva.ts` on every state:

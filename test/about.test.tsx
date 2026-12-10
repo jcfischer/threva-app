@@ -39,13 +39,14 @@ test("the panel is German in the German catalog", () => {
   expect(panel(none, "de")).toContain("Quelltext");
 });
 
-test("the header shows a quiet About button after the tagline", () => {
-  const html = renderToStaticMarkup(<Header />);
-  expect(html.indexOf("A place for the thread")).toBeLessThan(html.indexOf(">About<"));
+test("the header shows a quiet Account button after the tagline, closed", () => {
+  const html = renderToStaticMarkup(<Header onSettings={() => undefined} />);
+  expect(html.indexOf("A place for the thread")).toBeLessThan(html.indexOf(">Account<"));
   expect(html).toContain('class="about-toggle"');
   expect(html).not.toContain("about-panel");
+  expect(html).not.toContain(">About<");
 });
 
-test("the app shows the About button", () => {
-  expect(renderToStaticMarkup(<App />)).toContain(">About<");
+test("the app shows the Account button", () => {
+  expect(renderToStaticMarkup(<App />)).toContain(">Account<");
 });

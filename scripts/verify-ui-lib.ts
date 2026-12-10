@@ -17,6 +17,13 @@ async function switchView(page: Page, name: "Day" | "Week" | "Everything" | "Con
   if ((await button.getAttribute("aria-pressed")) !== "true") throw new Error(`The ${name} button is not pressed after a click.`);
 }
 
+async function openSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
+  await page.getByText("Loading…", { exact: true }).first().waitFor({ state: "hidden", timeout: 20_000 });
+}
+
 async function loaded(page: Page, loadingText: string): Promise<void> {
   await page.getByText(loadingText).waitFor({ state: "hidden", timeout: 20_000 });
 }
@@ -804,6 +811,64 @@ export const journeys = {
     await handoff.getByRole("alert").filter({ hasText: refusal.error ?? "" }).waitFor();
     await shot("approve-refused");
   },
+  settings: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const today = page.getByRole("region", { name: "Today", exact: true });
+    const meetings = ["Design review", "Budget call with Ada"];
+    for (const title of meetings) await today.getByText(title, { exact: true }).first().waitFor();
+    await shot("day-before");
+    const account = page.getByRole("button", { name: "Account", exact: true });
+    await account.click();
+    await page.getByRole("group", { name: "Account", exact: true }).getByRole("button", { name: "About", exact: true }).waitFor();
+    await shot("account-menu", { fullPage: false });
+    await account.click();
+    await openSettings(page);
+    await shot("settings");
+    const answered = async (method: string, path: string, click: () => Promise<void>) => {
+      const reply = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === method);
+      await click();
+      const response = await reply;
+      if (!response.ok()) throw new Error(`${method} ${path} answered ${response.status()}: ${await response.text()}`);
+      return response;
+    };
+    const sender = async (heading: string, path: string, address: string, label: string, name: string) => {
+      const section = page.getByRole("region", { name: heading, exact: true });
+      await section.getByRole("textbox", { name: "Address or @domain", exact: true }).fill(address);
+      await section.getByRole("textbox", { name: "Name (optional)", exact: true }).fill(label);
+      await answered("POST", path, () => section.getByRole("button", { name: "Add", exact: true }).click());
+      const remove = section.getByRole("button", { name: `Remove ${address}`, exact: true });
+      await remove.waitFor();
+      if (await section.getByRole("textbox", { name: "Address or @domain", exact: true }).inputValue()) throw new Error("The address field did not clear after Add.");
+      await shot(`${name}-added`);
+      const removed = await answered("DELETE", path, () => remove.click());
+      if (new URL(removed.url()).searchParams.get("address") !== address) throw new Error(`DELETE named ${removed.url()}`);
+      await remove.waitFor({ state: "hidden" });
+      await shot(`${name}-removed`);
+    };
+    await sender("VIPs", "/api/desk/vips", "probe@example.org", "Probe", "vip");
+    await sender("Unimportant senders", "/api/desk/unimportant", "@probe.example", "", "unimportant");
+
+    const calendars = page.getByRole("region", { name: "Calendars", exact: true });
+    const sample = calendars.getByRole("checkbox", { name: /^Show .+ \(calendar\)$/ }).first();
+    await sample.waitFor();
+    if (!(await sample.isChecked())) throw new Error("The sample calendar is off before the journey switched it.");
+    const off = await answered("PATCH", "/api/desk/calendars", () => sample.click());
+    const sent = off.request().postDataJSON() as Record<string, unknown>;
+    if (sent.enabled !== false || "color" in sent || "requestId" in sent) throw new Error(`Unexpected PATCH body ${JSON.stringify(sent)}`);
+    await calendars.getByRole("checkbox", { name: /^Show .+ \(calendar\)$/, checked: false }).first().waitFor();
+    await shot("calendar-off");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    for (const title of meetings) await today.getByText(title, { exact: true }).waitFor({ state: "hidden", timeout: 20_000 });
+    await shot("day-without-calendar");
+
+    await openSettings(page);
+    await answered("PATCH", "/api/desk/calendars", () => calendars.getByRole("checkbox", { name: /^Show .+ \(calendar\)$/ }).first().click());
+    await shot("calendar-on");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    for (const title of meetings) await today.getByText(title, { exact: true }).first().waitFor({ timeout: 20_000 });
+    await shot("day-after");
+  },
   "mail-moves": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -875,7 +940,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "mail-handoff", "mail-moves", "settings"]);
 
 export interface VerifyArgs {
   url: string;
