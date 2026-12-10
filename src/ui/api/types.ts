@@ -27,6 +27,7 @@ export type {
   ConversationEntry,
   ConversationInputResponse,
   ConversationMeta,
+  ConversationResponseUpdate,
   ConversationState,
   ConversationWrittenResponse,
   ExchangeLine,

@@ -567,7 +567,7 @@ export const journeys = {
     const screen = page.getByRole("region", { name: "Conversation", exact: true });
     await screen.getByRole("heading", { level: 2 }).waitFor();
     if (await page.locator(".wrap-body").isVisible()) throw new Error("The conversation screen did not replace the view.");
-    const answers = screen.locator(".conversation-msg.assistant");
+    const answers = screen.locator(".conversation-msg.assistant:not(.live)");
     const failures = screen.locator(".conversation-msg.failed");
     const answered = async (count: number) => {
       await answers.nth(count - 1).or(failures.first()).waitFor({ timeout: 240_000 });
@@ -592,6 +592,44 @@ export const journeys = {
     await screen.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("group", { name: "View" }).waitFor();
     await shot("back");
+  },
+  "conversation-stream": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const question = `Write about 300 words on why rivers meander, in four short paragraphs. (${Date.now()})`;
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await bar.fill(question);
+    const asked = page.waitForResponse(r => r.url().endsWith("/api/conversations/asks") && r.request().method() === "POST");
+    await page.getByRole("option", { name: `Ask the assistant: “${question}”`, exact: true }).click();
+    const ask = await asked;
+    if (!ask.ok()) throw new Error(`The ask was refused: ${await ask.text()}`);
+    const streamed = page.waitForResponse(r => /\/api\/conversations\/[^/]+\/stream$/.test(r.url()));
+    await page.getByRole("button", { name: "Open the conversation", exact: true }).click();
+    const stream = await streamed;
+    if (stream.status() !== 200) throw new Error(`The stream route answered ${stream.status()}.`);
+    if (!(stream.headers()["content-type"] ?? "").startsWith("text/event-stream")) throw new Error(`The stream route sent ${stream.headers()["content-type"] ?? "no content type"}.`);
+    const screen = page.getByRole("region", { name: "Conversation", exact: true });
+    await screen.getByRole("heading", { level: 2 }).waitFor();
+    const failures = screen.locator(".conversation-msg.failed");
+    const live = screen.locator(".conversation-msg.live");
+    const saved = screen.locator(".conversation-msg.assistant:not(.live)");
+    await screen.getByRole("status").filter({ hasText: / is working$/ }).or(live).waitFor({ timeout: 240_000 });
+    await shot("working");
+    const writing = live.locator(".conversation-answer").filter({ hasText: /\S/ });
+    await writing.or(saved.first()).or(failures.first()).waitFor({ timeout: 240_000 });
+    if (await failures.count()) throw new Error(`The assistant did not answer: ${await failures.first().textContent()}`);
+    if (!(await writing.count())) throw new Error("The saved answer arrived without live text before it.");
+    const label = await live.getByText(/, answering…$/).textContent();
+    const partial = (await live.locator(".conversation-answer").textContent()) ?? "";
+    if (!label || !partial.trim()) throw new Error("The live answer shows no label or no text.");
+    await shot("answering");
+    await saved.first().or(failures.first()).waitFor({ timeout: 240_000 });
+    if (await failures.count()) throw new Error(`The assistant did not answer: ${await failures.first().textContent()}`);
+    await live.waitFor({ state: "detached" });
+    const answer = (await saved.first().locator(".conversation-answer").textContent()) ?? "";
+    if (answer.length < partial.length) throw new Error("The saved answer is shorter than the live text it replaced.");
+    if (await saved.count() !== 1) throw new Error(`${await saved.count()} saved answers show for one question.`);
+    await shot("saved", { fullPage: true });
   },
   "conversations-list": async (page, shot) => {
     await showsThreva(page);
@@ -685,7 +723,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversations-list"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list"]);
 
 export interface VerifyArgs {
   url: string;

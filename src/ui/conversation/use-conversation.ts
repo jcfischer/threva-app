@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { DeskClient, OrganizeChange, Result } from "@desk/client";
 import type { ConversationDetail, ConversationEntry, SubmissionView } from "@desk/types";
 import { useDeskAct } from "../act/use-act";
+import { conversationStreamPath } from "@desk/client";
+import { EMPTY_STREAM, eventSource, parseUpdate, streamReducer, type OpenStream } from "./stream";
 
 export const BUSY_MS = 2_000;
 export const IDLE_MS = 15_000;
@@ -50,9 +52,10 @@ const signatureOf = (detail: ConversationDetail): string =>
 export const saidCount = (entries: readonly ConversationEntry[], text: string): number =>
   entries.filter((entry) => entry.role === "user" && entry.text === text).length;
 
-export function useConversation(client: DeskClient, id: string, schedule: Schedule = timeout) {
+export function useConversation(client: DeskClient, id: string, schedule: Schedule = timeout, openStream: OpenStream = eventSource) {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
-  const [entries, setEntries] = useState<ConversationEntry[]>([]);
+  const [stream, dispatch] = useReducer(streamReducer, EMPTY_STREAM);
+  const { entries } = stream;
   const [readError, setReadError] = useState<Failure>(null);
   const [sendError, setSendError] = useState<Failure>(null);
   const [sent, setSent] = useState<Sent[]>([]);
@@ -61,6 +64,25 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
   const kick = useRef<() => void>(() => { return; });
   const reads = useRef(0);
   const { act, busy: sending } = useDeskAct(() => { kick.current(); });
+
+  useEffect(() => {
+    dispatch({ type: "reset" });
+    let streaming = false;
+    const close = openStream(conversationStreamPath(id), {
+      update: (data) => {
+        const update = parseUpdate(data);
+        if (!update) return;
+        streaming = true;
+        dispatch({ type: "update", update });
+      },
+      lost: () => {
+        dispatch({ type: "lost" });
+        if (streaming) kick.current();
+        streaming = false;
+      },
+    });
+    return close;
+  }, [id, openStream]);
 
   useEffect(() => {
     const run = { live: true };
@@ -93,7 +115,7 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
       setDetail(next);
       if (list) {
         const recorded = list;
-        setEntries(recorded);
+        dispatch({ type: "history", entries: recorded });
         setSent((current) => current
           .map((item) => (item.since < mine ? { ...item, status: next.pending.find((p) => p.inputId === item.inputId)?.status ?? "done" } : item))
           .filter((item) => isPending(item.status) || saidCount(recorded, item.text) <= item.before));
@@ -149,5 +171,5 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
     kick.current();
   };
 
-  return { detail, entries, readError, sendError, sent, sending, send, retry, organize, organizing, organizeFailed };
+  return { detail, entries, live: stream.liveText === "" ? null : stream.liveText, working: stream.working && !stream.liveText, readError, sendError, sent, sending, send, retry, organize, organizing, organizeFailed };
 }

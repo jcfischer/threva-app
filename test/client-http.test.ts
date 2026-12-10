@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createClient, newRequestId, type DeskClient, type RequestId } from "@desk/client";
+import { conversationStreamPath, createClient, newRequestId, type DeskClient, type RequestId } from "@desk/client";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { cortexUrl } from "../src/cortex-origin";
 import { setup } from "../src/cli/setup";
@@ -200,6 +200,11 @@ test("both adapters expose only named calls", () => {
     expect("get" in client).toBe(false);
     expect("post" in client).toBe(false);
   }
+});
+
+test("the conversation stream path is the conversation's /stream, with the id encoded", () => {
+  expect(conversationStreamPath("c-1")).toBe("/api/conversations/c-1/stream");
+  expect(conversationStreamPath("a b/c")).toBe("/api/conversations/a%20b%2Fc/stream");
 });
 
 test("UI and test API paths stay in the client and HTTP contract test", () => {

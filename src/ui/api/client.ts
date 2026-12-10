@@ -77,6 +77,8 @@ export const OVERVIEW_PAGE = 25;
 
 const conversationPath = (id: string) => `${PATHS.conversations}/${encodeURIComponent(id)}`;
 
+export const conversationStreamPath = (id: string): string => `${conversationPath(id)}/stream`;
+
 type Json = Record<string, unknown>;
 type Call<T> = Promise<Result<T>>;
 type MailReply = "accept" | "decline" | "tentative" | (string & {});

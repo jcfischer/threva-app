@@ -4,6 +4,7 @@ import type { ConversationEntry, ConversationMeta } from "@desk/types";
 import { useI18n, type I18n } from "../i18n";
 import { Markdown } from "../markdown";
 import { isPending, saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
+import { eventSource, type OpenStream } from "./stream";
 
 const HIDDEN_KINDS = new Set([
   "cortex.tool-activity",
@@ -68,15 +69,16 @@ function Compose({ archived, sending, onSend }: { archived: boolean; sending: bo
   </div>;
 }
 
-export function ConversationScreen({ client, id, assistantName, onBack, schedule = timeout }: {
+export function ConversationScreen({ client, id, assistantName, onBack, schedule = timeout, openStream = eventSource }: {
   client: DeskClient;
   id: string;
   assistantName?: string | null;
   onBack: () => void;
   schedule?: Schedule;
+  openStream?: OpenStream;
 }) {
   const { t } = useI18n();
-  const c = useConversation(client, id, schedule);
+  const c = useConversation(client, id, schedule, openStream);
   const back = <div className="desk-bar"><button type="button" className="btn quiet" onClick={onBack}>{t("conversation.back")}</button></div>;
   const readAlert = c.readError ? <p className="faint" role="alert">{c.readError.message ?? t("conversation.unreadable")}</p> : null;
   if (!c.detail) {
@@ -111,13 +113,18 @@ export function ConversationScreen({ client, id, assistantName, onBack, schedule
     {c.organizeFailed && <p className="faint" role="alert">{t("conversation.unorganized")}</p>}
     {readAlert}
     <div className="conversation-stream">
-      {shown.length === 0 && c.sent.length === 0 && <p className="faint">{t("conversation.empty")}</p>}
+      {shown.length === 0 && c.sent.length === 0 && c.live === null && !c.working && <p className="faint">{t("conversation.empty")}</p>}
       {shown.map((line) => line.kind === "message"
         ? <MessageLine key={line.key} who={line.who} text={line.text} name={line.who === "you" ? you : name} />
         : <div key={line.key} className="conversation-msg failed">
             <span>{t("conversation.failed", { error: line.error })}</span>
             {line.id === retryable && <button type="button" className="btn" disabled={c.sending} onClick={() => { void c.retry(line.id); }}>{t("conversation.retry")}</button>}
           </div>)}
+      {c.live !== null && <article className="conversation-msg assistant live" aria-label={t("conversation.answering", { name })}>
+        <span className="faint">{t("conversation.answering", { name })}</span>
+        <div className="conversation-answer"><Markdown text={c.live} /></div>
+      </article>}
+      {c.working && <p className="faint conversation-working" role="status">{t("conversation.working", { name })}</p>}
       {c.sent.map(unsentLines)}
     </div>
     {archived && <p className="faint" role="status">{t("conversation.archived")}</p>}
