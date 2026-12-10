@@ -372,6 +372,8 @@ export const de: Messages = {
   "conversation.pending.queued": "In der Warteschlange, wartet auf die laufende Antwort",
   "conversation.pending.placed": "Wird bearbeitet",
   "conversation.failed": "Keine Antwort: {error}",
+  "conversation.answering": "{name} antwortet…",
+  "conversation.working": "{name} arbeitet",
   "conversation.retry": "Nochmals versuchen",
   "conversation.message": "Nachricht",
   "conversation.send": "Senden",

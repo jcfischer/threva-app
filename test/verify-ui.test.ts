@@ -30,6 +30,13 @@ describe("verify:ui arguments", () => {
     expect(parseArgs([], {})).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["conversations-list"]) } });
   });
 
+  test("runs the conversation-stream journey only when named, because it needs a model lane", () => {
+    const parsed = parseArgs(["conversation-stream"], {});
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.value.names).toEqual(["conversation-stream"]);
+    expect(parseArgs([], {})).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["conversation-stream"]) } });
+  });
+
   test("takes named journeys, a URL and an output directory", () => {
     const parsed = parseArgs(["everything", "--url", "http://x/", "--out", "o"], {});
     expect(parsed).toEqual({ ok: true, value: { url: "http://x/", out: "o", names: ["everything"] } });

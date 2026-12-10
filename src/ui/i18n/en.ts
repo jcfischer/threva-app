@@ -370,6 +370,8 @@ export const en = {
   "conversation.pending.queued": "Queued, waits for the current turn",
   "conversation.pending.placed": "Working on this",
   "conversation.failed": "No answer: {error}",
+  "conversation.answering": "{name}, answering…",
+  "conversation.working": "{name} is working",
   "conversation.retry": "Retry",
   "conversation.message": "Message",
   "conversation.send": "Send",

@@ -6,6 +6,8 @@ import { App } from "../src/ui/app";
 import type { Notifier } from "../src/ui/queue/notifier";
 import { ConversationScreen } from "../src/ui/conversation/screen";
 import { BUSY_MS, IDLE_MS, MAX_PAGES, type Schedule } from "../src/ui/conversation/use-conversation";
+import type { OpenStream, StreamHandlers } from "../src/ui/conversation/stream";
+import { conversationStreamPath } from "@desk/client";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { view } from "./fixtures/desk";
 import { answered, CONVERSATION_ID, detail, meta, said } from "./fixtures/conversation";
@@ -42,10 +44,40 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let clock: ReturnType<typeof manualClock>;
 
+function fakeStream() {
+  const opened: { path: string; handlers: StreamHandlers; closed: boolean }[] = [];
+  const open: OpenStream = (path, handlers) => {
+    const stream = { path, handlers, closed: false };
+    opened.push(stream);
+    return () => { stream.closed = true; };
+  };
+  const current = () => {
+    const stream = opened.at(-1);
+    if (!stream || stream.closed) throw new Error("No stream is open.");
+    return stream;
+  };
+  const send = async (data: unknown) => {
+    await act(async () => {
+      current().handlers.update(typeof data === "string" ? data : JSON.stringify(data));
+      await settle();
+    });
+  };
+  const lose = async () => {
+    await act(async () => {
+      current().handlers.lost();
+      await settle();
+    });
+  };
+  return { opened, open, send, lose };
+}
+
+let stream: ReturnType<typeof fakeStream>;
+
 beforeEach(() => {
   dom = mountDom();
   client = createMemoryClient();
   clock = manualClock();
+  stream = fakeStream();
 });
 afterEach(async () => {
   await dom.cleanup();
@@ -56,7 +88,7 @@ async function open(assistantName: string | null = "Ivy") {
   await act(async () => {
     dom.root.render(
       <I18nProvider value={createI18n("en")}>
-        <ConversationScreen client={client} id={CONVERSATION_ID} assistantName={assistantName} schedule={clock.schedule} onBack={() => { left += 1; }} />
+        <ConversationScreen client={client} id={CONVERSATION_ID} assistantName={assistantName} schedule={clock.schedule} openStream={stream.open} onBack={() => { left += 1; }} />
       </I18nProvider>,
     );
     await settle();
@@ -376,4 +408,85 @@ describe("leaving", () => {
       expect(viewButton().getAttribute("aria-pressed")).toBe("true");
     });
   }
+});
+
+describe("watching the answer as it is written", () => {
+  const live = () => dom.container.querySelector(".conversation-msg.live");
+  const working = () => dom.container.querySelector(".conversation-working");
+
+  async function asked() {
+    client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "1", status: "working" } }) });
+    seedEntries([said("1", "Explain server-sent events")]);
+    await open();
+  }
+
+  test("opens the conversation's stream on mount and closes it when the user leaves", async () => {
+    await asked();
+    expect(stream.opened.map((s) => s.path)).toEqual([conversationStreamPath(CONVERSATION_ID)]);
+    expect(stream.opened[0]?.closed).toBe(false);
+    await act(async () => { dom.root.render(<div />); });
+    expect(stream.opened[0]?.closed).toBe(true);
+  });
+
+  test("shows the working line until text arrives, then one growing answer rendered as markdown", async () => {
+    await asked();
+    await stream.send({ cursor: 1, generation: "g1", working: true, entries: [said("1", "Explain server-sent events")] });
+    expect(working()?.textContent).toBe("Ivy is working");
+    expect(working()?.getAttribute("role")).toBe("status");
+    expect(live()).toBeNull();
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "" });
+    expect(working()?.textContent).toBe("Ivy is working");
+    expect(live()).toBeNull();
+    await stream.send({ cursor: 1, generation: "g1", working: true, append: "They are **one-way**" });
+    await stream.send({ cursor: 1, generation: "g1", working: true, append: " pushes over HTTP." });
+    expect(working()).toBeNull();
+    expect(dom.container.querySelectorAll(".conversation-msg.live")).toHaveLength(1);
+    expect(live()?.getAttribute("aria-label")).toBe("Ivy, answering…");
+    expect(live()?.textContent).toBe("Ivy, answering…They are one-way pushes over HTTP.");
+    expect(live()?.querySelector("strong")?.textContent).toBe("one-way");
+    await stream.send({ cursor: 1, generation: "g2", working: true, append: "A new turn" });
+    expect(live()?.textContent).toBe("Ivy, answering…A new turn");
+  });
+
+  test("the saved answer replaces the live one and no text shows twice", async () => {
+    await asked();
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "They are one-way" });
+    await stream.send({ cursor: 2, generation: "g1", working: false, entries: [answered("2", "They are one-way pushes.")] });
+    expect(live()).toBeNull();
+    expect(messages()).toEqual(["YouExplain server-sent events", "IvyThey are one-way pushes."]);
+    await stream.send({ cursor: 2, generation: "g1", working: false, append: " pushes." });
+    expect(live()).toBeNull();
+    expect(text().split("They are one-way").length - 1).toBe(1);
+  });
+
+  test("a lost stream falls back to polling, and the next poll's saved answer replaces the live text", async () => {
+    await asked();
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "They are one-way" });
+    const reads = names().filter((name) => name === "conversations.read").length;
+    seedEntries([said("1", "Explain server-sent events"), answered("2", "They are one-way pushes.")]);
+    client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "2", status: "idle" } }) });
+    await stream.lose();
+    expect(names().filter((name) => name === "conversations.read").length).toBe(reads + 1);
+    expect(live()).toBeNull();
+    expect(messages()).toEqual(["YouExplain server-sent events", "IvyThey are one-way pushes."]);
+    expect(clock.waiting().map((job) => job.ms)).toEqual([IDLE_MS]);
+  });
+
+  test("an update that does not match is ignored and the last good state stays", async () => {
+    await asked();
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "They are one-way" });
+    await stream.send("not json");
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "Gone", append: "Also gone" });
+    await stream.send({ cursor: "1", generation: "g1", working: true, text: "Gone" });
+    expect(live()?.textContent).toBe("Ivy, answering…They are one-way");
+  });
+
+  test("polling goes on while the stream is open", async () => {
+    await asked();
+    await stream.send({ cursor: 1, generation: "g1", working: true, text: "They are" });
+    expect(clock.waiting().map((job) => job.ms)).toEqual([BUSY_MS]);
+    await clock.fire();
+    expect(names().filter((name) => name === "conversations.read")).toHaveLength(2);
+    expect(live()?.textContent).toBe("Ivy, answering…They are");
+  });
 });
