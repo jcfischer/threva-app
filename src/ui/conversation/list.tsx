@@ -65,6 +65,7 @@ export function ConversationsView({ client, assistantName, active, onOpen, sched
     </ul>}
     {overview.loaded && overview.rows.length === 0 && !overview.error && !overview.loading && <p className="faint">{t(empty)}</p>}
     {overview.loading && !overview.loaded && <p className="faint" role="status">{t("conversations.loading")}</p>}
+    {overview.olderFailed && <p className="faint" role="alert">{t("conversations.olderFailed")}</p>}
     {overview.next && !overview.loading && <button type="button" className="btn quiet conversations-more" onClick={() => { void overview.more(); }}>{t("conversations.more")}</button>}
   </section>;
 }

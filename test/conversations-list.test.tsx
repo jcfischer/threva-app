@@ -142,6 +142,21 @@ describe("the Conversations list", () => {
     expect(button("Show older")).toBeUndefined();
   });
 
+  test("a failed Show older keeps the rows, says so, and Show older asks for the same page again", async () => {
+    client.seed("conversations.overview", (query) => (query.cursor
+      ? { ok: false, message: "down", status: 503 }
+      : page([row({ id: "a", title: "One" })], "p2")));
+    await list();
+    await click("Show older");
+    expect(rowsShown().map((r) => r[0])).toEqual(["One"]);
+    expect(alert()).toBe("Older conversations could not be loaded. Press Show older to try again.");
+    client.seed("conversations.overview", page([row({ id: "b", title: "Two" })]));
+    await click("Show older");
+    expect(queries().at(-1)).toEqual({ state: "current", q: "", cursor: "p2" });
+    expect(alert()).toBeUndefined();
+    expect(rowsShown().map((r) => r[0])).toEqual(["One", "Two"]);
+  });
+
   test("Archived reads the archived shelf", async () => {
     client.seed("conversations.overview", page([]));
     await list();

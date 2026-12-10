@@ -392,6 +392,7 @@ export const en = {
   "conversations.stale": "The list could not be refreshed.",
   "conversations.retry": "Retry",
   "conversations.more": "Show older",
+  "conversations.olderFailed": "Older conversations could not be loaded. Press Show older to try again.",
   "conversations.pinned": "Pinned",
   "conversations.line": "{who}: {text}",
   "conversations.noMessages": "No messages yet",

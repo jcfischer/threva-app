@@ -394,6 +394,7 @@ export const de: Messages = {
   "conversations.stale": "Die Liste konnte nicht aktualisiert werden.",
   "conversations.retry": "Nochmals versuchen",
   "conversations.more": "Ältere zeigen",
+  "conversations.olderFailed": "Ältere Gespräche konnten nicht geladen werden. Drücke «Ältere zeigen», um es nochmals zu versuchen.",
   "conversations.pinned": "Angeheftet",
   "conversations.line": "{who}: {text}",
   "conversations.noMessages": "Noch keine Nachrichten",
