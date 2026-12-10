@@ -466,7 +466,7 @@ export const de: Messages = {
   "conversations.more": "Ältere zeigen",
   "conversations.olderFailed": "Ältere Gespräche konnten nicht geladen werden. Drücke «Ältere zeigen», um es nochmals zu versuchen.",
   "conversations.pinned": "Angeheftet",
-  "conversations.line": "{who}: {text}",
+  "conversations.who": "{who}: ",
   "conversations.noMessages": "Noch keine Nachrichten",
   "conversations.localOnly": "Nur lokal",
   "conversations.noMatch": "Kein Gespräch passt.",

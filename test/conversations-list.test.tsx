@@ -314,3 +314,51 @@ describe("in Threva", () => {
     expect(button("Restore")).toBeUndefined();
   });
 });
+
+
+describe("markdown in the Conversations list", () => {
+  const lineOf = async (text: string, match: OverviewRow["match"] = null) => {
+    client.seed("conversations.overview", (query) => page([row({ id: "a", title: "Budget" }, { who: "assistant", text }, query.q ? match : null)]));
+    await list();
+    return () => dom.container.querySelector(".conversations-line")!;
+  };
+
+  test("bold, code and italics render as elements and their marks are gone", async () => {
+    const line = (await lineOf("**Plan** for `today` and _more_"))();
+    expect(line.textContent).toBe("Ivy: Plan for today and more");
+    expect(line.querySelector("strong")?.textContent).toBe("Plan");
+    expect(line.querySelector("code")?.textContent).toBe("today");
+    expect(line.querySelector("em")?.textContent).toBe("more");
+    expect(line.textContent).not.toMatch(/[*_`]/);
+  });
+
+  test("a link shows its label as text, with no anchor inside the row's button", async () => {
+    const line = (await lineOf("Read [the docs](https://example.com) first."))();
+    expect(line.textContent).toBe("Ivy: Read the docs first.");
+    expect(dom.container.querySelector(".conversations-row a")).toBeNull();
+    expect(line.innerHTML).not.toContain("example.com");
+  });
+
+  test("headings, list markers and paragraphs collapse onto one line in the same row", async () => {
+    const line = (await lineOf("# Summary\n\n- one\n- **two**\n\nLast paragraph."))();
+    expect(line.textContent).toBe("Ivy: Summary one two Last paragraph.");
+    expect(line.querySelectorAll("br, p, ul, li, h4, h5, h6, div")).toHaveLength(0);
+    expect(line.querySelector("strong")?.textContent).toBe("two");
+    expect(rowsShown()[0]).toHaveLength(3);
+  });
+
+  test("a search match line renders the same way", async () => {
+    await lineOf("latest", { who: "principal", text: "the **hire** plan" });
+    await search("hire");
+    const line = dom.container.querySelector(".conversations-line")!;
+    expect(line.textContent).toBe("You: the hire plan");
+    expect(line.querySelector("strong")?.textContent).toBe("hire");
+  });
+
+  test("HTML and unbalanced marks show as written and inject nothing", async () => {
+    const line = (await lineOf("<script>alert(1)</script> and **open"))();
+    expect(line.textContent).toBe("Ivy: <script>alert(1)</script> and **open");
+    expect(dom.container.querySelector("script")).toBeNull();
+    expect(line.querySelector("strong")).toBeNull();
+  });
+});

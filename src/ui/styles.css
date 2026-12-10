@@ -337,6 +337,7 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .conversations-row strong{overflow-wrap:anywhere}
 .conversations-pin{color:var(--accent)}
 .conversations-line{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-line code{font-family:var(--mono);font-size:.92em}
 .conversations-more{align-self:flex-start}
 .conversation-stream{display:flex;flex-direction:column;gap:12px}
 .conversation-msg{display:flex;flex-direction:column;gap:4px;border-radius:10px;padding:10px 14px;min-width:0}

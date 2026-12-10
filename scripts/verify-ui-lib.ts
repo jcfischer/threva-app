@@ -690,6 +690,49 @@ export const journeys = {
     await row.waitFor();
     await shot("restored");
   },
+  "conversations-markdown": async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const word = `Wombat${Date.now()}`;
+    const question = `${word}: reply with exactly this line and nothing else: **Plan** for \`today\`, see [the docs](https://example.com)`;
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await bar.fill(question);
+    const asked = page.waitForResponse(r => r.url().endsWith("/api/conversations/asks") && r.request().method() === "POST");
+    await page.getByRole("option", { name: `Ask the assistant: “${question}”`, exact: true }).click();
+    const ask = await asked;
+    if (!ask.ok()) throw new Error(`The ask was refused: ${await ask.text()}`);
+    const { conversation } = await ask.json() as { conversation: { id: string } };
+    await page.getByRole("button", { name: "Open the conversation", exact: true }).click();
+    const screen = page.getByRole("region", { name: "Conversation", exact: true });
+    const failures = screen.locator(".conversation-msg.failed");
+    await screen.locator(".conversation-msg.assistant:not(.live)").first().or(failures.first()).waitFor({ timeout: 240_000 });
+    if (await failures.count()) throw new Error(`The assistant did not answer: ${await failures.first().textContent()}`);
+    await screen.getByRole("button", { name: "Back", exact: true }).click();
+    await switchView(page, "Conversations");
+    const list = page.getByRole("region", { name: "Conversations", exact: true });
+    await loaded(page, "Loading your conversations…");
+    const row = list.locator(`.conversations-row[data-conversation="${conversation.id}"]`);
+    const line = row.locator(".conversations-line");
+    const rendered = async (who: "assistant" | "you") => {
+      await row.waitFor();
+      const text = (await line.textContent()) ?? "";
+      if ((who === "you") !== text.startsWith("You: ")) throw new Error(`The row shows the wrong line for the ${who}: ${text}`);
+      if (/\*\*|\]\(|`/.test(text)) throw new Error(`The row shows raw markdown: ${text}`);
+      if ((await line.locator("strong").textContent()) !== "Plan" || (await line.locator("code").textContent()) !== "today") throw new Error(`The row does not show Plan in bold and today as code: ${await line.innerHTML()}`);
+      if (!text.includes("see the docs") || await row.locator("a").count()) throw new Error(`The link is not plain label text: ${await line.innerHTML()}`);
+      const box = await line.boundingBox();
+      if (!box || box.height > 30) throw new Error(`The line is not one line: ${JSON.stringify(box)}`);
+    };
+    await rendered("assistant");
+    await shot("latest-answer");
+    const searched = page.waitForResponse(r => r.url().includes("/api/conversations/overview") && new URL(r.url()).searchParams.get("q") === word);
+    await list.getByRole("searchbox", { name: "Search conversations", exact: true }).fill(word);
+    const search = await searched;
+    if (!search.ok()) throw new Error(`The search was refused: ${await search.text()}`);
+    await row.waitFor();
+    await rendered("you");
+    await shot("search-match");
+  },
   "after-meeting": async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1137,7 +1180,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;
