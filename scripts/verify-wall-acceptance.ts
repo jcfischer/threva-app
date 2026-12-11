@@ -58,7 +58,24 @@ export const wallAcceptance: Journey = async (day, shot) => {
     const button = (name: string) => wall.getByRole("button", { name, exact: true });
     const panels = async () => {
       for (const [name, text] of [["Needs you", sample.question], ["Now", sample.choice], ["Coming up", sample.meeting]]) {
-        await wall.getByRole("region", { name, exact: true }).getByText(text, { exact: true }).waitFor({ timeout: 5000 });
+        const title = wall.getByRole("region", { name, exact: true }).getByText(text, { exact: true });
+        await title.waitFor({ timeout: 5000 });
+        if (sample !== updated) continue;
+        const fits = await title.evaluate(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const lines = [...range.getClientRects()];
+          if (new Set(lines.map(line => line.top)).size < 2) return false;
+          for (let box: Element | null = element; box; box = box.parentElement) {
+            const bounds = box.getBoundingClientRect();
+            if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
+              lines.some(line => line.top < bounds.top - 1 || line.bottom > bounds.bottom + 1 ||
+                line.left < bounds.left - 1 || line.right > bounds.right + 1)) return false;
+            if (box.matches(".wall-panel")) return true;
+          }
+          return false;
+        });
+        if (!fits) throw new Error(`${name} title did not wrap within its panel at ${width}.`);
       }
     };
     try {
@@ -73,7 +90,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
       await wall.clock.fastForward(POLL_MS + 1000);
       await panels();
       if (await wall.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1 ||
-        [...document.querySelectorAll(".wall-panel")].some(panel => panel.scrollWidth > panel.clientWidth + 1))) {
+        document.documentElement.scrollWidth > innerWidth + 1)) {
         throw new Error(`Long panel titles overflow at ${width}`);
       }
       await capture("updated");
