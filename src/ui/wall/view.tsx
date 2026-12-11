@@ -4,22 +4,32 @@ import { useI18n } from "../i18n";
 
 const PANELS = ["needs", "now", "next"] as const;
 
-export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused" }> }) {
-  const { t, time, date } = useI18n();
-  const surface = useRef<HTMLElement>(null);
+function WallClock() {
+  const { time, date } = useI18n();
   const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => { setNow(new Date()); }, 1000);
+    return () => { clearInterval(timer); };
+  }, []);
+  return <div className="wall-clock">
+    <time dateTime={now.toISOString()}>{time(now)}</time>
+    <p>{date(now)}</p>
+  </div>;
+}
+
+export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused" }> }) {
+  const { t } = useI18n();
+  const surface = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
   const [fullscreenFailed, setFullscreenFailed] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => { setNow(new Date()); }, 1000);
     setFullscreenAvailable(document.fullscreenEnabled &&
       typeof surface.current?.requestFullscreen === "function" && typeof document.exitFullscreen === "function");
     const changed = () => { setFullscreen(document.fullscreenElement === surface.current); };
     document.addEventListener("fullscreenchange", changed);
     return () => {
-      clearInterval(timer);
       document.removeEventListener("fullscreenchange", changed);
     };
   }, []);
@@ -42,10 +52,7 @@ export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused"
         <h1>{t("wall.title")}</h1>
         <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>
       </div>
-      <div className="wall-clock">
-        <time dateTime={now.toISOString()}>{time(now)}</time>
-        <p>{date(now)}</p>
-      </div>
+      <WallClock />
       <div className="wall-fullscreen">
         <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
         {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
