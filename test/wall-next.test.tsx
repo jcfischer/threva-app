@@ -20,19 +20,28 @@ const i18n = createI18n("en");
 function mountComingUp(start: number) {
   const dom = mountDom();
   const clock = spyOn(Date, "now").mockReturnValue(start);
-  const callbacks = new Set<() => void>();
-  const interval = globalThis.setInterval;
-  const timers = spyOn(globalThis, "setInterval").mockImplementation(((tick: () => void, ms: number) => {
-    callbacks.add(tick);
-    return interval(tick, ms);
-  }) as typeof setInterval);
+  const callbacks = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const timeout = globalThis.setTimeout;
+  const clear = globalThis.clearTimeout;
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((tick: () => void, ms: number) => {
+    const id = timeout(tick, ms);
+    callbacks.set(id, tick);
+    return id;
+  }) as typeof setTimeout);
+  const cancelled = spyOn(globalThis, "clearTimeout").mockImplementation(id => {
+    if (id) callbacks.delete(id as ReturnType<typeof setTimeout>);
+    clear(id as ReturnType<typeof setTimeout>);
+  });
   return {
     render: (desk: Desk) => act(async () => dom.root.render(
       <I18nProvider value={i18n}><WallNext desk={desk} /></I18nProvider>,
     )),
     setTime: (now: number) => act(async () => {
       clock.mockReturnValue(now);
-      callbacks.forEach(tick => tick());
+      for (const [id, tick] of [...callbacks]) {
+        clearTimeout(id);
+        tick();
+      }
     }),
     rows: () => [...dom.container.querySelectorAll(".wall-next-row")],
     content: () => dom.container.textContent ?? "",
@@ -42,6 +51,7 @@ function mountComingUp(start: number) {
       } finally {
         clock.mockRestore();
         timers.mockRestore();
+        cancelled.mockRestore();
       }
     },
   };

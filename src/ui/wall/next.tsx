@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { localDate } from "../day/earlier";
-import { buildTimeline, clockAt } from "../day/timeline";
+import { buildTimeline, clockAt, MIN_FREE_MS } from "../day/timeline";
 import { useI18n } from "../i18n";
 import type { useWallData } from "./use-wall-data";
 
@@ -11,13 +11,20 @@ export function WallNext({ desk }: { desk: ReturnType<typeof useWallData>["desk"
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = () => { setNow(Date.now()); };
-    const timer = setInterval(tick, 1000);
+    let next = now - now % 60_000 + 60_000;
+    for (const event of desk.data?.today ?? []) {
+      if (event.kind !== "meeting" || !event.end) continue;
+      for (const at of [event.at - MIN_FREE_MS + 1, event.at, event.end]) {
+        if (at > now && at < next) next = at;
+      }
+    }
+    const timer = setTimeout(tick, Math.max(0, next - Date.now()));
     document.addEventListener("visibilitychange", tick);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [desk, now]);
 
   if (desk.status === "unavailable") return <p className="wall-next-note">{t("wall.next.unavailable")}</p>;
   if (desk.status !== "ready" || localDate(desk.lastSuccess) !== localDate(now)) {

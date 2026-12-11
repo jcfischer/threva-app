@@ -212,6 +212,21 @@ test("the Wall skips polling while hidden and refreshes when visible", async () 
   }
 });
 
+test("Desk rejects a previous-day response even before the rollover tick", async () => {
+  const wall = mountWall(new Date(2026, 10, 17, 23, 59, 59, 800).getTime());
+  const yesterday = Promise.withResolvers<ReplyOf<"desk">>();
+  wall.client.seed("desk", () => yesterday.promise);
+  try {
+    await wall.mount();
+    wall.clock.sleep(300);
+    await act(async () => yesterday.resolve(desk("Yesterday")));
+    expect(wall.read().desk.status).toBe("unavailable");
+    expect(wall.read().desk.lastSuccess).toBeNull();
+  } finally {
+    await wall.cleanup();
+  }
+});
+
 test("an unfinished Desk read from yesterday cannot replace today’s calendar", async () => {
   const wall = mountWall(new Date(2026, 10, 17, 23, 59, 57).getTime());
   const yesterday = Promise.withResolvers<ReplyOf<"desk">>();

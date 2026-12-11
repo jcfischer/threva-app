@@ -254,6 +254,11 @@ export const journeys = {
     await widget.getByRole("listitem").first().getByText(en["wall.next.free"], { exact: true }).waitFor();
     await widget.getByText(following, { exact: true }).waitFor();
     await shot("meeting-ended");
+    await page.clock.fastForward(30 * minute);
+    const current = widget.getByRole("listitem").first();
+    await current.getByText(following, { exact: true }).waitFor();
+    await current.getByText(en["day.now"], { exact: true }).waitFor();
+    await shot("next-meeting-started");
   },
   "wall-refresh": async (page, shot) => {
     await showsThreva(page);
