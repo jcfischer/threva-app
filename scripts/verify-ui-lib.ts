@@ -3,6 +3,8 @@ import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/a
 import type { Page } from "playwright-core";
 import { en } from "../src/ui/i18n/en";
 import { item, studio, thread, view } from "../test/fixtures/desk";
+import { POLL_MS } from "../src/ui/queue/use-desk";
+import { CHOICE_CONTEXT, FIRST_CHOICE, LONG_CHOICE, wallDay } from "../test/fixtures/wall-now";
 
 export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
 export type Journey = (page: Page, shot: Shot) => Promise<void>;
@@ -232,6 +234,43 @@ export const journeys = {
     await page.getByRole("button", { name: "Reveal", exact: true }).click();
     await fresh;
     await ready("desk").waitFor();
+  },
+  "wall-now": async (page, shot) => {
+    await showsThreva(page);
+    const at = Date.now();
+    await page.clock.install({ time: at });
+    let snapshot = wallDay(at, { kind: "manual", id: "invite" });
+    await page.route("**/api/desk/my-day", route => route.fulfill({ json: snapshot }));
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const now = page.getByRole("region", { name: en["wall.panel.now"], exact: true });
+    const title = (name: string) => now.getByRole("heading", { level: 3, name, exact: true });
+    await title(FIRST_CHOICE).waitFor();
+    await shot("chosen");
+    snapshot = wallDay(at, { kind: "manual", id: "review" }, 2);
+    await page.clock.fastForward(POLL_MS);
+    await title(LONG_CHOICE).waitFor();
+    await now.getByText(CHOICE_CONTEXT, { exact: true }).waitFor();
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await title(LONG_CHOICE).evaluate(heading => {
+        const panel = heading.closest("section");
+        return panel && panel.scrollWidth <= panel.clientWidth && heading.scrollWidth <= heading.clientWidth;
+      });
+      if (!fits) throw new Error(`The chosen title overflows Now at ${width}px.`);
+      await shot(`long-title-${width}`);
+    }
+
+    snapshot = wallDay(at, { kind: "automatic" }, 3);
+    await page.clock.fastForward(POLL_MS);
+    await now.getByText(en["wall.now.empty"], { exact: true }).waitFor();
+    if (await now.getByRole("heading", { level: 3 }).count()) throw new Error("Clearing the choice left a title in Now.");
+    await shot("cleared");
+
+    snapshot = wallDay(at, { kind: "manual", id: "missing" }, 4);
+    await page.clock.fastForward(POLL_MS);
+    await now.getByText(en["wall.now.unavailable"], { exact: true }).waitFor();
+    if (await now.getByRole("heading", { level: 3 }).count()) throw new Error("An unresolved choice left a title in Now.");
+    await shot("unresolved");
   },
   search: async (page, shot) => {
     await showsThreva(page);
@@ -1384,7 +1423,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

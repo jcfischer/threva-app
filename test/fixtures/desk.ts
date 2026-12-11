@@ -41,8 +41,8 @@ export const OPEN_NOW = {
   next: { kind: "none", reason: { code: "day.no-task" } },
 } as const satisfies MyDayRead["now"];
 
-export function served(outline: MyDayOutline, extra: Partial<Pick<MyDayRead, "work" | "now">> = {}): MyDayRead {
-  return { work: { confirmedIds: [], selection: { kind: "automatic" } }, now: OPEN_NOW, ...outline, ...extra };
+export function served(outline: MyDayOutline, extra: Partial<Pick<MyDayRead, "work" | "now" | "items">> = {}): MyDayRead {
+  return { work: { confirmedIds: [], selection: { kind: "automatic" } }, now: OPEN_NOW, items: [], ...outline, ...extra };
 }
 
 export function seededApp(client: MemoryClient, {
