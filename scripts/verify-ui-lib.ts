@@ -104,6 +104,15 @@ export const journeys = {
     await needs.waitFor();
     if (!(await hide.evaluate(element => document.activeElement === element))) throw new Error("Hide did not receive focus.");
     await shot("revealed");
+    await hide.focus();
+    await page.keyboard.down("Enter");
+    await checkCurtain();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (!(await reveal.isVisible())) throw new Error("Holding Enter revealed the hidden Wall.");
+    await checkCurtain();
+    await reveal.press("Enter");
+    await needs.waitFor();
   },
   search: async (page, shot) => {
     await showsThreva(page);

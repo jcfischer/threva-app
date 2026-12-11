@@ -131,6 +131,21 @@ test("Wall hides without storage and holds that state during startup changes", a
   expect(dom.container.querySelector("[role=status]")?.textContent).toBe(t("wall.connection.ready"));
 });
 
+test("Reveal warns when the browser cannot forget the hidden preference", async () => {
+  const client = createMemoryClient();
+  seededApp(client);
+  await open(client);
+  await key();
+  expectCurtain();
+  Object.defineProperty(window, "sessionStorage", {
+    configurable: true,
+    value: { removeItem() { throw new Error("Storage denied"); } },
+  });
+  await click(button(t("wall.privacy.reveal")));
+  expect(dom.container.querySelector("header")).toBeTruthy();
+  expect(dom.container.textContent).toContain(t("wall.privacy.storage"));
+});
+
 test("typing p in Day leaves its card and draft intact", async () => {
   const browser = window as unknown as HappyWindow;
   browser.happyDOM.setURL("http://localhost:8790/");

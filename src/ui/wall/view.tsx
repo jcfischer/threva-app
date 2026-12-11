@@ -100,16 +100,22 @@ export function Wall({ startup }: { startup: Startup }) {
     }
   }
 
+  const storageNotice = !privacySaved && <p role="status">{t("wall.privacy.storage")}</p>;
   const hide = <button type="button" className="btn" ref={privacyControl} aria-keyshortcuts="P" onClick={() => { changePrivacy(true); }}>{t("wall.privacy.hide")}</button>;
 
   return <main className="wall" ref={surface}>
     {hidden ? <div className="wall-curtain">
       <h1>{hiddenTitle}</h1>
-      <button type="button" className="btn" ref={privacyControl} onClick={() => { changePrivacy(false); }}>{t("wall.privacy.reveal")}</button>
-      {!privacySaved && <p role="status">{t("wall.privacy.storage")}</p>}
+      <button type="button" className="btn" ref={privacyControl}
+        onKeyDown={event => {
+          if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+        }}
+        onClick={() => { changePrivacy(false); }}>{t("wall.privacy.reveal")}</button>
+      {storageNotice}
     </div> : startup.state === "refused" ? <div>
       <p className="wall-status" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p>
       {hide}
+      {storageNotice}
     </div> : <>
       <header className="wall-header">
         <div>
@@ -120,6 +126,7 @@ export function Wall({ startup }: { startup: Startup }) {
         <div className="wall-fullscreen">
           {hide}
           <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
+          {storageNotice}
           {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
         </div>
       </header>
