@@ -36,9 +36,19 @@ test("Needs you shows the first three Day attention titles and the remaining cou
   try {
     await wall.mount();
     expect(wall.titles()).toEqual([DECISION.title, HANDOFF.title, lower.title]);
-    expect(wall.panel().textContent).toContain("+1 more");
+    expect(wall.panel().textContent).toContain("Show 1 more");
     expect(wall.panel().textContent).not.toMatch(/Private decision body|Ordinary mail|Question quiet/);
-    expect(wall.panel().querySelector("button, a")).toBeNull();
+    const toggle = wall.panel().querySelector("button")!;
+    await act(async () => toggle.click());
+    expect(wall.titles()).toEqual([DECISION.title, HANDOFF.title, lower.title, WAITING.question]);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const links = [...wall.panel().querySelectorAll("a")];
+    expect(links.map(link => new URLSearchParams(link.hash.slice(1)).get("key"))).toEqual([
+      "i:decision", "i:handoff", "i:handoff-2", "t:waiting",
+    ]);
+    expect(links.every(link => link.target === "_blank" && link.rel === "noopener")).toBe(true);
+    await act(async () => toggle.click());
+    expect(wall.titles()).toHaveLength(3);
   } finally {
     await wall.cleanup();
   }
@@ -79,5 +89,24 @@ test("Needs you keeps available items and withholds the empty state through part
   } finally {
     clock.mockRestore();
     await wall.cleanup();
+  }
+});
+
+test("an attention link opens the exact card even behind another item, and a missing key never opens a substitute", async () => {
+  const dom = mountDom();
+  const browser = window as unknown as HappyWindow;
+  const client = createMemoryClient();
+  const other = item({ ...DECISION, key: "item #2 & +", title: "Second decision" });
+  seededApp(client, { desk: view({ items: [DECISION, other] }) });
+  try {
+    for (const key of [other.key, "removed"]) {
+      browser.happyDOM.setURL("http://localhost/?view=attention#" + new URLSearchParams({ key: "i:" + key }).toString());
+      await act(async () => dom.root.render(<App key={key} client={client} />));
+      expect(dom.container.querySelector(".cards .q")?.textContent).toBe(key === other.key ? other.title : undefined);
+      if (key === "removed") expect(dom.container.textContent).toContain(en["wall.attention.gone"]);
+    }
+    expect(client.calls.every(call => ["contract", "desk", "myDay", "studio"].includes(call.name))).toBe(true);
+  } finally {
+    await dom.cleanup();
   }
 });

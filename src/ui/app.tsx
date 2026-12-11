@@ -19,6 +19,7 @@ import { ConversationScreen } from "./conversation/screen";
 import { ConversationsView } from "./conversation/list";
 import { browserNotifier, interruptionWatcher, type Notifier } from "./queue/notifier";
 import { NotifyControl } from "./day/notify-control";
+import { AttentionItem } from "./wall/attention-item";
 import { Wall } from "./wall/view";
 
 const VIEWS = ["day", "week", "everything", "conversations"] as const;
@@ -53,6 +54,9 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   }
   if (startup.state === "refused") {
     return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
+  }
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "attention") {
+    return <AttentionItem client={api} startup={startup} entryKey={new URLSearchParams(window.location.hash.slice(1)).get("key")} />;
   }
   return <Workspace api={api} startup={startup} givenNotifier={givenNotifier} />;
 }

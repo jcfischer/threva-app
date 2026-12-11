@@ -7,19 +7,21 @@ export function WallNow({ myDay }: { myDay: ReturnType<typeof useWallData>["myDa
     return <p className="wall-now-state">{t(myDay.status === "checking" ? "wall.now.checking" : "wall.now.offline")}</p>;
   }
 
-  const { selection } = myDay.data.work;
-  if (selection.kind === "automatic") {
-    return <p className="wall-now-state">{t("wall.now.empty")}</p>;
-  }
-
+  const { items, now: { next }, work: { selection } } = myDay.data;
+  const automatic = selection.kind === "automatic";
+  const suggested = automatic && next.kind !== "none" ? next : null;
   const current = selection.kind === "manual"
-    ? myDay.data.items.find(item => item.task.id === selection.id)
-    : undefined;
-  if (!current) return <p className="wall-now-state">{t("wall.now.unavailable")}</p>;
+    ? items.find(item => item.task.id === selection.id)
+    : suggested?.item;
+  if (!current) {
+    return <p className="wall-now-state">{t(automatic ? "wall.now.empty" : "wall.now.unavailable")}</p>;
+  }
 
   const context = [current.areaTitle, ...current.path].filter(Boolean).join(" · ");
   return <>
+    {suggested && <p className="wall-now-state">{t("wall.now.suggested")}</p>}
     <h3 className="wall-now-title">{current.task.title}</h3>
     {context && <p className="wall-now-context">{context}</p>}
+    {suggested?.kind === "unverified" && <p className="wall-now-state">{t("wall.now.calendarUnknown")}</p>}
   </>;
 }
