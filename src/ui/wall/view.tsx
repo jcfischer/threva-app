@@ -1,8 +1,10 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
+import { WallAttention } from "./attention";
 import { WallData } from "./data";
+import { useWallData, type WallReadings } from "./use-wall-data";
 
 const PRIVACY_KEY = "threva.wall.hidden";
 
@@ -27,8 +29,6 @@ function storeHidden(hidden: boolean) {
     return false;
   }
 }
-
-const PANELS = ["needs", "now", "next"] as const;
 
 function WallClock() {
   const { time, date } = useI18n();
@@ -109,6 +109,13 @@ export function Wall({ client, startup }: { client: DeskClient; startup: Startup
   const storageNotice = !privacySaved && <p role="status">{t("wall.privacy.storage")}</p>;
   const hide = <button type="button" className="btn" ref={privacyControl} aria-keyshortcuts="P" onKeyDown={preventRepeatedActivation} onClick={() => { changePrivacy(true); }}>{t("wall.privacy.hide")}</button>;
 
+  const controls = <div className="wall-fullscreen">
+    {hide}
+    <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
+    {storageNotice}
+    {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
+  </div>;
+
   return <main className="wall" ref={surface}>
     {hidden ? <div className="wall-curtain">
       <h1>{hiddenTitle}</h1>
@@ -120,26 +127,43 @@ export function Wall({ client, startup }: { client: DeskClient; startup: Startup
       <p className="wall-status" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p>
       {hide}
       {storageNotice}
-    </div> : <>
-      <header className="wall-header">
-        <div>
-          <h1>{t("wall.title")}</h1>
-          {startup.state === "ready" ? <WallData client={client} />
-            : <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>}
-        </div>
-        <WallClock />
-        <div className="wall-fullscreen">
-          {hide}
-          <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
-          {storageNotice}
-          {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
-        </div>
-      </header>
-      <div className="wall-panels">
-        {PANELS.map(panel => <section className="wall-panel" key={panel} aria-labelledby={`wall-${panel}`}>
-          <h2 id={`wall-${panel}`}>{t(`wall.panel.${panel}`)}</h2>
-        </section>)}
-      </div>
-    </>}
+    </div> : startup.state === "ready" ? <WallContent client={client} controls={controls} />
+      : <WallLayout controls={controls} status={<p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>} />}
   </main>;
+}
+
+function WallContent({ client, controls }: { client: DeskClient; controls: ReactNode }) {
+  const data = useWallData(client);
+  return <WallLayout controls={controls} status={<WallData data={data} />} data={data} />;
+}
+
+function WallLayout({ controls, status, data }: { controls: ReactNode; status: ReactNode; data?: WallReadings }) {
+  const { t } = useI18n();
+  return <>
+    <header className="wall-header">
+      <div>
+        <h1>{t("wall.title")}</h1>
+        {status}
+      </div>
+      <WallClock />
+      {controls}
+    </header>
+    <WallPanels data={data} />
+  </>;
+}
+
+function WallPanels({ data }: { data?: WallReadings }) {
+  const { t } = useI18n();
+  return <div className="wall-panels">
+    <section className="wall-panel" aria-labelledby="wall-needs">
+      <h2 id="wall-needs">{t("wall.panel.needs")}</h2>
+      {data && <WallAttention data={data} />}
+    </section>
+    <section className="wall-panel" aria-labelledby="wall-now">
+      <h2 id="wall-now">{t("wall.panel.now")}</h2>
+    </section>
+    <section className="wall-panel" aria-labelledby="wall-next">
+      <h2 id="wall-next">{t("wall.panel.next")}</h2>
+    </section>
+  </div>;
 }

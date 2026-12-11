@@ -1,12 +1,10 @@
-import type { DeskClient } from "@desk/client";
 import { useI18n } from "../i18n";
-import { useWallData } from "./use-wall-data";
+import type { WallReadings } from "./use-wall-data";
 
 const SOURCES = ["desk", "studio", "myDay"] as const;
 
-export function WallData({ client }: { client: DeskClient }) {
+export function WallData({ data }: { data: WallReadings }) {
   const { t, time } = useI18n();
-  const data = useWallData(client);
   return <div>
     {SOURCES.map(source => {
       const read = data[source];

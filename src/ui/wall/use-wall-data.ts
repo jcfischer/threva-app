@@ -121,3 +121,5 @@ export function useWallData(client: DeskClient) {
 
   return { desk, studio, myDay };
 }
+
+export type WallReadings = ReturnType<typeof useWallData>;

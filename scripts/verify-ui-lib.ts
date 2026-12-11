@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
 import type { Page } from "playwright-core";
 import { en } from "../src/ui/i18n/en";
+import { item, studio, thread, view } from "../test/fixtures/desk";
 
 export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
 export type Journey = (page: Page, shot: Shot) => Promise<void>;
@@ -122,6 +123,75 @@ export const journeys = {
     await page.keyboard.up("Enter");
     if (!(await hide.isVisible())) throw new Error("Holding Enter hid Wall again.");
     await needs.waitFor();
+  },
+  "wall-attention": async (page, shot) => {
+    const decision = item({ key: "venue", kind: "decision", title: "Confirm the venue" });
+    const handoff = item({
+      key: "draft-reply", kind: "mail-handoff",
+      title: "Review the draft reply about the proposed workshop dates and accessibility requirements",
+      detail: { summary: "Synthetic handoff body", links: [] },
+    });
+    const waiting = { ...thread("agenda", true), question: "Which topics go on the workshop agenda?" };
+    const next = { ...thread("plan", true), question: "Who will lead the next planning session?" };
+    const quiet = { ...thread("quiet", false), question: "A thread that can wait" };
+    let items = [handoff, decision];
+    let topics = studio(waiting, next, quiet);
+    let blockStudio = false;
+
+    await page.route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
+    await page.route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
+    await page.reload();
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    await page.getByText(decision.title, { exact: true }).waitFor();
+    const dayThen = page.locator(".nextline");
+    await dayThen.getByRole("button", { name: next.question, exact: true }).waitFor();
+    const dayOrder = [decision.title, ...(await dayThen.getByRole("button").allTextContents())];
+    if (dayOrder.join("|") !== [decision.title, handoff.title, waiting.question, next.question].join("|")) {
+      throw new Error(`Day showed an unexpected queue: ${dayOrder.join(", ")}.`);
+    }
+
+    await page.clock.install();
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const panel = page.getByRole("region", { name: en["wall.panel.needs"], exact: true });
+    const titles = panel.getByRole("listitem");
+    const empty = panel.getByText(en["wall.attention.empty"], { exact: true });
+    const partial = panel.getByText(en["wall.attention.partial"], { exact: true });
+    const checkTitles = async (expected: string[]) => {
+      if ((await titles.allTextContents()).join("|") !== expected.join("|")) throw new Error("Unexpected Needs you order.");
+      if (await panel.getByRole("button").count() || await panel.getByRole("link").count() ||
+          await panel.getByText(handoff.detail.summary, { exact: true }).count()) throw new Error("Needs you displayed content beyond titles.");
+    };
+
+    const more = panel.getByText(en["wall.attention.more"].replace("{count}", "1"), { exact: true });
+    await more.waitFor();
+    await checkTitles(dayOrder.slice(0, 3));
+    for (const [width, height] of [[1280, 720], [680, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      if (await panel.evaluate(element => element.scrollWidth > element.clientWidth)) throw new Error(`Needs you overflows its panel at ${width}px.`);
+      await shot(`titles-${width}`, { fullPage: false });
+    }
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    blockStudio = true;
+    await page.clock.fastForward(15_000);
+    await partial.waitFor();
+    await checkTitles([decision.title, handoff.title]);
+    if (await empty.count() || await more.count()) throw new Error("Needs you showed claims about unavailable items.");
+    await shot("partial");
+
+    blockStudio = false;
+    await page.clock.fastForward(15_000);
+    await more.waitFor();
+    await checkTitles(dayOrder.slice(0, 3));
+    await shot("recovered");
+
+    items = [];
+    topics = studio(quiet);
+    await page.clock.fastForward(15_000);
+    await empty.waitFor();
+    await checkTitles([]);
+    await shot("empty");
   },
   "wall-refresh": async (page, shot) => {
     await showsThreva(page);
@@ -1314,7 +1384,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;
