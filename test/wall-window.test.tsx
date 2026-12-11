@@ -79,13 +79,15 @@ test("direct navigation and another mount at the same URL stay in a read-only Wa
     await open(client, wallUrl, notifier);
     expect(heading()).toBe("Wall");
     expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
-    expect(dom.container.querySelector('[role="status"]')?.textContent).toBe("Cortex startup check passed");
+    expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
     expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Next"]);
     expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Hide", "Fullscreen"]);
     expect(dom.container.querySelector("input, textarea, a")).toBeNull();
     await act(async () => dom.root.render(null));
   }
-  expect(client.calls.map(call => call.name)).toEqual(["contract", "contract"]);
+  expect(client.calls.map(call => call.name)).toEqual([
+    "contract", "desk", "studio", "myDay", "contract", "desk", "studio", "myDay",
+  ]);
   for (const method of Object.values(notifier)) expect(method).not.toHaveBeenCalled();
   expect(window.localStorage.length).toBe(0);
   expect(window.sessionStorage.length).toBe(0);
