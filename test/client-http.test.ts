@@ -230,6 +230,19 @@ test("the conversation stream path is the conversation's /stream, with the id en
   expect(conversationStreamPath("a b/c")).toBe("/api/conversations/a%20b%2Fc/stream");
 });
 
+test("the Desk, Studio and My Day GETs pass optional cancellation signals to fetch", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const client = createClient(async (_path, init) => {
+    signals.push(init?.signal);
+    return Response.json({});
+  });
+  const desk = new AbortController();
+  const studio = new AbortController();
+  const myDay = new AbortController();
+  await Promise.all([client.desk(desk.signal), client.studio(studio.signal), client.myDay(myDay.signal)]);
+  expect(signals).toEqual([desk.signal, studio.signal, myDay.signal]);
+});
+
 test("UI and test API paths stay in the client and HTTP contract test", () => {
   const root = join(import.meta.dir, "..");
   const matches = ["src/ui", "test"].flatMap(dir =>

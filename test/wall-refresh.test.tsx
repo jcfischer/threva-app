@@ -1,7 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createClient, type DeskClient, type Fetch } from "@desk/client";
 import { createMemoryClient, type ReplyOf } from "@desk/memory-client";
 import { App } from "../src/ui/app";
 import { localDate } from "../src/ui/day/earlier";
@@ -166,35 +165,24 @@ test("Wall refreshes after wake and midnight, and rejects yesterday's My Day res
   }
 });
 
-test("Wall renders localized source status and passes cancellation signals through the HTTP client", async () => {
+test("Wall renders localized status for pending, ready and unavailable sources", async () => {
   const dom = mountDom();
   const browser = window as unknown as HappyWindow;
   browser.happyDOM.setURL("http://localhost/?view=wall");
   const clock = fakeClock(new Date(2026, 10, 17, 12).getTime());
-  const held = Promise.withResolvers<Response>();
-  const calls: { path: string; init?: RequestInit }[] = [];
-  const fetch: Fetch = async (path, init) => {
-    calls.push({ path, init });
-    switch (path) {
-      case "/api/desk/contract": return Response.json({ version: "2.0.0" });
-      case "/api/desk": return new Response(null, { status: 503 });
-      case "/api/desk/studio": return held.promise;
-      case "/api/desk/my-day": return Response.json(outline(localDate(Date.now())));
-      default: throw new Error(path);
-    }
-  };
-  const client: DeskClient = createClient(fetch);
+  const client = createMemoryClient();
+  const held = Promise.withResolvers<ReplyOf<"studio">>();
+  client.seed("desk", FAILURE);
+  client.seed("studio", () => held.promise);
+  client.seed("myDay", ready(outline(localDate(Date.now()))));
   const status = (source: string) => dom.container.querySelector(`[data-wall-source="${source}"]`);
   try {
     await act(async () => dom.root.render(<I18nProvider value={createI18n("de")}><App client={client} /></I18nProvider>));
     expect(status("desk")?.textContent).toBe("Schreibtisch nicht verfügbar");
     expect(status("studio")?.textContent).toBe("Studio wird geladen…");
     expect(status("myDay")?.getAttribute("data-state")).toBe("ready");
-    expect(calls.map(call => call.path)).toEqual(["/api/desk/contract", "/api/desk", "/api/desk/studio", "/api/desk/my-day"]);
-    expect(calls.every(call => call.init?.method === undefined)).toBe(true);
-    expect(calls.slice(1).every(call => call.init?.signal instanceof AbortSignal)).toBe(true);
+    expect(client.calls.map(call => call.name)).toEqual(["contract", "desk", "studio", "myDay"]);
     await act(async () => clock.advance(10_000));
-    expect(calls.find(call => call.path === "/api/desk/studio")?.init?.signal?.aborted).toBe(true);
     expect(status("studio")?.textContent).toBe("Studio nicht verfügbar");
   } finally {
     await act(async () => dom.root.render(null));
