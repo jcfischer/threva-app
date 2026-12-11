@@ -153,6 +153,12 @@ export const journeys = {
     await page.clock.fastForward(15_000);
     await ready("desk").waitFor();
     await shot("recovered");
+    await page.getByRole("button", { name: "Hide", exact: true }).click();
+    if (await desk.count()) throw new Error("Hidden Wall retained its data.");
+    const fresh = page.waitForRequest(request => new URL(request.url()).pathname === "/api/desk");
+    await page.getByRole("button", { name: "Reveal", exact: true }).click();
+    await fresh;
+    await ready("desk").waitFor();
   },
   search: async (page, shot) => {
     await showsThreva(page);
