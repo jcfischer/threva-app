@@ -85,6 +85,8 @@ export const wallAcceptance: Journey = async (day, shot) => {
       if (new URL(wall.url()).search !== "?view=wall") throw new Error("Expected the Wall popup.");
       await panels();
       await button("Fullscreen").press("Enter");
+      await button("Exit fullscreen").waitFor();
+      if (!await wall.getByRole("main").evaluate(element => document.fullscreenElement === element)) throw new Error("Fullscreen entry failed.");
       await button("Exit fullscreen").press("Enter");
       await button("Fullscreen").waitFor();
       if (await wall.evaluate(() => !!document.fullscreenElement)) throw new Error("Fullscreen exit failed.");
