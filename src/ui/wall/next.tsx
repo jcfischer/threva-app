@@ -1,3 +1,4 @@
+import { WallLink } from "./item-link";
 import { useEffect, useState } from "react";
 import type { DeskView } from "@desk/types";
 import { localDate } from "../day/earlier";
@@ -66,10 +67,13 @@ export function WallNext({ desk }: { desk: ReturnType<typeof useWallData>["desk"
     {rows.map(row => {
       const start = new Date(row.start);
       const span = t("meeting.span", { from: time(start), to: time(new Date(row.end)) });
-      return <li className="wall-next-row" key={row.type === "meeting" ? `meeting:${row.event.key}` : `free:${row.start}`}>
+      const content = <span className="wall-next-content">
         <span className="wall-next-time">{showDates ? t("wall.next.datedSpan", { date: date(start), span }) : span}</span>
         <strong className="wall-next-title">{row.type === "meeting" ? row.event.title : t("wall.next.free")}</strong>
         {row.now && <span className="wall-next-current">{t("day.now")}</span>}
+      </span>;
+      return <li className="wall-next-row" key={row.type === "meeting" ? `meeting:${row.event.key}:${row.start}` : `free:${row.start}`}>
+        {row.type === "meeting" ? <WallLink view="meeting" id={row.event.key} at={row.event.at}>{content}</WallLink> : content}
       </li>;
     })}
   </ul>;

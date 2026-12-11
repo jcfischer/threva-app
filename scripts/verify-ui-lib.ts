@@ -229,7 +229,7 @@ export const journeys = {
     const description = "Synthetic private description";
     const widget = page.getByRole("region", { name: en["wall.panel.next"], exact: true });
     await page.clock.install({ time: start + 5 * minute });
-    await page.route("**/api/desk", async route => {
+    await page.context().route("**/api/desk", async route => {
       const response = await route.fetch();
       if (!response.ok()) {
         await route.fulfill({ response });
@@ -270,6 +270,17 @@ export const journeys = {
     const contents = await widget.ariaSnapshot();
     if ([attendee, note, description].some(value => contents.includes(value))) throw new Error("Coming up exposes private event details.");
     await shot("meeting-wraps");
+    const [meeting] = await Promise.all([
+      page.waitForEvent("popup"),
+      row.getByText(timeRange, { exact: true }).click(),
+    ]);
+    try {
+      await meeting.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 5000 });
+      await meeting.getByText(note, { exact: true }).waitFor({ timeout: 5000 });
+      await shot("meeting-detail", { fullPage: false }, meeting);
+    } finally {
+      await meeting.close();
+    }
 
     await page.clock.fastForward(25 * minute + 1_000);
     await row.waitFor({ state: "hidden" });
@@ -327,12 +338,22 @@ export const journeys = {
     const at = Date.now();
     await page.clock.install({ time: at });
     let snapshot = wallDay(at, { kind: "manual", id: "invite" });
-    await page.route("**/api/desk/my-day", route => route.fulfill({ json: snapshot }));
+    await page.context().route("**/api/desk/my-day", route => route.fulfill({ json: snapshot }));
     await page.goto(new URL("?view=wall", page.url()).href);
     const now = page.getByRole("region", { name: en["wall.panel.now"], exact: true });
     const title = (name: string) => now.getByRole("heading", { level: 3, name, exact: true });
     await title(FIRST_CHOICE).waitFor();
     await shot("chosen");
+    const [task] = await Promise.all([
+      page.waitForEvent("popup"),
+      now.getByRole("link", { name: FIRST_CHOICE, exact: true }).press("Enter"),
+    ]);
+    try {
+      await task.getByRole("heading", { name: FIRST_CHOICE, exact: true }).waitFor({ timeout: 5000 });
+      await shot("task-detail", { fullPage: false }, task);
+    } finally {
+      await task.close();
+    }
     snapshot = wallDay(at, { kind: "manual", id: "review" }, 2);
     await page.clock.fastForward(POLL_MS);
     await title(LONG_CHOICE).waitFor();
