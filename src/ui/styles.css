@@ -368,7 +368,20 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
   overflow-wrap:anywhere;
 }
 .wall-panel h2{font-size:clamp(22px,2vw,36px);text-wrap:initial}
-.wall-attention{list-style:none;padding:0;margin:clamp(10px,1.2vw,20px) 0 0}
+.wall-attention{width:100%;overflow-y:auto;overscroll-behavior:contain;list-style:none;padding:0;margin:clamp(10px,1.2vw,20px) 0 0}
+.wall-panel:has(.wall-attention){display:flex;flex-direction:column;align-items:flex-start}
+@media (min-width:681px) and (min-height:600px){
+  .wall{height:100dvh;grid-template-rows:auto minmax(0,1fr);gap:clamp(18px,3vh,44px);padding:clamp(18px,3vh,44px)}
+  .wall-panels{grid-template-rows:minmax(0,1fr)}
+  .wall-panel{overflow-y:auto;padding:clamp(16px,2.5vh,32px)}
+  .wall-status{margin-top:4px}
+  .wall-panel .wall-attention li{padding-block:8px}
+}
+@media (max-width:680px), (max-height:599px){
+  .wall-attention[data-expanded=true]{max-height:55vh}
+}
+.wall-attention a{display:block;color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+.wall-attention a:focus-visible{outline-offset:-2px}
 .wall-attention li{
   padding-block:clamp(8px,1vw,16px);
   border-bottom:1px solid var(--line);

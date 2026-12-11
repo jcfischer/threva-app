@@ -142,8 +142,8 @@ export const journeys = {
     let topics = studio(waiting, next, quiet);
     let blockStudio = false;
 
-    await page.route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
-    await page.route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
+    await page.context().route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
+    await page.context().route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
     await page.reload();
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -163,7 +163,7 @@ export const journeys = {
     const partial = panel.getByText(en["wall.attention.partial"], { exact: true });
     const checkTitles = async (expected: string[]) => {
       if ((await titles.allTextContents()).join("|") !== expected.join("|")) throw new Error("Unexpected Needs you order.");
-      if (await panel.getByRole("button").count() || await panel.getByRole("link").count() ||
+      if (await panel.getByRole("link").count() !== expected.length ||
           await panel.getByText(handoff.detail.summary, { exact: true }).count()) throw new Error("Needs you displayed content beyond titles.");
     };
 
@@ -177,6 +177,26 @@ export const journeys = {
     }
 
     await page.setViewportSize({ width: 1280, height: 720 });
+    await more.click();
+    await checkTitles(dayOrder);
+    await shot("expanded");
+    for (const name of [decision.title, handoff.title, next.question]) {
+      const [detail] = await Promise.all([
+        page.waitForEvent("popup"),
+        panel.getByRole("link", { name, exact: true }).press("Enter"),
+      ]);
+      try {
+        await detail.locator(".cards").getByText(name, { exact: true }).first().waitFor({ timeout: 5000 });
+        if (await detail.evaluate(() => window.opener !== null)) throw new Error("Card retained a Wall opener.");
+        await detail.goto(new URL("#key=removed", detail.url()).href);
+        await detail.getByText(en["wall.attention.gone"], { exact: true }).waitFor({ timeout: 5000 });
+        if (await detail.locator(".cards").count()) throw new Error("Old card stayed actionable after navigation.");
+      } finally {
+        await detail.close();
+      }
+    }
+    await panel.getByRole("button", { name: en["wall.attention.less"] }).click();
+    await checkTitles(dayOrder.slice(0, 3));
     blockStudio = true;
     await page.clock.fastForward(15_000);
     await partial.waitFor();
@@ -330,8 +350,8 @@ export const journeys = {
 
     snapshot = wallDay(at, { kind: "automatic" }, 3);
     await page.clock.fastForward(POLL_MS);
-    await now.getByText(en["wall.now.empty"], { exact: true }).waitFor();
-    if (await now.getByRole("heading", { level: 3 }).count()) throw new Error("Clearing the choice left a title in Now.");
+    await now.getByText(en["wall.now.suggested"], { exact: true }).waitFor();
+    await title(FIRST_CHOICE).waitFor();
     await shot("cleared");
 
     snapshot = wallDay(at, { kind: "manual", id: "missing" }, 4);

@@ -67,9 +67,9 @@ The sample budget topic includes a relation note to the offsite topic. Cortex le
 
 Choose **Open Wall** in Day or open [Wall on the sample stack](http://127.0.0.1:8790/?view=wall) in another window. Move it to a second display and choose **Fullscreen**. Press Esc or use **Exit fullscreen** to return. You can reach the controls with Tab and activate them with Enter.
 
-Wall is read-only. **Needs you** shows decisions, handoffs and waiting threads. **Now** shows your manual My Day choice. **Coming up** shows meetings and free time. Make changes in Day and leave Wall visible to see them refresh.
+**Needs you** previews three decisions, handoffs or waiting threads. Choose **Show more** to browse the full list. Each title opens its card in a separate tab where you can respond. Wall itself stays read-only. **Now** shows your manual My Day choice or a labelled suggestion from Cortex. **Coming up** shows meetings and free time, then looks ahead to the next dated meetings when today’s schedule ends. Leave Wall visible to see it refresh.
 
-Press **P** or choose **Hide** before sharing the display. Choose **Reveal** to fetch current data again. If a source fails, Wall names it and retries automatically. An unavailable source can leave a panel incomplete. If the service returns while Wall is hidden, it stays hidden until you reveal it.
+Press **P** or choose **Hide** before sharing the display. This only hides Wall. Close any separate card tabs before sharing. Choose **Reveal** to fetch current data again. If a source fails, Wall names it and retries automatically. An unavailable source can leave a panel incomplete. If the service returns while Wall is hidden, it stays hidden until you reveal it.
 
 With the sample stack running, use `bun run verify:ui wall-acceptance --out /tmp/threva-wall` to repeat the two-window check. Chromium keeps a draft in Day, opens Wall by keyboard, cycles fullscreen, changes all three panels, interrupts Studio, then disconnects and reconnects while hidden. Inspect the screenshots for both 1280×720 and 1920×1080 in the output directory. The command prints the Wall request log.
 
