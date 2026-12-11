@@ -18,6 +18,7 @@ function pollSource<T>(
   set: Dispatch<SetStateAction<Source<T>>>,
   current: (data: T) => boolean = () => true,
 ) {
+  let lastPoll = -Infinity;
   let pending: {
     controller: AbortController;
     timeout: ReturnType<typeof setTimeout>;
@@ -33,11 +34,13 @@ function pollSource<T>(
     controller.abort();
   }
 
-  function poll() {
+  function poll(now: number, minimumGap: number) {
+    if (now >= lastPoll && now - lastPoll < minimumGap) return;
     if (pending) {
-      if (Date.now() < pending.expires) return;
+      if (now >= lastPoll && now < pending.expires) return;
       pending.fail();
     }
+    lastPoll = now;
     const controller = new AbortController();
     const isCurrent = () => pending?.controller === controller;
     function fail() {
@@ -45,7 +48,7 @@ function pollSource<T>(
       cancel();
       set(previous => ({ status: "unavailable", data: null, lastSuccess: previous.lastSuccess }));
     }
-    const expires = Date.now() + READ_TIMEOUT_MS;
+    const expires = now + READ_TIMEOUT_MS;
     const timeout = setTimeout(fail, READ_TIMEOUT_MS);
     pending = { controller, timeout, expires, fail };
     void (async () => {
@@ -75,7 +78,6 @@ export function useWallData(client: DeskClient) {
 
   useEffect(() => {
     let date = localDate(Date.now());
-    let lastPoll = -Infinity;
     const day = pollSource(signal => client.myDay(signal), setMyDay, data => data.date === localDate(Date.now()));
     const sources = [
       pollSource(signal => client.desk(signal), setDesk),
@@ -84,33 +86,32 @@ export function useWallData(client: DeskClient) {
     ];
 
     function refresh(force = false) {
+      if (document.hidden) return;
       const now = Date.now();
       const today = localDate(now);
-      if (date !== today) {
+      const changedDay = date !== today;
+      if (changedDay) {
         date = today;
         day.cancel();
         setMyDay(previous => ({ ...CHECKING, lastSuccess: previous.lastSuccess }));
-      } else if (now >= lastPoll && now - lastPoll < (force ? CLOCK_MS : POLL_MS)) {
-        return;
       }
-      lastPoll = now;
-      for (const source of sources) source.poll();
+      const gap = changedDay ? 0 : force ? CLOCK_MS : POLL_MS;
+      for (const source of sources) source.poll(now, gap);
     }
 
     function wake() { refresh(true); }
-    function visibility() { if (!document.hidden) wake(); }
     setDesk(CHECKING);
     setStudio(CHECKING);
     setMyDay(CHECKING);
     refresh();
     const timer = setInterval(refresh, CLOCK_MS);
-    document.addEventListener("visibilitychange", visibility);
+    document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);

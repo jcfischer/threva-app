@@ -33,7 +33,7 @@ function fakeClock(start: number) {
         const job = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
         if (!job || job[1].at > end) break;
         const [id, timer] = job;
-        now = timer.at;
+        now = Math.max(now, timer.at);
         if (timer.interval === undefined) timers.delete(id);
         else timer.at += timer.interval;
         timer.task();
@@ -52,116 +52,198 @@ const outline = (date: string, title = "Outline") => served({
   date, revision: 1, outline: { id: "root", title, ordering: "parallel", weight: 1, children: [] },
 });
 
-test("the Wall reads each source independently, clears failed and empty data, and ignores responses after timeout and unmount", async () => {
+const midday = new Date(2026, 10, 17, 12).getTime();
+const desk = (title: string) => ready(view({ items: [item({ key: title, kind: "sensor", title })] }));
+
+function mountWall(start = midday) {
   const dom = mountDom();
-  const start = new Date(2026, 10, 17, 12).getTime();
   const clock = fakeClock(start);
   const client = createMemoryClient();
-  const delayed = Promise.withResolvers<ReplyOf<"desk">>();
-  const pendingStudio = Promise.withResolvers<ReplyOf<"studio">>();
-  let deskSignal: AbortSignal | undefined;
-  let studioSignal: AbortSignal | undefined;
   let data: ReturnType<typeof useWallData> | undefined;
   function Probe() { data = useWallData(client); return null; }
-  const desk = (title: string) => ready(view({ items: [item({ key: title, kind: "sensor", title })] }));
-  const read = () => data!;
-  const advance = (ms: number) => act(async () => clock.advance(ms));
 
+  client.seed("desk", ready(view()));
+  client.seed("studio", ready(studio()));
+  client.seed("myDay", ready(outline(localDate(start))));
+
+  const calls = () => client.calls.map(call => call.name);
+  const unmount = () => act(async () => dom.root.render(null));
+  return {
+    client,
+    clock,
+    calls,
+    read: () => data!,
+    mount: () => act(async () => dom.root.render(<Probe />)),
+    unmount,
+    advance: (ms: number) => act(async () => clock.advance(ms)),
+    wake: (event: string) => act(async () => window.dispatchEvent(new window.Event(event))),
+    setHidden: (hidden: boolean) => act(async () => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new window.Event("visibilitychange"));
+    }),
+    async cleanup() {
+      await unmount();
+      clock.restore();
+      await dom.cleanup();
+    },
+  };
+}
+
+test("the Wall reads each source independently and replaces failed data with recovered or empty data", async () => {
+  const wall = mountWall();
+  const { client, read, advance } = wall;
   client.seed("desk", FAILURE);
   client.seed("studio", ready(studio(thread("initial", true))));
-  client.seed("myDay", ready(outline(localDate(start))));
   try {
-    await act(async () => dom.root.render(<Probe />));
-    expect(client.calls.map(call => call.name)).toEqual(["desk", "studio", "myDay"]);
+    await wall.mount();
+    expect(wall.calls()).toEqual(["desk", "studio", "myDay"]);
     expect(read().desk).toEqual({ status: "unavailable", data: null, lastSuccess: null });
-    expect(read().studio.lastSuccess).toBe(start);
+    expect(read().studio.lastSuccess).toBe(midday);
     expect(read().myDay.status).toBe("ready");
 
     client.seed("desk", desk("First Desk"));
     await advance(15_000);
     expect(read().desk.data?.items[0]?.title).toBe("First Desk");
-    expect(read().desk.lastSuccess).toBe(start + 15_000);
+    expect(read().desk.lastSuccess).toBe(midday + 15_000);
 
-    client.seed("desk", signal => { deskSignal = signal; return delayed.promise; });
     client.seed("studio", FAILURE);
-    client.seed("myDay", ready(outline(localDate(start), "Refreshed plan")));
+    client.seed("myDay", ready(outline(localDate(midday), "Refreshed plan")));
     await advance(15_000);
-    expect(read().studio).toEqual({ status: "unavailable", data: null, lastSuccess: start + 15_000 });
+    expect(read().studio).toEqual({ status: "unavailable", data: null, lastSuccess: midday + 15_000 });
     expect(read().myDay.data?.outline.title).toBe("Refreshed plan");
     expect(read().desk.status).toBe("ready");
+
+    client.seed("studio", ready(studio()));
+    client.seed("desk", ready(view()));
+    await advance(15_000);
+    expect(read().studio.data?.studio?.active).toEqual([]);
+    expect(read().desk.data?.items).toEqual([]);
+  } finally {
+    await wall.cleanup();
+  }
+});
+
+test("the Wall times out a pending read and ignores its late response after recovery", async () => {
+  const wall = mountWall();
+  const { client, read, advance } = wall;
+  const delayed = Promise.withResolvers<ReplyOf<"desk">>();
+  let signal: AbortSignal | undefined;
+  client.seed("desk", desk("First Desk"));
+  try {
+    await wall.mount();
+    client.seed("desk", requestSignal => { signal = requestSignal; return delayed.promise; });
+    await advance(15_000);
+    expect(read().desk.status).toBe("ready");
     await advance(1000);
-    await act(async () => window.dispatchEvent(new window.Event("focus")));
-    expect(client.calls.filter(call => call.name === "desk")).toHaveLength(3);
+    await wall.wake("focus");
+    expect(wall.calls().filter(name => name === "desk")).toHaveLength(2);
     await advance(9000);
-    expect(deskSignal?.aborted).toBe(true);
-    expect(read().desk).toEqual({ status: "unavailable", data: null, lastSuccess: start + 15_000 });
+    expect(signal?.aborted).toBe(true);
+    expect(read().desk).toEqual({ status: "unavailable", data: null, lastSuccess: midday });
 
     client.seed("desk", desk("New Desk"));
-    client.seed("studio", ready(studio()));
-    await advance(6000);
+    await advance(5000);
     expect(read().desk.data?.items[0]?.title).toBe("New Desk");
-    expect(read().studio.data?.studio?.active).toEqual([]);
     await act(async () => delayed.resolve(desk("Late Desk")));
     expect(read().desk.data?.items[0]?.title).toBe("New Desk");
-
-    client.seed("desk", ready(view()));
-    client.seed("studio", signal => { studioSignal = signal; return pendingStudio.promise; });
-    await advance(15_000);
-    expect(read().desk.data?.items).toEqual([]);
-    await act(async () => dom.root.render(null));
-    expect(studioSignal?.aborted).toBe(true);
-    expect(clock.pending).toBe(0);
-    const callsBeforeUnmount = client.calls.length;
-    await advance(60_000);
-    await act(async () => window.dispatchEvent(new window.Event("online")));
-    expect(client.calls).toHaveLength(callsBeforeUnmount);
   } finally {
-    await act(async () => dom.root.render(null));
-    clock.restore();
-    await dom.cleanup();
+    await wall.cleanup();
+  }
+});
+
+test("the Wall aborts pending reads and stops refreshing on unmount", async () => {
+  const wall = mountWall();
+  const pending = Promise.withResolvers<ReplyOf<"studio">>();
+  let signal: AbortSignal | undefined;
+  wall.client.seed("studio", requestSignal => { signal = requestSignal; return pending.promise; });
+  try {
+    await wall.mount();
+    await wall.unmount();
+    expect(signal?.aborted).toBe(true);
+    expect(wall.clock.pending).toBe(0);
+
+    const callsBeforeUnmount = wall.calls();
+    await wall.advance(60_000);
+    await wall.wake("online");
+    expect(wall.calls()).toEqual(callsBeforeUnmount);
+  } finally {
+    await wall.cleanup();
+  }
+});
+
+test("Wall focus refreshes healthy sources without delaying a pending Desk retry", async () => {
+  const wall = mountWall();
+  const pending = Promise.withResolvers<ReplyOf<"desk">>();
+  wall.client.seed("desk", () => pending.promise);
+  try {
+    await wall.mount();
+    await wall.advance(9000);
+    await wall.wake("focus");
+    expect(wall.calls()).toEqual(["desk", "studio", "myDay", "studio", "myDay"]);
+
+    wall.client.seed("desk", desk("Recovered Desk"));
+    await wall.advance(5000);
+    expect(wall.read().desk.status).toBe("unavailable");
+    expect(wall.calls().filter(name => name === "desk")).toHaveLength(1);
+    await wall.advance(1000);
+    expect(wall.calls()).toEqual(["desk", "studio", "myDay", "studio", "myDay", "desk"]);
+    expect(wall.read().desk.data?.items[0]?.title).toBe("Recovered Desk");
+  } finally {
+    await wall.cleanup();
+  }
+});
+
+test("the Wall skips polling while hidden and refreshes when visible", async () => {
+  const wall = mountWall();
+  wall.client.seed("desk", desk("First Desk"));
+  try {
+    await wall.mount();
+    await wall.setHidden(true);
+    wall.client.seed("desk", desk("Visible Desk"));
+    await wall.advance(30_000);
+    expect(wall.calls()).toEqual(["desk", "studio", "myDay"]);
+    expect(wall.read().desk.data?.items[0]?.title).toBe("First Desk");
+
+    await wall.setHidden(false);
+    expect(wall.calls()).toEqual(["desk", "studio", "myDay", "desk", "studio", "myDay"]);
+    expect(wall.read().desk.data?.items[0]?.title).toBe("Visible Desk");
+  } finally {
+    await wall.cleanup();
   }
 });
 
 test("Wall refreshes after wake and midnight, and rejects yesterday's My Day response", async () => {
-  const dom = mountDom();
   const start = new Date(2026, 10, 17, 23, 59, 50).getTime();
-  const clock = fakeClock(start);
-  const client = createMemoryClient();
+  const wall = mountWall(start);
+  const { client, read } = wall;
   const yesterday = {
     ...outline(localDate(start), "Yesterday"),
     work: { confirmedIds: ["yesterday"], selection: { kind: "manual" as const, id: "yesterday" } },
   };
   const today = outline(localDate(start + 10_000), "Today");
   const late = Promise.withResolvers<ReplyOf<"myDay">>();
-  let data: ReturnType<typeof useWallData> | undefined;
-  function Probe() { data = useWallData(client); return null; }
-  const read = () => data!;
-  client.seed("desk", ready(view()));
-  client.seed("studio", ready(studio()));
   client.seed("myDay", ready(yesterday));
   try {
-    await act(async () => dom.root.render(<Probe />));
+    await wall.mount();
     expect(read().myDay.data?.work.selection).toEqual({ kind: "manual", id: "yesterday" });
     client.seed("myDay", () => late.promise);
-    clock.sleep(2000);
-    await act(async () => window.dispatchEvent(new window.Event("pageshow")));
-    expect(client.calls.filter(call => call.name === "myDay")).toHaveLength(2);
+    wall.clock.sleep(2000);
+    await wall.wake("pageshow");
+    expect(wall.calls().filter(name => name === "myDay")).toHaveLength(2);
 
     client.seed("myDay", ready(yesterday));
-    await act(async () => clock.advance(8000));
+    await wall.advance(8000);
     expect(read().myDay).toEqual({ status: "unavailable", data: null, lastSuccess: start });
-    expect(client.calls.filter(call => call.name === "myDay")).toHaveLength(3);
+    expect(wall.calls().filter(name => name === "myDay")).toHaveLength(3);
 
     client.seed("myDay", ready(today));
-    clock.sleep(5000);
-    await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
+    wall.clock.sleep(5000);
+    await wall.setHidden(false);
     expect(read().myDay.data?.outline.title).toBe("Today");
     await act(async () => late.resolve(ready(yesterday)));
     expect(read().myDay.data?.outline.title).toBe("Today");
   } finally {
-    await act(async () => dom.root.render(null));
-    clock.restore();
-    await dom.cleanup();
+    await wall.cleanup();
   }
 });
 

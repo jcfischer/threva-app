@@ -138,9 +138,12 @@ export const journeys = {
       await route.abort("failed");
     });
     const poll = async () => {
-      const read = page.waitForEvent("requestfailed", request => new URL(request.url()).pathname === "/api/desk");
-      await page.clock.fastForward(15_000);
-      await read;
+      await Promise.all([
+        page.waitForEvent("requestfailed", request => new URL(request.url()).pathname === "/api/desk"),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/studio" && response.ok()),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/my-day" && response.ok()),
+        page.clock.fastForward(15_000),
+      ]);
       await desk.getByText("Desk unavailable", { exact: true }).waitFor();
       await ready("studio").waitFor();
       await ready("myDay").waitFor();
