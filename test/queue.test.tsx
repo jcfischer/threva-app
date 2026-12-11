@@ -6,7 +6,7 @@ import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { DeskItem } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
-import { buildQueue, EMPTY_SESSION, pin, skip, type Session } from "../src/ui/queue/order";
+import { buildQueue, EMPTY_SESSION, pin, skip, skipFront, type Session } from "../src/ui/queue/order";
 import { taskCard } from "../src/ui/queue/around";
 import { QueueBody, QueueView } from "../src/ui/queue/queue-view";
 import { loadDesk } from "../src/ui/queue/use-desk";
@@ -233,9 +233,25 @@ describe("buildQueue with a mail round", () => {
     expect(keys()).toEqual(["mail:i:mail:vip", "agent:i:agent", "handoff:i:assistant:h1", "sweep:s:news", "mail:i:mail:1", "mail:i:mail:2", "item:i:old", "item:i:waiting:1"]);
   });
 
-  test("Skip moves the whole round to the end", () => {
-    const queue = buildQueue(view({ items, mailRound: round() }), null, skip(EMPTY_SESSION, "r:round-1"), NOW);
-    expect(queue.at(-1)?.k).toBe("r:round-1");
+  const front = (session: Session) => {
+    const entry = buildQueue(view({ items, mailRound: round() }), null, session, NOW).find((e) => e.type === "round");
+    if (entry?.type !== "round") throw new Error("no round entry");
+    return entry;
+  };
+  const mailOf = (entry: ReturnType<typeof front>) => (entry.step.kind === "mail" ? entry.step.mail.key : entry.step.sweep.id);
+
+  test("Not now on a round passes the mail it shows and keeps the round in place", () => {
+    const session = skipFront(EMPTY_SESSION, front(EMPTY_SESSION));
+    expect(mailOf(front(session))).toBe("mail:2");
+    expect(buildQueue(view({ items, mailRound: round() }), null, session, NOW).at(-1)?.k).not.toBe("r:round-1");
+  });
+
+  test("Not now on the round's last mail not yet passed moves the round to the end, and it comes back with the first mail passed", () => {
+    const once = skipFront(EMPTY_SESSION, front(EMPTY_SESSION));
+    const twice = skipFront(once, front(once));
+    expect(buildQueue(view({ items, mailRound: round() }), null, twice, NOW).at(-1)?.k).toBe("r:round-1");
+    expect(mailOf(front(twice))).toBe("mail:1");
+    expect(mailOf(front(pin(twice, "r:round-1")))).toBe("mail:1");
   });
 });
 

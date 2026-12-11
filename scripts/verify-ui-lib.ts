@@ -1,8 +1,13 @@
+import { wallAcceptance } from "./verify-wall-acceptance";
 import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
 import type { Page } from "playwright-core";
+import { en } from "../src/ui/i18n/en";
+import { item, studio, thread, view } from "../test/fixtures/desk";
+import { POLL_MS } from "../src/ui/queue/use-desk";
+import { CHOICE_CONTEXT, FIRST_CHOICE, LONG_CHOICE, wallDay } from "../test/fixtures/wall-now";
 
-export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
+export type Shot = (label: string, options?: { fullPage: boolean }, target?: Page) => Promise<void>;
 export type Journey = (page: Page, shot: Shot) => Promise<void>;
 
 async function showsThreva(page: Page): Promise<void> {
@@ -29,6 +34,312 @@ async function loaded(page: Page, loadingText: string): Promise<void> {
 }
 
 export const journeys = {
+  "wall-acceptance": wallAcceptance,
+  wall: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    const draft = "Unsent Wall check";
+    await bar.fill(draft);
+    const [wall] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("link", { name: "Open Wall" }).click(),
+    ]);
+    const url = new URL("?view=wall", page.url()).href;
+    try {
+      await wall.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
+      if (wall.url() !== url || await wall.evaluate(() => window.opener !== null)) throw new Error("Wall opened with unexpected state.");
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).click();
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
+      if (await wall.evaluate(() => Boolean(document.fullscreenElement))) throw new Error("Wall stayed in fullscreen.");
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
+      await wall.evaluate(() => document.exitFullscreen());
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
+      await wall.reload();
+      await wall.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
+    } finally {
+      await wall.close();
+    }
+    if (await bar.inputValue() !== draft) throw new Error("Opening Wall changed the Day draft.");
+    await page.goto(url);
+    await page.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
+    for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Wall overflows at ${width}px.`);
+      await shot(String(width), { fullPage: false });
+    }
+  },
+  "wall-privacy": async (page, shot) => {
+    await showsThreva(page);
+    const draft = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await draft.fill("A draft");
+    await draft.press("p");
+    if (await draft.inputValue() !== "A draftp") throw new Error("Day did not receive the p key.");
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const hide = page.getByRole("button", { name: en["wall.privacy.hide"], exact: true });
+    const reveal = page.getByRole("button", { name: en["wall.privacy.reveal"], exact: true });
+    const needs = page.getByRole("heading", { name: en["wall.panel.needs"], exact: true });
+    const syntheticTitle = "Synthetic planning meeting";
+    async function checkCurtain() {
+      await reveal.waitFor();
+      const tree = (await page.getByRole("main").ariaSnapshot()).replaceAll(" [active]", "");
+      if (tree !== `- main:\n  - heading "${en["wall.privacy.hidden"]}" [level=1]\n  - button "${en["wall.privacy.reveal"]}"`) throw new Error(`Unexpected accessibility tree while hidden: ${tree}`);
+      if (await page.title() !== en["wall.privacy.hidden"]) throw new Error("A hidden Wall has an unexpected page title.");
+      if (!(await reveal.evaluate(element => document.activeElement === element))) throw new Error("Reveal did not receive focus.");
+    }
+    await page.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
+    await needs.waitFor();
+    await page.getByRole("region", { name: en["wall.panel.needs"], exact: true }).evaluate((panel, title) => {
+      const sample = document.createElement("p");
+      sample.textContent = title;
+      panel.append(sample);
+      document.title = title;
+    }, syntheticTitle);
+    if (!(await page.getByRole("main").ariaSnapshot()).includes(syntheticTitle)) throw new Error("The synthetic title is missing before hiding.");
+    await page.getByRole("button", { name: en["wall.fullscreen.enter"], exact: true }).click();
+    await page.getByRole("button", { name: en["wall.fullscreen.exit"], exact: true }).waitFor();
+    await page.keyboard.press("p");
+    await checkCurtain();
+    if (!(await page.getByRole("main").evaluate(element => document.fullscreenElement === element))) throw new Error("Hiding Wall exited fullscreen.");
+    await page.evaluate(() => document.exitFullscreen());
+    await checkCurtain();
+    await shot("hidden");
+    await page.reload();
+    await checkCurtain();
+    await shot("hidden-after-reload");
+    await reveal.press("Enter");
+    await needs.waitFor();
+    if (!(await hide.evaluate(element => document.activeElement === element))) throw new Error("Hide did not receive focus.");
+    await shot("revealed");
+    await hide.focus();
+    await page.keyboard.down("Enter");
+    await checkCurtain();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (!(await reveal.isVisible())) throw new Error("Holding Enter revealed the hidden Wall.");
+    await checkCurtain();
+    await page.keyboard.down("Enter");
+    await hide.waitFor();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (!(await hide.isVisible())) throw new Error("Holding Enter hid Wall again.");
+    await needs.waitFor();
+  },
+  "wall-attention": async (page, shot) => {
+    const decision = item({ key: "venue", kind: "decision", title: "Confirm the venue" });
+    const handoff = item({
+      key: "draft-reply", kind: "mail-handoff",
+      title: "Review the draft reply about the proposed workshop dates and accessibility requirements",
+      detail: { summary: "Synthetic handoff body", links: [] },
+    });
+    const waiting = { ...thread("agenda", true), question: "Which topics go on the workshop agenda?" };
+    const next = { ...thread("plan", true), question: "Who will lead the next planning session?" };
+    const quiet = { ...thread("quiet", false), question: "A thread that can wait" };
+    let items = [handoff, decision];
+    let topics = studio(waiting, next, quiet);
+    let blockStudio = false;
+
+    await page.route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
+    await page.route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
+    await page.reload();
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    await page.getByText(decision.title, { exact: true }).waitFor();
+    const dayThen = page.locator(".nextline");
+    await dayThen.getByRole("button", { name: next.question, exact: true }).waitFor();
+    const dayOrder = [decision.title, ...(await dayThen.getByRole("button").allTextContents())];
+    if (dayOrder.join("|") !== [decision.title, handoff.title, waiting.question, next.question].join("|")) {
+      throw new Error(`Day showed an unexpected queue: ${dayOrder.join(", ")}.`);
+    }
+
+    await page.clock.install();
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const panel = page.getByRole("region", { name: en["wall.panel.needs"], exact: true });
+    const titles = panel.getByRole("listitem");
+    const empty = panel.getByText(en["wall.attention.empty"], { exact: true });
+    const partial = panel.getByText(en["wall.attention.partial"], { exact: true });
+    const checkTitles = async (expected: string[]) => {
+      if ((await titles.allTextContents()).join("|") !== expected.join("|")) throw new Error("Unexpected Needs you order.");
+      if (await panel.getByRole("button").count() || await panel.getByRole("link").count() ||
+          await panel.getByText(handoff.detail.summary, { exact: true }).count()) throw new Error("Needs you displayed content beyond titles.");
+    };
+
+    const more = panel.getByText(en["wall.attention.more"].replace("{count}", "1"), { exact: true });
+    await more.waitFor();
+    await checkTitles(dayOrder.slice(0, 3));
+    for (const [width, height] of [[1280, 720], [680, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      if (await panel.evaluate(element => element.scrollWidth > element.clientWidth)) throw new Error(`Needs you overflows its panel at ${width}px.`);
+      await shot(`titles-${width}`, { fullPage: false });
+    }
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    blockStudio = true;
+    await page.clock.fastForward(15_000);
+    await partial.waitFor();
+    await checkTitles([decision.title, handoff.title]);
+    if (await empty.count() || await more.count()) throw new Error("Needs you showed claims about unavailable items.");
+    await shot("partial");
+
+    blockStudio = false;
+    await page.clock.fastForward(15_000);
+    await more.waitFor();
+    await checkTitles(dayOrder.slice(0, 3));
+    await shot("recovered");
+
+    items = [];
+    topics = studio(quiet);
+    await page.clock.fastForward(15_000);
+    await empty.waitFor();
+    await checkTitles([]);
+    await shot("empty");
+  },
+  "wall-next": async (page, shot) => {
+    await showsThreva(page);
+    const start = await page.evaluate(() => new Date().setHours(10, 0, 0, 0));
+    const minute = 60_000;
+    const end = start + 30 * minute;
+    const title = "Planning the coordination handoff for the next set of synthetic review sessions with the working group";
+    const following = "Synthetic follow-up review";
+    const attendee = "Synthetic private guest";
+    const note = "Synthetic private notes";
+    const description = "Synthetic private description";
+    const widget = page.getByRole("region", { name: en["wall.panel.next"], exact: true });
+    await page.clock.install({ time: start + 5 * minute });
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
+      await route.fulfill({
+        response,
+        json: {
+          ...await response.json() as DeskView,
+          today: [
+            { key: "wall-sample-1", kind: "meeting", title, at: start, end, note, attendees: [attendee], description },
+            { key: "wall-sample-2", kind: "meeting", title: following, at: end + 30 * minute, end: end + 60 * minute },
+          ],
+        },
+      });
+    });
+
+    const wallUrl = new URL("?view=wall", page.url()).href;
+    await page.reload();
+    const day = page.getByRole("region", { name: en["day.label"], exact: true });
+    const dayMeeting = day.locator(".slot.ev").filter({ hasText: title });
+    await dayMeeting.waitFor();
+    const timeRange = await dayMeeting.locator(".faint").first().textContent();
+    if (!timeRange) throw new Error("Day did not show the synthetic meeting time range.");
+
+    await page.goto(wallUrl);
+    const row = widget.getByRole("listitem").filter({ hasText: title });
+    await row.getByText(timeRange, { exact: true }).waitFor();
+    const wraps = await row.getByText(title, { exact: true }).evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length > 1;
+    });
+    if (!wraps) throw new Error("The long meeting title did not wrap.");
+    if (await row.getByText(timeRange, { exact: true }).evaluate(element => element.scrollWidth > element.clientWidth)) {
+      throw new Error("The meeting time overflows its column.");
+    }
+    const contents = await widget.ariaSnapshot();
+    if ([attendee, note, description].some(value => contents.includes(value))) throw new Error("Coming up exposes private event details.");
+    await shot("meeting-wraps");
+
+    await page.clock.fastForward(25 * minute + 1_000);
+    await row.waitFor({ state: "hidden" });
+    await widget.getByRole("listitem").first().getByText(en["wall.next.free"], { exact: true }).waitFor();
+    await widget.getByText(following, { exact: true }).waitFor();
+    await shot("meeting-ended");
+    await page.clock.fastForward(30 * minute);
+    const current = widget.getByRole("listitem").first();
+    await current.getByText(following, { exact: true }).waitFor();
+    await current.getByText(en["day.now"], { exact: true }).waitFor();
+    await shot("next-meeting-started");
+  },
+  "wall-refresh": async (page, shot) => {
+    await showsThreva(page);
+    await page.clock.install();
+    const desk = page.locator('[data-wall-source="desk"]');
+    const ready = (source: string) => page.locator(`[data-wall-source="${source}"][data-state="ready"]`);
+    await page.goto(new URL("?view=wall", page.url()).href);
+    await Promise.all(["desk", "studio", "myDay"].map(source => ready(source).waitFor()));
+    await shot("all-sources");
+    const path = "**/api/desk";
+    let blocked = 0;
+    await page.route(path, async route => {
+      blocked++;
+      await route.abort("failed");
+    });
+    const poll = async () => {
+      await Promise.all([
+        page.waitForEvent("requestfailed", request => new URL(request.url()).pathname === "/api/desk"),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/studio" && response.ok()),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/my-day" && response.ok()),
+        page.clock.fastForward(15_000),
+      ]);
+      await desk.getByText("Desk unavailable", { exact: true }).waitFor();
+      await ready("studio").waitFor();
+      await ready("myDay").waitFor();
+    };
+    await poll();
+    await poll();
+    if (blocked !== 2) throw new Error(`Expected two blocked Desk reads, saw ${blocked}.`);
+    await shot("desk-offline");
+    await page.unroute(path);
+    await page.clock.fastForward(15_000);
+    await ready("desk").waitFor();
+    await shot("recovered");
+    await page.getByRole("button", { name: "Hide", exact: true }).click();
+    if (await desk.count()) throw new Error("Hidden Wall retained its data.");
+    const fresh = page.waitForRequest(request => new URL(request.url()).pathname === "/api/desk");
+    await page.getByRole("button", { name: "Reveal", exact: true }).click();
+    await fresh;
+    await ready("desk").waitFor();
+  },
+  "wall-now": async (page, shot) => {
+    await showsThreva(page);
+    const at = Date.now();
+    await page.clock.install({ time: at });
+    let snapshot = wallDay(at, { kind: "manual", id: "invite" });
+    await page.route("**/api/desk/my-day", route => route.fulfill({ json: snapshot }));
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const now = page.getByRole("region", { name: en["wall.panel.now"], exact: true });
+    const title = (name: string) => now.getByRole("heading", { level: 3, name, exact: true });
+    await title(FIRST_CHOICE).waitFor();
+    await shot("chosen");
+    snapshot = wallDay(at, { kind: "manual", id: "review" }, 2);
+    await page.clock.fastForward(POLL_MS);
+    await title(LONG_CHOICE).waitFor();
+    await now.getByText(CHOICE_CONTEXT, { exact: true }).waitFor();
+    for (const [width, height] of [[1280, 720], [1920, 1080], [375, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      const fits = await title(LONG_CHOICE).evaluate(heading => {
+        const panel = heading.closest("section");
+        return panel && panel.scrollWidth <= panel.clientWidth && heading.scrollWidth <= heading.clientWidth;
+      });
+      if (!fits) throw new Error(`The chosen title overflows Now at ${width}px.`);
+      if (width >= 1280 && await now.evaluate(panel => panel.getBoundingClientRect().bottom > innerHeight)) throw new Error(`Now is taller than the screen at ${width}px.`);
+      await shot(`long-title-${width}`);
+    }
+
+    snapshot = wallDay(at, { kind: "automatic" }, 3);
+    await page.clock.fastForward(POLL_MS);
+    await now.getByText(en["wall.now.empty"], { exact: true }).waitFor();
+    if (await now.getByRole("heading", { level: 3 }).count()) throw new Error("Clearing the choice left a title in Now.");
+    await shot("cleared");
+
+    snapshot = wallDay(at, { kind: "manual", id: "missing" }, 4);
+    await page.clock.fastForward(POLL_MS);
+    await now.getByText(en["wall.now.unavailable"], { exact: true }).waitFor();
+    if (await now.getByRole("heading", { level: 3 }).count()) throw new Error("An unresolved choice left a title in Now.");
+    await shot("unresolved");
+  },
   search: async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1226,7 +1537,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "wall-next", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

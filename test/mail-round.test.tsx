@@ -5,7 +5,7 @@ import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { DeskView, MailRound, MailRoundAnswer, MailSweep } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
-import { EMPTY_SESSION } from "../src/ui/queue/order";
+import { EMPTY_SESSION, type Session } from "../src/ui/queue/order";
 import { QueueBody } from "../src/ui/queue/queue-view";
 import { item, NOW, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
@@ -65,15 +65,17 @@ afterEach(async () => {
 });
 
 async function mount(deskView: DeskView, locale: "en" | "de" = "en") {
-  await act(async () => {
+  let session: Session = EMPTY_SESSION;
+  const render = () => {
     dom.root.render(
       <I18nProvider value={createI18n(locale)}>
         <QueueContext.Provider value={{ client, refresh: () => { refreshed += 1; } }}>
-          <QueueBody state={{ view: deskView, studio: null, error: null }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />
+          <QueueBody state={{ view: deskView, studio: null, error: null }} session={session} setSession={(next) => { session = next; render(); }} now={NOW} />
         </QueueContext.Provider>
       </I18nProvider>,
     );
-  });
+  };
+  await act(async () => { render(); });
 }
 
 const text = () => dom.container.textContent ?? "";
@@ -181,6 +183,31 @@ describe("the round card", () => {
     expect(card().textContent).toContain("3 more wait for the next round.");
     expect(card().textContent).toContain("Some mail could not be read, so this round may be incomplete.");
     expect(card().textContent).toContain("The calendar could not be read, so the next round time is not checked against meetings.");
+  });
+
+  test("Not now shows the round's next mail, and pulling the round back does not return the mail just passed", async () => {
+    await mount(desk(round(), { items: [
+      item({ key: "mail:a", kind: "mail", title: "Ada wrote: Budget for next year", score: 50 }),
+      item({ key: "other", kind: "reminder", title: "Water the plants", score: 1 }),
+    ] }));
+    expect(card().textContent).toContain("Budget for next year");
+    await click("Not now");
+    expect(card().querySelector(".eyebrow")?.textContent).toBe("Go through mail");
+    expect(card().textContent).toContain("Offsite in March");
+    await click("Not now");
+    expect(card().textContent).toContain("Water the plants");
+    await click("Go through mail: 2 left");
+    expect(card().textContent).toContain("Budget for next year");
+  });
+
+  test("Not now stays available on a round with more than one mail even when it is the only card", async () => {
+    await mount(desk(round()));
+    expect(button("Not now")?.disabled).toBe(false);
+    await click("Not now");
+    expect(card().textContent).toContain("Offsite in March");
+    expect(button("Not now")?.disabled).toBe(false);
+    await click("Not now");
+    expect(card().textContent).toContain("Budget for next year");
   });
 
   test("speaks German", async () => {
