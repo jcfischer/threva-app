@@ -79,7 +79,7 @@ test("direct navigation and another mount at the same URL stay in a read-only Wa
     await open(client, wallUrl, notifier);
     expect(heading()).toBe("Wall");
     expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
-    expect(dom.container.querySelector('[role="status"]')?.textContent).toBe("Connected to Cortex");
+    expect(dom.container.querySelector('[role="status"]')?.textContent).toBe("Cortex startup check passed");
     expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Next"]);
     expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Fullscreen"]);
     expect(dom.container.querySelector("input, textarea, a")).toBeNull();

@@ -41,20 +41,25 @@ export const journeys = {
     ]);
     const url = new URL("?view=wall", page.url()).href;
     try {
-      await wall.getByText("Connected to Cortex", { exact: true }).waitFor();
+      await wall.getByText("Cortex startup check passed", { exact: true }).waitFor();
       if (wall.url() !== url || await wall.evaluate(() => window.opener !== null)) throw new Error("Wall opened with unexpected state.");
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).click();
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
+      if (await wall.evaluate(() => Boolean(document.fullscreenElement))) throw new Error("Wall stayed in fullscreen.");
       await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
       await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
       await wall.evaluate(() => document.exitFullscreen());
       await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
       await wall.reload();
-      await wall.getByText("Connected to Cortex", { exact: true }).waitFor();
+      await wall.getByText("Cortex startup check passed", { exact: true }).waitFor();
     } finally {
       await wall.close();
     }
     if (await bar.inputValue() !== draft) throw new Error("Opening Wall changed the Day draft.");
     await page.goto(url);
-    await page.getByText("Connected to Cortex", { exact: true }).waitFor();
+    await page.getByText("Cortex startup check passed", { exact: true }).waitFor();
     for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
       await page.setViewportSize({ width, height });
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Wall overflows at ${width}px.`);

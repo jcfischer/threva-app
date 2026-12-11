@@ -16,7 +16,7 @@ export const de: Messages = {
   "wall.open": "Wand öffnen",
   "wall.title": "Wand",
   "wall.connection.checking": "Verbindung zu Cortex wird hergestellt…",
-  "wall.connection.ready": "Mit Cortex verbunden",
+  "wall.connection.ready": "Cortex-Startprüfung bestanden",
   "wall.connection.failed": "Cortex nicht erreichbar",
   "wall.fullscreen.enter": "Vollbild",
   "wall.fullscreen.exit": "Vollbild verlassen",

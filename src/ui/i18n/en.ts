@@ -14,7 +14,7 @@ export const en = {
   "wall.open": "Open Wall",
   "wall.title": "Wall",
   "wall.connection.checking": "Connecting to Cortex…",
-  "wall.connection.ready": "Connected to Cortex",
+  "wall.connection.ready": "Cortex startup check passed",
   "wall.connection.failed": "Cortex unavailable",
   "wall.fullscreen.enter": "Fullscreen",
   "wall.fullscreen.exit": "Exit fullscreen",
