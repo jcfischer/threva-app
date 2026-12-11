@@ -3,6 +3,7 @@ import type { DeskClient } from "@desk/client";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
 import { WallAttention } from "./attention";
+import { WallNext } from "./next";
 import { WallNow } from "./now";
 import { WallData } from "./data";
 import { useWallData, type WallReadings } from "./use-wall-data";
@@ -166,6 +167,7 @@ function WallPanels({ data }: { data?: WallReadings }) {
     </section>
     <section className="wall-panel" aria-labelledby="wall-next">
       <h2 id="wall-next">{t("wall.panel.next")}</h2>
+      {data && <WallNext desk={data.desk} />}
     </section>
   </div>;
 }

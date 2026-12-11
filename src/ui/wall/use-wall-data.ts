@@ -79,8 +79,9 @@ export function useWallData(client: DeskClient) {
   useEffect(() => {
     let date = localDate(Date.now());
     const day = pollSource(signal => client.myDay(signal), setMyDay, data => data.date === localDate(Date.now()));
+    const schedule = pollSource(signal => client.desk(signal), setDesk);
     const sources = [
-      pollSource(signal => client.desk(signal), setDesk),
+      schedule,
       pollSource(signal => client.studio(signal), setStudio),
       day,
     ];
@@ -92,6 +93,8 @@ export function useWallData(client: DeskClient) {
       const changedDay = date !== today;
       if (changedDay) {
         date = today;
+        schedule.cancel();
+        setDesk(previous => ({ ...CHECKING, lastSuccess: previous.lastSuccess }));
         day.cancel();
         setMyDay(previous => ({ ...CHECKING, lastSuccess: previous.lastSuccess }));
       }

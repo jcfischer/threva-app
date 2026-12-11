@@ -212,6 +212,22 @@ test("the Wall skips polling while hidden and refreshes when visible", async () 
   }
 });
 
+test("an unfinished Desk read from yesterday cannot replace today’s calendar", async () => {
+  const wall = mountWall(new Date(2026, 10, 17, 23, 59, 57).getTime());
+  const yesterday = Promise.withResolvers<ReplyOf<"desk">>();
+  wall.client.seed("desk", () => yesterday.promise);
+  try {
+    await wall.mount();
+    wall.client.seed("desk", desk("Today"));
+    await wall.advance(3000);
+    expect(wall.read().desk.data?.items[0]?.title).toBe("Today");
+    await act(async () => yesterday.resolve(desk("Yesterday")));
+    expect(wall.read().desk.data?.items[0]?.title).toBe("Today");
+  } finally {
+    await wall.cleanup();
+  }
+});
+
 test("Wall refreshes after wake and midnight, and rejects yesterday's My Day response", async () => {
   const start = new Date(2026, 10, 17, 23, 59, 50).getTime();
   const wall = mountWall(start);
