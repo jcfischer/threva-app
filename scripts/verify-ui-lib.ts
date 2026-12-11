@@ -1,3 +1,4 @@
+import { wallAcceptance } from "./verify-wall-acceptance";
 import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
 import type { Page } from "playwright-core";
@@ -6,7 +7,7 @@ import { item, studio, thread, view } from "../test/fixtures/desk";
 import { POLL_MS } from "../src/ui/queue/use-desk";
 import { CHOICE_CONTEXT, FIRST_CHOICE, LONG_CHOICE, wallDay } from "../test/fixtures/wall-now";
 
-export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
+export type Shot = (label: string, options?: { fullPage: boolean }, target?: Page) => Promise<void>;
 export type Journey = (page: Page, shot: Shot) => Promise<void>;
 
 async function showsThreva(page: Page): Promise<void> {
@@ -33,6 +34,7 @@ async function loaded(page: Page, loadingText: string): Promise<void> {
 }
 
 export const journeys = {
+  "wall-acceptance": wallAcceptance,
   wall: async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
