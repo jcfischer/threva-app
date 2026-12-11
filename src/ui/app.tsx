@@ -48,11 +48,11 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   const { t } = useI18n();
   const api = useMemo(() => client ?? createClient(), [client]);
   const startup = useStartup(api);
-  if (startup.state === "refused") {
-    return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
-  }
   if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "wall") {
     return <Wall startup={startup} />;
+  }
+  if (startup.state === "refused") {
+    return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
   }
   return <Workspace api={api} startup={startup} givenNotifier={givenNotifier} />;
 }

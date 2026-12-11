@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
 import type { Page } from "playwright-core";
+import { en } from "../src/ui/i18n/en";
 
 export type Shot = (label: string, options?: { fullPage: boolean }) => Promise<void>;
 export type Journey = (page: Page, shot: Shot) => Promise<void>;
@@ -65,6 +66,44 @@ export const journeys = {
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Wall overflows at ${width}px.`);
       await shot(String(width), { fullPage: false });
     }
+  },
+  "wall-privacy": async (page, shot) => {
+    await page.goto(new URL("?view=wall", page.url()).href);
+    const hide = page.getByRole("button", { name: en["wall.privacy.hide"], exact: true });
+    const reveal = page.getByRole("button", { name: en["wall.privacy.reveal"], exact: true });
+    const needs = page.getByRole("heading", { name: en["wall.panel.needs"], exact: true });
+    const syntheticTitle = "Synthetic planning meeting";
+    async function checkCurtain() {
+      await reveal.waitFor();
+      const tree = (await page.getByRole("main").ariaSnapshot()).replaceAll(" [active]", "");
+      if (tree !== `- main:\n  - heading "${en["wall.privacy.hidden"]}" [level=1]\n  - button "${en["wall.privacy.reveal"]}"`) throw new Error(`Unexpected accessibility tree while hidden: ${tree}`);
+      if (await page.title() !== en["wall.privacy.hidden"]) throw new Error("A hidden Wall has an unexpected page title.");
+      if (!(await reveal.evaluate(element => document.activeElement === element))) throw new Error("Reveal did not receive focus.");
+    }
+    await page.getByText(en["wall.connection.ready"], { exact: true }).waitFor();
+    await needs.waitFor();
+    await page.getByRole("region", { name: en["wall.panel.needs"], exact: true }).evaluate((panel, title) => {
+      const sample = document.createElement("p");
+      sample.textContent = title;
+      panel.append(sample);
+      document.title = title;
+    }, syntheticTitle);
+    if (!(await page.getByRole("main").ariaSnapshot()).includes(syntheticTitle)) throw new Error("The synthetic title is missing before hiding.");
+    await page.getByRole("button", { name: en["wall.fullscreen.enter"], exact: true }).click();
+    await page.getByRole("button", { name: en["wall.fullscreen.exit"], exact: true }).waitFor();
+    await page.keyboard.press("p");
+    await checkCurtain();
+    if (!(await page.getByRole("main").evaluate(element => document.fullscreenElement === element))) throw new Error("Hiding Wall exited fullscreen.");
+    await page.evaluate(() => document.exitFullscreen());
+    await checkCurtain();
+    await shot("hidden");
+    await page.reload();
+    await checkCurtain();
+    await shot("hidden-after-reload");
+    await reveal.press("Enter");
+    await needs.waitFor();
+    if (!(await hide.evaluate(element => document.activeElement === element))) throw new Error("Hide did not receive focus.");
+    await shot("revealed");
   },
   search: async (page, shot) => {
     await showsThreva(page);
@@ -1217,7 +1256,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-privacy", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

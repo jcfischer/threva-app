@@ -81,7 +81,7 @@ test("direct navigation and another mount at the same URL stay in a read-only Wa
     expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
     expect(dom.container.querySelector('[role="status"]')?.textContent).toBe("Cortex startup check passed");
     expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Next"]);
-    expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Fullscreen"]);
+    expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Hide", "Fullscreen"]);
     expect(dom.container.querySelector("input, textarea, a")).toBeNull();
     await act(async () => dom.root.render(null));
   }
@@ -110,7 +110,7 @@ test("Wall refuses an incompatible Cortex before loading work", async () => {
   client.seed("contract", { ok: true, data: { version: "1.15.0" } });
   await open(client);
   expect(dom.container.querySelector('[role="alert"]')?.textContent).toBe(t("startup.version", { built: "2", found: "1.15.0" }));
-  expect(dom.container.querySelector("time, button")).toBeNull();
+  expect(dom.container.querySelector("time, .wall-panel")).toBeNull();
   expect(client.calls.map(call => call.name)).toEqual(["contract"]);
 });
 
