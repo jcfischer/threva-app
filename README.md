@@ -63,6 +63,16 @@ To prove a UI change in a real browser, start a second stack with its own `THREV
 
 The sample budget topic includes a relation note to the offsite topic. Cortex leaves relation notes out of a thread's served notes, so no surface shows it; the desk's relation-follow machinery belonged to the note shape Cortex no longer serves and needs a new node against `GET /api/desk/studio/relations`. The `notes` journey reads the served open and kept notes and checks the margin, the page and the desk's notes rail against them. For a dev stack seeded before the served notes landed, use a fresh `THREVA_DEV_DIR` for verification.
 
+### Use Wall alongside Day
+
+Choose **Open Wall** in Day or open [Wall on the sample stack](http://127.0.0.1:8790/?view=wall) in another window. Move it to a second display and choose **Fullscreen**. Press Esc or use **Exit fullscreen** to return. You can reach the controls with Tab and activate them with Enter.
+
+Wall is read-only. **Needs you** shows decisions, handoffs and waiting threads. **Now** shows your manual My Day choice. **Coming up** shows meetings and free time. Make changes in Day and leave Wall visible to see them refresh.
+
+Press **P** or choose **Hide** before sharing the display. Choose **Reveal** to fetch current data again. If a source fails, Wall names it and retries automatically. An unavailable source can leave a panel incomplete. If the service returns while Wall is hidden, it stays hidden until you reveal it.
+
+With the sample stack running, use `bun run verify:ui wall-acceptance --out /tmp/threva-wall` to repeat the two-window check. Chromium keeps a draft in Day, opens Wall by keyboard, cycles fullscreen, changes all three panels, interrupts Studio, then disconnects and reconnects while hidden. Inspect the screenshots for both 1280×720 and 1920×1080 in the output directory. The command prints the Wall request log.
+
 ### Conversations and the parser
 
 The [Desk endpoint model-slot reference](docs/desk-model-slots.md) records the merged Cortex support for Keychain references and requests without `temperature`, with its regression evidence and delivery limits (node #229, prerequisite for #140).
