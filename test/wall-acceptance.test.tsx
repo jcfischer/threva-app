@@ -63,9 +63,10 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
   let data: ReturnType<typeof snapshot> | null = snapshot("invite", "venue", "Room walkthrough", 1, false);
   let studioOnline = true;
   for (const client of [dayClient, wallClient]) connect(client, () => data, () => studioOnline);
-  const notify = mock<Notifier["notify"]>(() => {});
+  const wallNotify = mock<Notifier["notify"]>(() => {});
+  const dayNotify = mock<Notifier["notify"]>(() => {});
   const notifier = {
-    notify, hidden: () => true, permission: () => "granted", requestPermission: async () => "granted", focus: () => {},
+    notify: dayNotify, hidden: () => true, permission: () => "granted", requestPermission: async () => "granted", focus: () => {},
   } satisfies Notifier;
   const advance = () => act(async () => clock.advance(POLL_MS));
   const wallCalls = () => wallClient.calls.map(call => call.name);
@@ -92,7 +93,7 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     const link = day.container.querySelector<HTMLAnchorElement>(".open-wall")!;
     expect(link.target).toBe("_blank");
     browser.happyDOM.setURL(link.href);
-    await act(async () => wallRoot.render(<App client={wallClient} notifier={notifier} />));
+    await act(async () => wallRoot.render(<App client={wallClient} notifier={{ ...notifier, notify: wallNotify }} />));
     browser.happyDOM.setURL(DAY_URL);
 
     expect(panel("needs")).toContain("Question venue?");
@@ -110,8 +111,9 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     expect(panel("next")).toContain(nextMeeting);
     expect(panel("next")).not.toContain("Room walkthrough");
     expectDay();
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]?.[0].key).toBe(URGENT.key);
+    expect(dayNotify).toHaveBeenCalledTimes(1);
+    expect(wallNotify).not.toHaveBeenCalled();
+    expect(dayNotify.mock.calls[0]?.[0].key).toBe(URGENT.key);
 
     studioOnline = false;
     await advance();
@@ -144,7 +146,8 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     expect([...wall.querySelectorAll("[data-wall-source]")].map(node => node.getAttribute("data-state"))).toEqual(["ready", "ready", "ready"]);
     expectDay();
     expect(field()).toBe(originalField);
-    expect(notify).toHaveBeenCalledTimes(1);
+    expect(dayNotify).toHaveBeenCalledTimes(1);
+    expect(wallNotify).not.toHaveBeenCalled();
     const reads = ["desk", "studio", "myDay"];
     expect(wallCalls()).toEqual(["contract", ...reads, ...reads, ...reads, ...reads]);
     expect(dayClient.calls.every(call => call.name === "contract" || reads.includes(call.name))).toBe(true);
