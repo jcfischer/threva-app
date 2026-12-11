@@ -1,3 +1,4 @@
+import { WallLink } from "./item-link";
 import { useI18n } from "../i18n";
 import type { useWallData } from "./use-wall-data";
 
@@ -20,7 +21,7 @@ export function WallNow({ myDay }: { myDay: ReturnType<typeof useWallData>["myDa
   const context = [current.areaTitle, ...current.path].filter(Boolean).join(" · ");
   return <>
     {suggested && <p className="wall-now-state">{t("wall.now.suggested")}</p>}
-    <h3 className="wall-now-title">{current.task.title}</h3>
+    <h3 className="wall-now-title"><WallLink view="task" id={current.task.id}>{current.task.title}</WallLink></h3>
     {context && <p className="wall-now-context">{context}</p>}
     {suggested?.kind === "unverified" && <p className="wall-now-state">{t("wall.now.calendarUnknown")}</p>}
   </>;

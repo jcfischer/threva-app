@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { safeHref } from "@desk/safe-link";
+import { WallLink } from "./item-link";
 import type { DeskView } from "@desk/types";
 import { useI18n } from "../i18n";
 import { entryTitle } from "../queue/around";
@@ -26,11 +26,9 @@ export function WallAttention({ data: { desk, studio } }: { data: WallReadings }
 
   return <>
     {entries.length > 0 && <ul className="wall-attention" data-expanded={expanded}>
-      {(expanded ? entries : entries.slice(0, VISIBLE_TITLES)).map(entry => {
-        const url = new URL("?view=attention", window.location.href);
-        url.hash = new URLSearchParams({ key: entry.k }).toString();
-        return <li key={entry.k}><a href={safeHref(url.href)} target="_blank" rel="noopener">{entryTitle(entry)}</a></li>;
-      })}
+      {(expanded ? entries : entries.slice(0, VISIBLE_TITLES)).map(entry =>
+        <li key={entry.k}><WallLink view="attention" id={entry.k}>{entryTitle(entry)}</WallLink></li>
+      )}
     </ul>}
     {remaining > 0 && <button className="btn wall-panel-note" type="button" aria-expanded={expanded}
       onClick={() => { setExpanded(!expanded); }}>
