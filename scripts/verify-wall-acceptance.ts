@@ -11,6 +11,21 @@ const updated = {
 };
 const recovered = { id: "invite", choice: FIRST_CHOICE, question: "Approve the invitations?", meeting: "Room tour" };
 
+function titleFitsPanel(element: Element): boolean {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const lines = [...range.getClientRects()];
+  if (new Set(lines.map(line => line.top)).size < 2) return false;
+  for (let box: Element | null = element; box; box = box.parentElement) {
+    const bounds = box.getBoundingClientRect();
+    if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
+      lines.some(line => line.top < bounds.top - 1 || line.bottom > bounds.bottom + 1 ||
+        line.left < bounds.left - 1 || line.right > bounds.right + 1)) return false;
+    if (box.matches(".wall-panel")) return true;
+  }
+  return false;
+}
+
 export const wallAcceptance: Journey = async (day, shot) => {
   const context = day.context();
   const at = await day.evaluate(() => new Date().setHours(10, 0, 0, 0));
@@ -61,20 +76,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
         const title = wall.getByRole("region", { name, exact: true }).getByText(text, { exact: true });
         await title.waitFor({ timeout: 5000 });
         if (sample !== updated) continue;
-        const fits = await title.evaluate(element => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const lines = [...range.getClientRects()];
-          if (new Set(lines.map(line => line.top)).size < 2) return false;
-          for (let box: Element | null = element; box; box = box.parentElement) {
-            const bounds = box.getBoundingClientRect();
-            if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
-              lines.some(line => line.top < bounds.top - 1 || line.bottom > bounds.bottom + 1 ||
-                line.left < bounds.left - 1 || line.right > bounds.right + 1)) return false;
-            if (box.matches(".wall-panel")) return true;
-          }
-          return false;
-        });
+        const fits = await title.evaluate(titleFitsPanel);
         if (!fits) throw new Error(`${name} title did not wrap within its panel at ${width}.`);
       }
     };

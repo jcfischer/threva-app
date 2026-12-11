@@ -125,19 +125,20 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     expect(panel("next")).toContain(nextMeeting);
 
     const beforeOutage = wallCalls();
+    const expectWallHidden = () => {
+      expect(wall.querySelector("h1")?.textContent).toBe("Wall hidden");
+      expect(wall.querySelector("section, [data-wall-source]")).toBeNull();
+      expect(wallCalls()).toEqual(beforeOutage);
+    };
     await click(button(wall, "Hide"));
     data = null;
     await advance();
-    expect(wall.querySelector("h1")?.textContent).toBe("Wall hidden");
-    expect(wall.querySelector("section, [data-wall-source]")).toBeNull();
-    expect(wallCalls()).toEqual(beforeOutage);
+    expectWallHidden();
 
     studioOnline = true;
     data = snapshot("invite", "catering", "Catering handoff", 3);
     await advance();
-    expect(wall.querySelector("h1")?.textContent).toBe("Wall hidden");
-    expect(wall.querySelector("section, [data-wall-source]")).toBeNull();
-    expect(wallCalls()).toEqual(beforeOutage);
+    expectWallHidden();
 
     await click(button(wall, "Reveal"));
     expect(panel("needs")).toContain("Question catering?");
