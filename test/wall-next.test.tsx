@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { act, type ComponentProps } from "react";
 import type { DeskEvent } from "@desk/types";
-import { createI18n } from "../src/ui/i18n";
+import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { WallNext } from "../src/ui/wall/next";
 import { view } from "./fixtures/desk";
 import { mountDom } from "./fixtures/dom";
@@ -15,6 +15,8 @@ const ready = (today: DeskEvent[], lastSuccess = at(10)): Desk => ({
   status: "ready", lastSuccess, data: view({ today }),
 });
 
+const i18n = createI18n("en");
+
 function mountComingUp(start: number) {
   const dom = mountDom();
   const clock = spyOn(Date, "now").mockReturnValue(start);
@@ -25,7 +27,9 @@ function mountComingUp(start: number) {
     return interval(tick, ms);
   }) as typeof setInterval);
   return {
-    render: (desk: Desk) => act(async () => dom.root.render(<WallNext desk={desk} />)),
+    render: (desk: Desk) => act(async () => dom.root.render(
+      <I18nProvider value={i18n}><WallNext desk={desk} /></I18nProvider>,
+    )),
     setTime: (now: number) => act(async () => {
       clock.mockReturnValue(now);
       callbacks.forEach(tick => tick());
@@ -43,7 +47,7 @@ function mountComingUp(start: number) {
   };
 }
 
-const { t, time } = createI18n("en");
+const { t, time } = i18n;
 const span = (start: number, end: number) => t("meeting.span", { from: time(new Date(start)), to: time(new Date(end)) });
 
 test("Coming up shows three Day intervals, preserves overlaps and drops an ended meeting on the clock tick", async () => {
