@@ -250,13 +250,14 @@ export const journeys = {
     await page.clock.fastForward(POLL_MS);
     await title(LONG_CHOICE).waitFor();
     await now.getByText(CHOICE_CONTEXT, { exact: true }).waitFor();
-    for (const width of [1280, 375]) {
-      await page.setViewportSize({ width, height: 800 });
+    for (const [width, height] of [[1280, 720], [1920, 1080], [375, 800]] as const) {
+      await page.setViewportSize({ width, height });
       const fits = await title(LONG_CHOICE).evaluate(heading => {
         const panel = heading.closest("section");
         return panel && panel.scrollWidth <= panel.clientWidth && heading.scrollWidth <= heading.clientWidth;
       });
       if (!fits) throw new Error(`The chosen title overflows Now at ${width}px.`);
+      if (width >= 1280 && await now.evaluate(panel => panel.getBoundingClientRect().bottom > innerHeight)) throw new Error(`Now is taller than the screen at ${width}px.`);
       await shot(`long-title-${width}`);
     }
 
