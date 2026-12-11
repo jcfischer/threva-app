@@ -1,9 +1,10 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { act, type ComponentProps } from "react";
 import type { DeskEvent } from "@desk/types";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { WallNext } from "../src/ui/wall/next";
 import { view } from "./fixtures/desk";
+import { fakeClock } from "./fixtures/wall-clock";
 import { mountDom } from "./fixtures/dom";
 
 type Desk = ComponentProps<typeof WallNext>["desk"];
@@ -19,29 +20,14 @@ const i18n = createI18n("en");
 
 function mountComingUp(start: number) {
   const dom = mountDom();
-  const clock = spyOn(Date, "now").mockReturnValue(start);
-  const callbacks = new Map<ReturnType<typeof setTimeout>, () => void>();
-  const timeout = globalThis.setTimeout;
-  const clear = globalThis.clearTimeout;
-  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((tick: () => void, ms: number) => {
-    const id = timeout(tick, ms);
-    callbacks.set(id, tick);
-    return id;
-  }) as typeof setTimeout);
-  const cancelled = spyOn(globalThis, "clearTimeout").mockImplementation(id => {
-    if (id) callbacks.delete(id as ReturnType<typeof setTimeout>);
-    clear(id as ReturnType<typeof setTimeout>);
-  });
+  const clock = fakeClock(start);
   return {
     render: (desk: Desk) => act(async () => dom.root.render(
       <I18nProvider value={i18n}><WallNext desk={desk} /></I18nProvider>,
     )),
     setTime: (now: number) => act(async () => {
-      clock.mockReturnValue(now);
-      for (const [id, tick] of [...callbacks]) {
-        clearTimeout(id);
-        tick();
-      }
+      clock.sleep(now - Date.now());
+      clock.advance(0);
     }),
     rows: () => [...dom.container.querySelectorAll(".wall-next-row")],
     content: () => dom.container.textContent ?? "",
@@ -49,9 +35,7 @@ function mountComingUp(start: number) {
       try {
         await dom.cleanup();
       } finally {
-        clock.mockRestore();
-        timers.mockRestore();
-        cancelled.mockRestore();
+        clock.restore();
       }
     },
   };
