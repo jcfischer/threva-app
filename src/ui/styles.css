@@ -332,6 +332,9 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
   gap:clamp(24px,4vw,64px);
 }
 .wall:fullscreen{overflow:auto}
+.wall-curtain{grid-row:1/-1;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center}
+.wall-curtain h1{font-size:clamp(28px,3vw,48px)}
+.wall-fullscreen .btn+.btn{margin-inline-start:8px}
 .wall-header{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);

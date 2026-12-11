@@ -1,6 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
+
+const PRIVACY_KEY = "threva.wall.hidden";
+
+function preventRepeatedActivation(event: ReactKeyboardEvent<HTMLButtonElement>) {
+  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+}
+
+function readHidden() {
+  try {
+    return window.sessionStorage.getItem(PRIVACY_KEY) === "true";
+  } catch {
+    return true;
+  }
+}
+
+function storeHidden(hidden: boolean) {
+  try {
+    if (hidden) window.sessionStorage.setItem(PRIVACY_KEY, "true");
+    else window.sessionStorage.removeItem(PRIVACY_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const PANELS = ["needs", "now", "next"] as const;
 
@@ -17,9 +41,13 @@ function WallClock() {
   </div>;
 }
 
-export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused" }> }) {
+export function Wall({ startup }: { startup: Startup }) {
   const { t } = useI18n();
   const surface = useRef<HTMLElement>(null);
+  const privacyControl = useRef<HTMLButtonElement>(null);
+  const [hidden, setHidden] = useState(readHidden);
+  const [privacySaved, setPrivacySaved] = useState(true);
+  const moveFocus = useRef(hidden);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
   const [fullscreenFailed, setFullscreenFailed] = useState(false);
@@ -34,6 +62,36 @@ export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused"
     };
   }, []);
 
+  const hiddenTitle = t("wall.privacy.hidden");
+  useLayoutEffect(() => {
+    if (moveFocus.current) {
+      privacyControl.current?.focus();
+      moveFocus.current = false;
+    }
+    if (hidden) {
+      const previousTitle = document.title;
+      document.title = hiddenTitle;
+      return () => { document.title = previousTitle; };
+    }
+  }, [hidden, hiddenTitle]);
+
+  function changePrivacy(next: boolean) {
+    moveFocus.current = true;
+    setPrivacySaved(storeHidden(next));
+    setHidden(next);
+  }
+
+  useEffect(() => {
+    function hideWithKey(event: KeyboardEvent) {
+      if (hidden || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "p") return;
+      event.preventDefault();
+      changePrivacy(true);
+    }
+    window.addEventListener("keydown", hideWithKey);
+    return () => { window.removeEventListener("keydown", hideWithKey); };
+  }, [hidden]);
+
   async function toggleFullscreen() {
     const element = surface.current;
     if (!element) return;
@@ -46,22 +104,39 @@ export function Wall({ startup }: { startup: Exclude<Startup, { state: "refused"
     }
   }
 
+  const storageNotice = !privacySaved && <p role="status">{t("wall.privacy.storage")}</p>;
+  const hide = <button type="button" className="btn" ref={privacyControl} aria-keyshortcuts="P" onKeyDown={preventRepeatedActivation} onClick={() => { changePrivacy(true); }}>{t("wall.privacy.hide")}</button>;
+
   return <main className="wall" ref={surface}>
-    <header className="wall-header">
-      <div>
-        <h1>{t("wall.title")}</h1>
-        <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>
+    {hidden ? <div className="wall-curtain">
+      <h1>{hiddenTitle}</h1>
+      <button type="button" className="btn" ref={privacyControl}
+        onKeyDown={preventRepeatedActivation}
+        onClick={() => { changePrivacy(false); }}>{t("wall.privacy.reveal")}</button>
+      {storageNotice}
+    </div> : startup.state === "refused" ? <div>
+      <p className="wall-status" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p>
+      {hide}
+      {storageNotice}
+    </div> : <>
+      <header className="wall-header">
+        <div>
+          <h1>{t("wall.title")}</h1>
+          <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>
+        </div>
+        <WallClock />
+        <div className="wall-fullscreen">
+          {hide}
+          <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
+          {storageNotice}
+          {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
+        </div>
+      </header>
+      <div className="wall-panels">
+        {PANELS.map(panel => <section className="wall-panel" key={panel} aria-labelledby={`wall-${panel}`}>
+          <h2 id={`wall-${panel}`}>{t(`wall.panel.${panel}`)}</h2>
+        </section>)}
       </div>
-      <WallClock />
-      <div className="wall-fullscreen">
-        <button type="button" className="btn" disabled={!fullscreenAvailable} onClick={() => void toggleFullscreen()}>{t(fullscreen ? "wall.fullscreen.exit" : "wall.fullscreen.enter")}</button>
-        {fullscreenFailed && <p role="status">{t("wall.fullscreen.unavailable")}</p>}
-      </div>
-    </header>
-    <div className="wall-panels">
-      {PANELS.map(panel => <section className="wall-panel" key={panel} aria-labelledby={`wall-${panel}`}>
-        <h2 id={`wall-${panel}`}>{t(`wall.panel.${panel}`)}</h2>
-      </section>)}
-    </div>
+    </>}
   </main>;
 }
