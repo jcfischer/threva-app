@@ -88,7 +88,7 @@ test("a remounted Wall stays hidden through a failed startup and recovery", asyn
   expectCurtain();
   await click(button(t("wall.privacy.reveal")));
   expect(document.activeElement).toBe(button(t("wall.privacy.hide")));
-  expect(dom.container.querySelector("[role=status]")?.textContent).toBe(t("wall.connection.ready"));
+  expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
   await act(async () => dom.root.render(null));
   await open(online);
   expect(dom.container.querySelector("header")).toBeTruthy();
@@ -114,8 +114,10 @@ test("Wall hides without storage and holds that state during startup changes", a
     configurable: true,
     get: () => { throw new Error("Storage denied"); },
   });
+  const client = createMemoryClient();
+  seededApp(client);
   const render = async (startup: Startup) => {
-    await act(async () => dom.root.render(<Wall startup={startup} />));
+    await act(async () => dom.root.render(<Wall client={client} startup={startup} />));
   };
   await render({ state: "checking" });
   expectCurtain();
@@ -128,7 +130,7 @@ test("Wall hides without storage and holds that state during startup changes", a
   await render({ state: "ready" });
   expectCurtain();
   await click(button(t("wall.privacy.reveal")));
-  expect(dom.container.querySelector("[role=status]")?.textContent).toBe(t("wall.connection.ready"));
+  expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
 });
 
 test("Reveal warns when the browser cannot forget the hidden preference", async () => {

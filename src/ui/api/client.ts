@@ -115,7 +115,7 @@ export interface RoundPutBack {
 }
 
 export interface MyDayCalls {
-  (): Call<MyDayRead>;
+  (signal?: AbortSignal): Call<MyDayRead>;
   outline(): Call<MyDayOutline>;
   change(date: string, command: MyDayCommand, requestId: RequestId): Call<MyDayChange>;
 }
@@ -127,7 +127,7 @@ export interface CaptureCalls {
 }
 
 export interface StudioCalls {
-  (): Call<StudioList>;
+  (signal?: AbortSignal): Call<StudioList>;
   list(): Call<StudioList>;
   draft(thread: string): Call<StudioDraft>;
   act(act: StudioAct, requestId: RequestId): Call<{ message?: string }>;
@@ -198,7 +198,7 @@ export type ContractCalls = () => Call<DeskContract>;
 
 export interface DeskClient {
   search(query: string): Call<DeskSearchResponse>;
-  desk(): Call<DeskView>;
+  desk(signal?: AbortSignal): Call<DeskView>;
   rules(): Call<MailRules>;
   queue: QueueCalls;
   mail: MailCalls;
@@ -215,16 +215,16 @@ export interface DeskClient {
 }
 
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
-  const read = <T,>(path: string) => call<T>(fetchImpl, path);
+  const read = <T,>(path: string, signal?: AbortSignal) => call<T>(fetchImpl, path, signal ? { signal } : undefined);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
   const send = <T,>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
     call<T>(fetchImpl, path, body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const patch = <T,>(path: string, body: unknown) => send<T>("PATCH", path, body);
   const remove = <T,>(path: string, address: string) => send<T>("DELETE", `${path}?${new URLSearchParams({ address })}`);
-  const outline = () => read<MyDayRead>(PATHS.myDay);
+  const outline = (signal?: AbortSignal) => read<MyDayRead>(PATHS.myDay, signal);
   const change = (date: string, command: MyDayCommand, requestId: RequestId) => write<MyDayChange>(PATHS.myDay, { date, requestId, command });
-  const list = () => read<StudioList>(PATHS.studio);
-  const desk = () => read<DeskView>(PATHS.desk);
+  const list = (signal?: AbortSignal) => read<StudioList>(PATHS.studio, signal);
+  const desk = (signal?: AbortSignal) => read<DeskView>(PATHS.desk, signal);
   const rules = () => read<MailRules>(PATHS.mailRules);
   return {
     search: (query) => read(`${PATHS.search}?${new URLSearchParams({ q: query, kinds: "desk-note,desk-item,studio-capture,studio-thread" })}`),

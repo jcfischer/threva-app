@@ -42,7 +42,7 @@ export const journeys = {
     ]);
     const url = new URL("?view=wall", page.url()).href;
     try {
-      await wall.getByText("Cortex startup check passed", { exact: true }).waitFor();
+      await wall.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
       if (wall.url() !== url || await wall.evaluate(() => window.opener !== null)) throw new Error("Wall opened with unexpected state.");
       await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
       await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
@@ -54,13 +54,13 @@ export const journeys = {
       await wall.evaluate(() => document.exitFullscreen());
       await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
       await wall.reload();
-      await wall.getByText("Cortex startup check passed", { exact: true }).waitFor();
+      await wall.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
     } finally {
       await wall.close();
     }
     if (await bar.inputValue() !== draft) throw new Error("Opening Wall changed the Day draft.");
     await page.goto(url);
-    await page.getByText("Cortex startup check passed", { exact: true }).waitFor();
+    await page.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
     for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
       await page.setViewportSize({ width, height });
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Wall overflows at ${width}px.`);
@@ -85,7 +85,7 @@ export const journeys = {
       if (await page.title() !== en["wall.privacy.hidden"]) throw new Error("A hidden Wall has an unexpected page title.");
       if (!(await reveal.evaluate(element => document.activeElement === element))) throw new Error("Reveal did not receive focus.");
     }
-    await page.getByText(en["wall.connection.ready"], { exact: true }).waitFor();
+    await page.locator('[data-wall-source="desk"][data-state="ready"]').waitFor();
     await needs.waitFor();
     await page.getByRole("region", { name: en["wall.panel.needs"], exact: true }).evaluate((panel, title) => {
       const sample = document.createElement("p");
@@ -122,6 +122,46 @@ export const journeys = {
     await page.keyboard.up("Enter");
     if (!(await hide.isVisible())) throw new Error("Holding Enter hid Wall again.");
     await needs.waitFor();
+  },
+  "wall-refresh": async (page, shot) => {
+    await showsThreva(page);
+    await page.clock.install();
+    const desk = page.locator('[data-wall-source="desk"]');
+    const ready = (source: string) => page.locator(`[data-wall-source="${source}"][data-state="ready"]`);
+    await page.goto(new URL("?view=wall", page.url()).href);
+    await Promise.all(["desk", "studio", "myDay"].map(source => ready(source).waitFor()));
+    await shot("all-sources");
+    const path = "**/api/desk";
+    let blocked = 0;
+    await page.route(path, async route => {
+      blocked++;
+      await route.abort("failed");
+    });
+    const poll = async () => {
+      await Promise.all([
+        page.waitForEvent("requestfailed", request => new URL(request.url()).pathname === "/api/desk"),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/studio" && response.ok()),
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/desk/my-day" && response.ok()),
+        page.clock.fastForward(15_000),
+      ]);
+      await desk.getByText("Desk unavailable", { exact: true }).waitFor();
+      await ready("studio").waitFor();
+      await ready("myDay").waitFor();
+    };
+    await poll();
+    await poll();
+    if (blocked !== 2) throw new Error(`Expected two blocked Desk reads, saw ${blocked}.`);
+    await shot("desk-offline");
+    await page.unroute(path);
+    await page.clock.fastForward(15_000);
+    await ready("desk").waitFor();
+    await shot("recovered");
+    await page.getByRole("button", { name: "Hide", exact: true }).click();
+    if (await desk.count()) throw new Error("Hidden Wall retained its data.");
+    const fresh = page.waitForRequest(request => new URL(request.url()).pathname === "/api/desk");
+    await page.getByRole("button", { name: "Reveal", exact: true }).click();
+    await fresh;
+    await ready("desk").waitFor();
   },
   search: async (page, shot) => {
     await showsThreva(page);
@@ -1274,7 +1314,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "wall-privacy", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

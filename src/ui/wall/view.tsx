@@ -1,6 +1,8 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { DeskClient } from "@desk/client";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
+import { WallData } from "./data";
 
 const PRIVACY_KEY = "threva.wall.hidden";
 
@@ -41,7 +43,7 @@ function WallClock() {
   </div>;
 }
 
-export function Wall({ startup }: { startup: Startup }) {
+export function Wall({ client, startup }: { client: DeskClient; startup: Startup }) {
   const { t } = useI18n();
   const surface = useRef<HTMLElement>(null);
   const privacyControl = useRef<HTMLButtonElement>(null);
@@ -122,7 +124,8 @@ export function Wall({ startup }: { startup: Startup }) {
       <header className="wall-header">
         <div>
           <h1>{t("wall.title")}</h1>
-          <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>
+          {startup.state === "ready" ? <WallData client={client} />
+            : <p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>}
         </div>
         <WallClock />
         <div className="wall-fullscreen">
