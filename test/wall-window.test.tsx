@@ -80,7 +80,7 @@ test("direct navigation and another mount at the same URL stay in a read-only Wa
     expect(heading()).toBe("Wall");
     expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
     expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
-    expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Next"]);
+    expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Coming up"]);
     expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Hide", "Fullscreen"]);
     expect(dom.container.querySelector("input, textarea, a")).toBeNull();
     await act(async () => dom.root.render(null));

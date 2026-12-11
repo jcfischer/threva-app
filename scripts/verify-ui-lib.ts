@@ -195,6 +195,66 @@ export const journeys = {
     await checkTitles([]);
     await shot("empty");
   },
+  "wall-next": async (page, shot) => {
+    await showsThreva(page);
+    const start = await page.evaluate(() => new Date().setHours(10, 0, 0, 0));
+    const minute = 60_000;
+    const end = start + 30 * minute;
+    const title = "Planning the coordination handoff for the next set of synthetic review sessions with the working group";
+    const following = "Synthetic follow-up review";
+    const attendee = "Synthetic private guest";
+    const note = "Synthetic private notes";
+    const description = "Synthetic private description";
+    const widget = page.getByRole("region", { name: en["wall.panel.next"], exact: true });
+    await page.clock.install({ time: start + 5 * minute });
+    await page.route("**/api/desk", async route => {
+      const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
+      await route.fulfill({
+        response,
+        json: {
+          ...await response.json() as DeskView,
+          today: [
+            { key: "wall-sample-1", kind: "meeting", title, at: start, end, note, attendees: [attendee], description },
+            { key: "wall-sample-2", kind: "meeting", title: following, at: end + 30 * minute, end: end + 60 * minute },
+          ],
+        },
+      });
+    });
+
+    const wallUrl = new URL("?view=wall", page.url()).href;
+    await page.reload();
+    const day = page.getByRole("region", { name: en["day.label"], exact: true });
+    const dayMeeting = day.locator(".slot.ev").filter({ hasText: title });
+    await dayMeeting.waitFor();
+    const timeRange = await dayMeeting.locator(".faint").first().textContent();
+    if (!timeRange) throw new Error("Day did not show the synthetic meeting time range.");
+
+    await page.goto(wallUrl);
+    const row = widget.getByRole("listitem").filter({ hasText: title });
+    await row.getByText(timeRange, { exact: true }).waitFor();
+    const wraps = await row.getByText(title, { exact: true }).evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length > 1;
+    });
+    if (!wraps) throw new Error("The long meeting title did not wrap.");
+    if (await row.getByText(timeRange, { exact: true }).evaluate(element => element.scrollWidth > element.clientWidth)) {
+      throw new Error("The meeting time overflows its column.");
+    }
+    const contents = await widget.ariaSnapshot();
+    if ([attendee, note, description].some(value => contents.includes(value))) throw new Error("Coming up exposes private event details.");
+    await shot("meeting-wraps");
+
+    await page.clock.fastForward(25 * minute + 1_000);
+    await row.waitFor({ state: "hidden" });
+    await widget.getByRole("listitem").first().getByText(en["wall.next.free"], { exact: true }).waitFor();
+    await widget.getByText(following, { exact: true }).waitFor();
+    await shot("meeting-ended");
+  },
   "wall-refresh": async (page, shot) => {
     await showsThreva(page);
     await page.clock.install();
@@ -1424,7 +1484,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "wall-next", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;
