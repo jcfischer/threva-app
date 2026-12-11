@@ -251,7 +251,7 @@ test("Wall renders localized status for pending, ready and unavailable sources",
   const dom = mountDom();
   const browser = window as unknown as HappyWindow;
   browser.happyDOM.setURL("http://localhost/?view=wall");
-  const clock = fakeClock(new Date(2026, 10, 17, 12).getTime());
+  const clock = fakeClock(midday);
   const client = createMemoryClient();
   const held = Promise.withResolvers<ReplyOf<"studio">>();
   client.seed("desk", FAILURE);
@@ -263,6 +263,7 @@ test("Wall renders localized status for pending, ready and unavailable sources",
     expect(status("desk")?.textContent).toBe("Schreibtisch nicht verfügbar");
     expect(status("studio")?.textContent).toBe("Studio wird geladen…");
     expect(status("myDay")?.getAttribute("data-state")).toBe("ready");
+    expect(status("myDay")?.textContent).toBe("Mein Tag · Aktualisiert um 12:00");
     expect(client.calls.map(call => call.name)).toEqual(["contract", "desk", "studio", "myDay"]);
     await act(async () => clock.advance(10_000));
     expect(status("studio")?.textContent).toBe("Studio nicht verfügbar");
