@@ -29,6 +29,38 @@ async function loaded(page: Page, loadingText: string): Promise<void> {
 }
 
 export const journeys = {
+  wall: async (page, shot) => {
+    await showsThreva(page);
+    await loaded(page, "Loading your cards…");
+    const bar = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    const draft = "Unsent Wall check";
+    await bar.fill(draft);
+    const [wall] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("link", { name: "Open Wall" }).click(),
+    ]);
+    const url = new URL("?view=wall", page.url()).href;
+    try {
+      await wall.getByText("Connected to Cortex", { exact: true }).waitFor();
+      if (wall.url() !== url || await wall.evaluate(() => window.opener !== null)) throw new Error("Wall opened with unexpected state.");
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).click();
+      await wall.getByRole("button", { name: "Exit fullscreen" }).waitFor();
+      await wall.evaluate(() => document.exitFullscreen());
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
+      await wall.reload();
+      await wall.getByText("Connected to Cortex", { exact: true }).waitFor();
+    } finally {
+      await wall.close();
+    }
+    if (await bar.inputValue() !== draft) throw new Error("Opening Wall changed the Day draft.");
+    await page.goto(url);
+    await page.getByText("Connected to Cortex", { exact: true }).waitFor();
+    for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Wall overflows at ${width}px.`);
+      await shot(String(width), { fullPage: false });
+    }
+  },
   search: async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1180,7 +1212,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

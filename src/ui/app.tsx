@@ -11,6 +11,7 @@ import { QueueView } from "./queue/queue-view";
 import { buildQueue, EMPTY_SESSION, pin, type Entry, type Session } from "./queue/order";
 import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
+import type { Startup } from "@desk/startup";
 import { WeekView } from "./week/view";
 import { EverythingView } from "./everything/view";
 import { Desk } from "./desk/desk";
@@ -18,6 +19,7 @@ import { ConversationScreen } from "./conversation/screen";
 import { ConversationsView } from "./conversation/list";
 import { browserNotifier, interruptionWatcher, type Notifier } from "./queue/notifier";
 import { NotifyControl } from "./day/notify-control";
+import { Wall } from "./wall/view";
 
 const VIEWS = ["day", "week", "everything", "conversations"] as const;
 type View = typeof VIEWS[number];
@@ -36,6 +38,7 @@ export function Header({ onSettings }: { onSettings: () => void }) {
     <header>
       <h1>{t("app.title")}</h1>
       <p className="faint">{t("app.tagline")}</p>
+      <a className="btn quiet open-wall" href="?view=wall" target="_blank" rel="noopener">{t("wall.open")}</a>
       <AccountMenu onSettings={onSettings} />
     </header>
   );
@@ -44,8 +47,18 @@ export function Header({ onSettings }: { onSettings: () => void }) {
 export function App({ client, notifier: givenNotifier }: { client?: DeskClient; notifier?: Notifier }) {
   const { t } = useI18n();
   const api = useMemo(() => client ?? createClient(), [client]);
-  const notifier = useMemo(() => givenNotifier ?? browserNotifier(), [givenNotifier]);
   const startup = useStartup(api);
+  if (startup.state === "refused") {
+    return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
+  }
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "wall") {
+    return <Wall startup={startup} />;
+  }
+  return <Workspace api={api} startup={startup} givenNotifier={givenNotifier} />;
+}
+
+function Workspace({ api, startup, givenNotifier }: { api: DeskClient; startup: Startup; givenNotifier?: Notifier }) {
+  const notifier = useMemo(() => givenNotifier ?? browserNotifier(), [givenNotifier]);
   const state = useDesk(api, startup);
   const [session, setSession] = useState<Session>(EMPTY_SESSION);
   const [view, setView] = useState<View>("day");
@@ -67,9 +80,6 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const pull = (k: string) => { setSession((current) => (current.pin === k ? current : pin(current, k))); };
-  if (startup.state === "refused") {
-    return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
-  }
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
       <div className="wrap-body" hidden={desk !== null || conversation !== null || settings}>
