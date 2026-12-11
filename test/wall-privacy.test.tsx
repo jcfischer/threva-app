@@ -155,7 +155,9 @@ test("typing p in Day leaves its card and draft intact", async () => {
   const field = dom.container.querySelector<HTMLInputElement>(".bar1 input")!;
   await inputText(field, "A draft");
   field.focus();
-  await act(async () => field.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p", bubbles: true })));
+  const event = new window.KeyboardEvent("keydown", { key: "p", bubbles: true, cancelable: true });
+  await act(async () => { field.dispatchEvent(event); });
+  expect(event.defaultPrevented).toBe(false);
   expect(field.value).toBe("A draft");
   expect(document.activeElement).toBe(field);
   expect(dom.container.querySelector(".cards .card .q")?.textContent).toBe(originalTitle);

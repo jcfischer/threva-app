@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
 
 const PRIVACY_KEY = "threva.wall.hidden";
+
+function preventRepeatedActivation(event: ReactKeyboardEvent<HTMLButtonElement>) {
+  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+}
 
 function readHidden() {
   try {
@@ -101,15 +105,13 @@ export function Wall({ startup }: { startup: Startup }) {
   }
 
   const storageNotice = !privacySaved && <p role="status">{t("wall.privacy.storage")}</p>;
-  const hide = <button type="button" className="btn" ref={privacyControl} aria-keyshortcuts="P" onClick={() => { changePrivacy(true); }}>{t("wall.privacy.hide")}</button>;
+  const hide = <button type="button" className="btn" ref={privacyControl} aria-keyshortcuts="P" onKeyDown={preventRepeatedActivation} onClick={() => { changePrivacy(true); }}>{t("wall.privacy.hide")}</button>;
 
   return <main className="wall" ref={surface}>
     {hidden ? <div className="wall-curtain">
       <h1>{hiddenTitle}</h1>
       <button type="button" className="btn" ref={privacyControl}
-        onKeyDown={event => {
-          if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
-        }}
+        onKeyDown={preventRepeatedActivation}
         onClick={() => { changePrivacy(false); }}>{t("wall.privacy.reveal")}</button>
       {storageNotice}
     </div> : startup.state === "refused" ? <div>

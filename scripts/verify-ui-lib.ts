@@ -68,6 +68,11 @@ export const journeys = {
     }
   },
   "wall-privacy": async (page, shot) => {
+    await showsThreva(page);
+    const draft = page.getByRole("textbox", { name: "Capture, or ask", exact: true });
+    await draft.fill("A draft");
+    await draft.press("p");
+    if (await draft.inputValue() !== "A draftp") throw new Error("Day did not receive the p key.");
     await page.goto(new URL("?view=wall", page.url()).href);
     const hide = page.getByRole("button", { name: en["wall.privacy.hide"], exact: true });
     const reveal = page.getByRole("button", { name: en["wall.privacy.reveal"], exact: true });
@@ -111,7 +116,11 @@ export const journeys = {
     await page.keyboard.up("Enter");
     if (!(await reveal.isVisible())) throw new Error("Holding Enter revealed the hidden Wall.");
     await checkCurtain();
-    await reveal.press("Enter");
+    await page.keyboard.down("Enter");
+    await hide.waitFor();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (!(await hide.isVisible())) throw new Error("Holding Enter hid Wall again.");
     await needs.waitFor();
   },
   search: async (page, shot) => {
