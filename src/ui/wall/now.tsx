@@ -13,7 +13,7 @@ export function WallNow({ myDay }: { myDay: ReturnType<typeof useWallData>["myDa
   }
 
   const current = selection.kind === "manual"
-    ? myDay.data.items?.find(item => item.task.id === selection.id)
+    ? myDay.data.items.find(item => item.task.id === selection.id)
     : undefined;
   if (!current) return <p className="wall-now-state">{t("wall.now.unavailable")}</p>;
 
