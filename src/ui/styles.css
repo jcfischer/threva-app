@@ -378,6 +378,8 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .wall-attention li:last-child{border-bottom:0}
 .wall-panel-note{margin-top:12px;color:var(--dim);font-size:clamp(15px,1.2vw,20px)}
 .wall-panel-note:is([data-state="partial"],[data-state="unavailable"]){color:var(--wait)}
+.wall-now-title{margin-top:clamp(14px,1.5vw,28px);font-size:clamp(23px,2.05vw,40px);line-height:1.15;overflow-wrap:anywhere;text-wrap:pretty}
+.wall-now-context,.wall-now-state{margin-top:14px;color:var(--dim);font-size:clamp(18px,1.65vw,30px);line-height:1.35}
 @media (max-width:680px){
   .wall-header{grid-template-columns:minmax(0,1fr) auto}
   .wall-clock{grid-row:2;grid-column:1/-1;text-align:left}
