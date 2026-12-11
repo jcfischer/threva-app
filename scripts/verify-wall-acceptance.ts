@@ -99,9 +99,9 @@ export const wallAcceptance: Journey = async (day, shot) => {
       await wall.locator('[data-wall-source="studio"][data-state="unavailable"]').waitFor();
       await wall.locator('.wall-panel-note[data-state="partial"]').waitFor();
       await capture("studio-offline");
+      const hiddenReads = requests.length;
       await wall.keyboard.press("p");
       await button("Reveal").waitFor();
-      const hiddenReads = requests.length;
       await context.setOffline(true);
       await wall.waitForFunction(() => !navigator.onLine);
       await wall.clock.fastForward(POLL_MS + 1000);

@@ -124,8 +124,8 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     expect(panel("now")).toContain(LONG_CHOICE);
     expect(panel("next")).toContain(nextMeeting);
 
-    await click(button(wall, "Hide"));
     const beforeOutage = wallCalls();
+    await click(button(wall, "Hide"));
     data = null;
     await advance();
     expect(wall.querySelector("h1")?.textContent).toBe("Wall hidden");
