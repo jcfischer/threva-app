@@ -188,6 +188,9 @@ export const journeys = {
       try {
         await detail.locator(".cards").getByText(name, { exact: true }).first().waitFor({ timeout: 5000 });
         if (await detail.evaluate(() => window.opener !== null)) throw new Error("Card retained a Wall opener.");
+        await detail.goto(new URL("#key=removed", detail.url()).href);
+        await detail.getByText(en["wall.attention.gone"], { exact: true }).waitFor({ timeout: 5000 });
+        if (await detail.locator(".cards").count()) throw new Error("Old card stayed actionable after navigation.");
       } finally {
         await detail.close();
       }

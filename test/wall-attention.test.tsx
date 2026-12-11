@@ -99,9 +99,12 @@ test("an attention link opens the exact card even behind another item, and a mis
   const other = item({ ...DECISION, key: "item #2 & +", title: "Second decision" });
   seededApp(client, { desk: view({ items: [DECISION, other] }) });
   try {
+    browser.happyDOM.setURL("http://localhost/?view=attention#key=i%3Adecision");
+    await act(async () => dom.root.render(<App client={client} />));
+    expect(dom.container.querySelector(".cards .q")?.textContent).toBe(DECISION.title);
     for (const key of [other.key, "removed"]) {
       browser.happyDOM.setURL("http://localhost/?view=attention#" + new URLSearchParams({ key: "i:" + key }).toString());
-      await act(async () => dom.root.render(<App key={key} client={client} />));
+      await act(async () => window.dispatchEvent(new window.Event("hashchange")));
       expect(dom.container.querySelector(".cards .q")?.textContent).toBe(key === other.key ? other.title : undefined);
       if (key === "removed") expect(dom.container.textContent).toContain(en["wall.attention.gone"]);
     }

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import type { DeskClient } from "@desk/client";
 import type { Startup } from "@desk/startup";
 import { QueueContext } from "../cards/act";
@@ -6,9 +7,23 @@ import { EntryCard } from "../queue/queue-view";
 import { useDesk } from "../queue/use-desk";
 import { attentionEntries } from "./attention";
 
-export function AttentionItem({ client, startup, entryKey }: {
-  client: DeskClient;
-  startup: Startup;
+function subscribe(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => { window.removeEventListener("hashchange", onChange); };
+}
+
+function currentKey() {
+  return new URLSearchParams(window.location.hash.slice(1)).get("key");
+}
+
+interface Props { client: DeskClient; startup: Startup }
+
+export function AttentionItem(props: Props) {
+  const entryKey = useSyncExternalStore(subscribe, currentKey);
+  return <SelectedCard key={entryKey} {...props} entryKey={entryKey} />;
+}
+
+function SelectedCard({ client, startup, entryKey }: Props & {
   entryKey: string | null;
 }) {
   const { t } = useI18n();

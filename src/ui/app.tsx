@@ -56,7 +56,7 @@ export function App({ client, notifier: givenNotifier }: { client?: DeskClient; 
     return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
   }
   if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "attention") {
-    return <AttentionItem client={api} startup={startup} entryKey={new URLSearchParams(window.location.hash.slice(1)).get("key")} />;
+    return <AttentionItem client={api} startup={startup} />;
   }
   return <Workspace api={api} startup={startup} givenNotifier={givenNotifier} />;
 }
