@@ -51,16 +51,26 @@ test("scope controls request only Desk selections, resetting conditional filters
 test("the agreement example passes the Wall boundary and separates assessment, readings, discrepancy and exceptions", () => {
   const snapshot = serviceWall();
   expect(validWall(snapshot, {}, snapshot.observedAt)).toBe(true);
-  const view = renderToStaticMarkup(<>{(["missions", "goals", "projects", "exceptions"] as const).map(id =>
-    <StrategyPanel key={id} id={id} strategy={snapshot.strategy} />)}</>);
+  const panel = (id: "missions" | "goals" | "projects" | "exceptions") =>
+    renderToStaticMarkup(<StrategyPanel id={id} strategy={snapshot.strategy} />);
+  const missions = panel("missions");
+  const goals = panel("goals");
+  const projects = panel("projects");
+  const exceptions = panel("exceptions");
+  expect(missions).toContain("Improve service");
+  expect(projects).toContain("Field study");
   for (const label of [
-    "Improve service", "Reduce response time", "Build trust", "Field study", "Unlinked project",
-    "On track", "At risk", "Rule and assessment disagree", "Above 10 min", "Review overdue",
-    "Lower is better", "12 min", "+2 min", "Goal baseline", "Stale", "Last reading", "4 points",
-    "Unavailable", "Never measured", "2026-10-01T09:00:00Z", "2026-12-10",
-  ]) expect(view).toContain(label);
-  expect(view).not.toContain("%");
-  expect(view).not.toContain("rule1");
+    "Reduce response time", "Build trust", "On track", "At risk", "Rule and assessment disagree",
+    "Above 10 min", "Review overdue", "Fresh", "Lower is better", "12 min", "+2 min", "Goal baseline",
+    "Stale", "Last reading", "4 points", "Unavailable", "Never measured", "2026-10-01T09:00:00Z", "2026-12-10",
+  ]) expect(goals).toContain(label);
+  for (const label of [
+    "Unlinked project", "Review overdue", "At risk", "Rule and assessment disagree", "Stale", "Never measured", "Unavailable",
+  ]) expect(exceptions).toContain(label);
+  for (const view of [missions, goals, projects, exceptions]) {
+    expect(view).not.toContain("%");
+    expect(view).not.toContain("rule1");
+  }
   const de = renderToStaticMarkup(<I18nProvider value={createI18n("de")}>
     <StrategyPanel id="goals" strategy={snapshot.strategy} />
     <StrategyFilters selection={{ view: "exceptions" }} onSelect={() => {}} />

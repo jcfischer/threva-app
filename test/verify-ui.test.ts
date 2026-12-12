@@ -84,7 +84,7 @@ describe("wall-live sample stack", () => {
   });
 
   test("only acceptance and the live compatibility probe are Wall journeys", () => {
-    expect(Object.keys(journeys).filter(name => name.startsWith("wall"))).toEqual(["wall-acceptance", "wall-live"]);
+    expect(Object.keys(journeys).filter(name => name.startsWith("wall")).sort()).toEqual(["wall-acceptance", "wall-live"]);
   });
 
   test("requires explicit isolated loopback and expected capability", () => {
