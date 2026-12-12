@@ -166,7 +166,7 @@ test("Ranger placement follows the authorized Live work slot without adding an a
   }
 });
 
-test("strategy-only layouts show the neutral state until those panels are available", async () => {
+test("strategy-only layouts show their authorized panels even when their sources are unavailable", async () => {
   const { snapshot, emit, find, cleanup } = await mount();
   try {
     snapshot.panels = [
@@ -174,8 +174,9 @@ test("strategy-only layouts show the neutral state until those panels are availa
       { id: "missions", x: 6, y: 0, w: 6, h: 6 },
     ];
     await emit({ state: "ready", snapshot });
-    expect(find(".wall-neutral").textContent).toBe(createI18n("en").t("wall.neutral"));
-    expect(find(".wall-slot")).toBeNull();
+    expect(find(".wall-neutral")).toBeNull();
+    expect(find('[data-panel="goals"] h2').textContent).toBe(createI18n("en").t("wall.strategy.goals"));
+    expect(find('[data-panel="missions"] h2').textContent).toBe(createI18n("en").t("wall.strategy.missions"));
     expect(find(".wall-grid").textContent).not.toContain("Plan review");
   } finally {
     await cleanup();

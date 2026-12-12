@@ -3,6 +3,8 @@ import { watchWall, type WallSelection, type WallSnapshot, type WallState } from
 import { useI18n, type TextKey } from "../i18n";
 import { PairDisplay } from "./pair";
 import { LivePreferences } from "./live-preferences";
+import { StrategyFilters } from "./strategy-filters";
+import { isStrategyPanel, StrategyPanel } from "./strategy";
 import { OperationalPanel } from "./operational";
 
 const PRIVACY_KEY = "threva.wall.hidden";
@@ -175,6 +177,8 @@ function WallContent({ watch, controls }: { watch: typeof watchWall; controls: R
         <h1>{t("wall.title")}{snapshot && <small>{t(`display.${snapshot.audience}`)}</small>}</h1>
         <p className="wall-status" id="status" role="status" data-state={state}>{t(messages[state])}</p>
       </div>
+      {(snapshot?.panels.some(panel => isStrategyPanel(panel.id)) ?? state === "checking") &&
+        <StrategyFilters selection={selection} onSelect={setSelection} />}
       <WallClock />
       {controls}
       {(state === "ready" || state === "denied" || state === "unavailable") && <PairDisplay onPaired={restart} />}
@@ -187,12 +191,12 @@ export function WallPresentation({ snapshot }: { snapshot: WallSnapshot }) {
   const { t } = useI18n();
   const [exploring, setExploring] = useState(false);
   const expanded = exploring && snapshot.panels.some(panel => panel.id === "live-work");
-  const panels = snapshot.panels.filter(({ id }) =>
-    id === "live-work" || (!expanded && (id === "needs-you" || id === "now" || id === "coming-up")));
+  const panels = snapshot.panels.filter(panel => !expanded || panel.id === "live-work");
   return <div className="wall-grid" data-exploring={expanded}>
     {panels.map(({ id, x, y, w, h }) => <div className="wall-slot" key={id} data-panel={id}
       style={expanded ? undefined : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}>
-      <OperationalPanel id={id} snapshot={snapshot} exploring={expanded} navigate={setExploring} />
+      {isStrategyPanel(id) ? <StrategyPanel id={id} strategy={snapshot.strategy} />
+        : <OperationalPanel id={id} snapshot={snapshot} exploring={expanded} navigate={setExploring} />}
     </div>)}
     {!panels.length && <p className="wall-neutral">{t("wall.neutral")}</p>}
   </div>;
