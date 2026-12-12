@@ -34,3 +34,7 @@ export function checkedResult<T>(reply: unknown, check: (value: unknown) => valu
     ? { ok: true, data: reply.data }
     : { ok: false, message: null, status: 200 };
 }
+
+export function validChallenge(value: unknown): value is string {
+  return typeof value === "string" && /^[\w-]{22}$/.test(value);
+}

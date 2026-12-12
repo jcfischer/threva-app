@@ -1,3 +1,4 @@
+import { newRequestId } from "@desk/request-id";
 import { useRef, useState } from "react";
 import { pairDisplay } from "@desk/wall-pair";
 import { useI18n } from "../i18n";
@@ -16,7 +17,7 @@ export function PairDisplay({ onPaired }: { onPaired: () => void }) {
       const code = input.current.value.trim();
       input.current.value = "";
       setState("busy");
-      void pairDisplay(code).then(ok => {
+      void pairDisplay(code, newRequestId()).then(ok => {
         if (ok) onPaired();
         else setState("failed");
       });

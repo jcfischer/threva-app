@@ -54,7 +54,7 @@ export default defineConfig(
       ...cortexImportRules,
     },
   },
-  { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/client.ts"], rules: { "no-restricted-syntax": requestIdSyntax, "threva/act-retry-id": "error" } },
+  { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/request-id.ts"], rules: { "no-restricted-syntax": requestIdSyntax, "threva/act-retry-id": "error" } },
   { files: ["src/**/*.ts", "src/**/*.tsx"], ignores: ["src/ui/api/safe-link.ts"], rules: { "threva/safe-href": "error" } },
   { files: ["test/**/*.ts", "test/**/*.tsx"], rules: testCarveOut },
   { ignores: ["node_modules/", "dist/", "docs/", ".claude/", "eslint.config.ts"] },

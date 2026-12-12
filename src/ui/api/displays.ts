@@ -1,5 +1,6 @@
+import type { RequestId } from "./request-id";
 import type { DeskApiRouteTypes } from "@the-metafactory/cortex/desk-api";
-import { arrayOf, hasFields, id, object, oneOf, time, type Fields } from "./validation";
+import { arrayOf, hasFields, id, object, oneOf, time, validChallenge, type Fields } from "./validation";
 import { compatible, wallOrigin } from "./wall";
 
 const path = "/api/desk/wall/v1/displays";
@@ -48,16 +49,16 @@ export async function readDisplays(signal?: AbortSignal) {
   return valid(data) && new Set(data.displays.map(d => d.displayId)).size === data.displays.length ? data : null;
 }
 
-export async function approveDisplay(command: Command, otp: string): Promise<Post["response"] | null> {
+export async function approveDisplay(command: Command, otp: string, requestId: RequestId): Promise<Post["response"] | null> {
   if (!/^\d{6}$/.test(otp)) return null;
   const data = await request({
     method: "POST", body: JSON.stringify(command),
-    headers: { "Content-Type": "application/json", "X-Cortex-Step-Up-Otp": otp },
+    headers: { "Content-Type": "application/json", "X-Cortex-Step-Up-Otp": otp, "X-Request-Id": requestId },
   });
   if (!object(data)) return null;
   if (command.op === "register" || command.op === "rotate") {
     const { challenge, deadline } = data;
-    return typeof challenge === "string" && /^[\w-]{22}$/.test(challenge) && time(deadline) &&
+    return validChallenge(challenge) && time(deadline) &&
       deadline > Date.now() && deadline <= Date.now() + 120_000 ? { challenge, deadline } : null;
   }
   return data.ok === true ? { ok: true } : null;

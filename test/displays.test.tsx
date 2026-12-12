@@ -1,3 +1,4 @@
+import { newRequestId } from "@desk/request-id";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { approveDisplay, readDisplays, type Display } from "@desk/displays";
@@ -54,9 +55,46 @@ test("Day refuses unsafe origins, malformed profiles and display-only exchanges"
   expect(await readDisplays()).toBeNull();
   respond = () => reply({ origin, displays: [display, display] });
   expect(await readDisplays()).toBeNull();
-  expect(await pairDisplay(challenge)).toBe(false);
-  expect(await approveDisplay({ op: "rotate", displayId: "lobby" }, "")).toBeNull();
+  expect(await pairDisplay(challenge, newRequestId())).toBe(false);
+  expect(await approveDisplay({ op: "rotate", displayId: "lobby" }, "", newRequestId())).toBeNull();
   expect(calls.every(call => call.path === displays && call.init.method === "GET")).toBe(true);
+});
+
+test("registration requires a nonblank name before asking for confirmation", async () => {
+  await act(async () => { dom.root.render(<DisplaySettings />); });
+  await press("Manage displays");
+  const [id, name] = dom.container.querySelectorAll<HTMLInputElement>("form input");
+  id.value = "hall";
+  name.value = "   ";
+  expect(name.validity.patternMismatch).toBe(true);
+  await press("Register display");
+  expect(dom.container.querySelector("input[type=password]")).toBeNull();
+  name.value = "  Hall  ";
+  expect(name.checkValidity()).toBe(true);
+  await press("Register display");
+  expect(dom.container.querySelector("input[type=password]")).not.toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
+test("each display write sends the supplied UUID only in the request header", async () => {
+  const admin = newRequestId();
+  const pair = newRequestId();
+  const command = { op: "setAudience", displayId: "lobby", audience: "office" } as const;
+  respond = () => reply({ ok: true });
+  expect(await approveDisplay(command, "123456", admin)).toEqual({ ok: true });
+  navigate(origin);
+  respond = () => new Response(null, { status: 204 });
+  expect(await pairDisplay(challenge, pair)).toBe(true);
+  expect(calls).toHaveLength(2);
+  for (const [call, path, requestId, body] of [
+    [calls[0], displays, admin, command],
+    [calls[1], "/api/desk/wall/v1/pair", pair, { challenge }],
+  ] as const) {
+    expect(call.path).toBe(path);
+    expect(call.init.method).toBe("POST");
+    expect(new Headers(call.init.headers).get("X-Request-Id")).toBe(requestId);
+    expect(bodyOf(call.init)).toEqual(body);
+  }
 });
 
 test("configured screens stay intact, choices stop at the ceiling and each change needs a fresh code", async () => {
@@ -96,35 +134,38 @@ test("configured screens stay intact, choices stop at the ceiling and each chang
   expect(bodyOf(calls.filter(c => c.init.method === "POST")[1].init)).toEqual({ op: "revoke", displayId: "lobby" });
 });
 
-test("isolated German pairing rejects replay and never sends personal authorization", async () => {
+test("German pairing reports a replay refusal without repeating success or sending personal authorization", async () => {
   navigate(origin);
   expect(await readDisplays()).toBeNull();
-  expect(await approveDisplay({ op: "revoke", displayId: "lobby" }, "123456")).toBeNull();
+  expect(await approveDisplay({ op: "revoke", displayId: "lobby" }, "123456", newRequestId())).toBeNull();
   expect(calls).toHaveLength(0);
   let paired = 0;
-  await act(async () => {
-    dom.root.render(<I18nProvider value={createI18n("de")}><PairDisplay onPaired={() => { paired++; }} /></I18nProvider>);
-  });
-  const input = dom.container.querySelector("input")!;
-  input.value = challenge;
+  const submit = async (key: string) => {
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("de")}><PairDisplay key={key} onPaired={() => { paired++; }} /></I18nProvider>);
+    });
+    const input = dom.container.querySelector("input")!;
+    input.value = challenge;
+    await press("Bildschirm koppeln");
+    expect(input.value).toBe("");
+  };
+  respond = () => new Response(null, { status: 204 });
+  await submit("first");
+  expect(paired).toBe(1);
   respond = () => new Response(challenge, { status: 403 });
-  await press("Bildschirm koppeln");
-  expect(paired).toBe(0);
-  expect(input.value).toBe("");
+  await submit("replay");
+  expect(paired).toBe(1);
   expect(dom.container.textContent).toContain("Kopplung fehlgeschlagen");
   expect(dom.container.textContent).not.toContain(challenge);
-  input.value = "b".repeat(22);
-  respond = () => new Response(null, { status: 204 });
-  await press("Bildschirm koppeln");
-  expect(paired).toBe(1);
   expect(calls).toHaveLength(2);
   for (const call of calls) {
     expect(call.path).toBe("/api/desk/wall/v1/pair");
+    expect(bodyOf(call.init)).toEqual({ challenge });
     expect(call.init.mode).toBe("same-origin");
     expect(call.init.redirect).toBe("error");
     expect(new Headers(call.init.headers).has("X-Cortex-Step-Up-Otp")).toBe(false);
   }
-  expect(bodyOf(calls[0].init)).toEqual({ challenge });
+
   expect(window.localStorage.length).toBe(0);
   expect(window.sessionStorage.length).toBe(0);
 });

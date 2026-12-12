@@ -1,3 +1,4 @@
+import { newRequestId } from "@desk/request-id";
 import { useEffect, useRef, useState } from "react";
 import { approveDisplay, audiences, readDisplays, within, type Audience, type Challenge, type Command, type Display, type Displays } from "@desk/displays";
 import { safeHref } from "@desk/safe-link";
@@ -30,7 +31,7 @@ function Register({ begin }: { begin: Begin }) {
     });
   }}>
     <label>{t("display.id")}<input ref={id} required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,127}" /></label>
-    <label>{t("display.name")}<input ref={name} required maxLength={96} /></label>
+    <label>{t("display.name")}<input ref={name} required pattern=".*\S.*" maxLength={96} /></label>
     <Levels label={t("display.ceiling")} levels={audiences} value={ceiling} change={level => {
       limit(level);
       if (!within(level).includes(audience)) choose("public");
@@ -124,7 +125,7 @@ export function DisplaySettings() {
         otp.current.value = "";
         const current = generation.current;
         wait(true);
-        void approveDisplay(command, value).then(result => {
+        void approveDisplay(command, value, newRequestId()).then(result => {
           wait(false);
           load();
           begin(undefined);
