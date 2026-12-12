@@ -71,6 +71,14 @@ The tree is private and read-only by default. Editing needs Soma 0.34.0 or later
 
 To move a project, drag it onto a parent or choose **Edit project** and select its primary parent. Review the proposed change. Cancelling discards it. Upgrading a version 1 file requires separate consent. After a conflict or a lost response, reload the catalog and verify the current state before trying again. Structural edits leave Wall sharing and scheduling unchanged.
 
+### Review work and project health
+
+With the strategic editor enabled, open **Portfolio → Work review**. Under **Sources**, enter up to four enabled GitHub repositories, one per line, in the form `github:github.com/example/library`. You can also include Balance tasks. Review the selection and confirm to refresh. Opening the inbox only reads saved observations. Continue partial sources before relying on totals.
+
+Choose a target project. A confirmed assignment includes that work item in the project. Accepting a project or stale suggestion records a decision and leaves structural changes to the project tree. A rule can match an entire source or narrow it by map, label and path. Item exceptions take precedence.
+
+Use **Evidence and thresholds** to record the values behind each signal. Missing evidence stays unknown. Each confirmed change captures a snapshot. Choose a 1-, 7- or 30-day interval to compare snapshots. Changing the interval never records a new observation.
+
 ### Check a review schedule in Day
 
 Open **Account → Settings → Portfolio → Open portfolio**. Choose a record and open **Review schedule**. Cortex supplies the current cadence, UTC due date and overdue status. **Replace schedule** saves the selected cadence and optional one-off date. Clear the date to remove an override. **Record completed review now** consumes the one-off. Recording a measurement or personal assessment leaves it in place.
