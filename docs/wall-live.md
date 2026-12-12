@@ -55,7 +55,7 @@ bun run dev:stack stop
 
 ### Cortex v6.38.0
 
-The current launcher requires v6.48.0. Start the older stack with its contemporary Threva launcher, then replace only that temporary checkout’s static files with the build from the first run. Cortex reads them on each request. Run verification from the candidate checkout.
+The current launcher requires v6.54.1. To reproduce the historical runs on v6.48.0 and v6.38.0, use the corresponding Threva launcher for each stack and serve the same candidate build from both temporary checkouts. Cortex reads them on each request. Run verification from the candidate checkout.
 
 ```bash
 export CORTEX_DIR="$lab/legacy" THREVA_DEV_DIR="$lab/state-legacy" THREVA_DEV_PORT=8792

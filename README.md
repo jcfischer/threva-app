@@ -51,7 +51,7 @@ bun run dev:stack stop
 
 The stack refuses to start when `CORTEX_DIR`'s `HEAD` does not contain the Cortex release tag in `MIN_CORTEX_TAG` (`scripts/dev-stack-lib.ts`), and it fails closed when that tag is not fetched there. A Threva change that relies on newer Cortex behaviour raises `MIN_CORTEX_TAG` in the same pull request. `bun run probe:ui` starts the stack, so it fails the same way.
 
-The development stack pins [Cortex v6.48.0](https://github.com/the-metafactory/cortex/releases/tag/v6.48.0). Desk API 2.4.0 serves read-only placement at `GET /api/desk/placement` alongside the unchanged `GET /api/desk/live-work` v1 snapshot. The Desk endpoint model slots `threva setup` fills shipped in `v6.38.0` (node #229). Threva speaks Desk API major 2 only, reads the revision of a Studio topic's draft with `GET /api/desk/studio/<thread>/draft` and sends it with `park` and `close` (when that read fails it sends none, and Cortex refuses the act with 409 unless the draft is legacy), and phrases the fields 2.0 no longer serves from the codes Cortex sends (node #215). Desk HTTP search over captures, notes, cards and threads shipped in the earlier `v6.35.0`; see [the search API handoff](docs/desk-search.md) for that contract and how to open a hit (node #149, prerequisite for node #145).
+The development stack pins [Cortex v6.54.1](https://github.com/the-metafactory/cortex/releases/tag/v6.54.1). Desk API 2.6.0 adds an isolated Wall listener and still serves read-only placement at `GET /api/desk/placement` alongside the unchanged `GET /api/desk/live-work` v1 snapshot. The Desk endpoint model slots `threva setup` fills shipped in `v6.38.0` (node #229). Threva speaks Desk API major 2 only, reads the revision of a Studio topic's draft with `GET /api/desk/studio/<thread>/draft` and sends it with `park` and `close` (when that read fails it sends none, and Cortex refuses the act with 409 unless the draft is legacy), and phrases the fields 2.0 no longer serves from the codes Cortex sends (node #215). Desk HTTP search over captures, notes, cards and threads shipped in the earlier `v6.35.0`; see [the search API handoff](docs/desk-search.md) for that contract and how to open a hit (node #149, prerequisite for node #145).
 
 Cortex v6.35.0 also serves each Studio thread's derived facts on `GET /api/desk/studio`: `derived.waitsOnYou` and `derived.notes.open` / `derived.notes.kept`. Threva reads what waits on you and which of a topic's notes show from those fields (node #173). Open notes sit in the margin, kept notes on the page, and the notes Cortex leaves out of those fields — open stand and idea proposals, relation notes and dismissed notes — appear on neither the thread page nor the desk's notes rail. The desk's history strip below it is the topic's record, so it still lists every note Cortex files, except relation notes. A Cortex that does not serve the fields leaves no topic waiting and every notes area empty.
 
@@ -63,7 +63,15 @@ To prove a UI change in a real browser, start a second stack with its own `THREV
 
 The sample budget topic includes a relation note to the offsite topic. Cortex leaves relation notes out of a thread's served notes, so no surface shows it; the desk's relation-follow machinery belonged to the note shape Cortex no longer serves and needs a new node against `GET /api/desk/studio/relations`. The `notes` journey reads the served open and kept notes and checks the margin, the page and the desk's notes rail against them. For a dev stack seeded before the served notes landed, use a fresh `THREVA_DEV_DIR` for verification.
 
+### Check the isolated Wall connection
+
+The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.54.1/docs/wall-displays.md). Its connection page checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. This page reports connection status only.
+
+Day keeps its Desk API major 2 startup check. Existing Day installations do not need a Wall listener. The local deployment tool still checks the full API version before replacing a build.
+
 ### Use Wall alongside Day
+
+The following instructions cover the personal view on the Day origin. Keep that window on a private screen.
 
 Choose **Open Wall** in Day or open [Wall on the sample stack](http://127.0.0.1:8790/?view=wall) in another window. Move it to a second display and choose **Fullscreen**. Press Esc or use **Exit fullscreen** to return. You can reach the controls with Tab and activate them with Enter.
 
