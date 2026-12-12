@@ -28,12 +28,17 @@ function Panel({ name, data, sources, children }: {
   </section>;
 }
 
-function Preview({ rows, className }: { rows: ReactNode[]; className: string }) {
+function Preview<T>({ rows, className, render }: {
+  rows: readonly T[];
+  className: string;
+  render: (row: T) => ReactNode;
+}) {
   const { t } = useI18n();
   const [expanded, expand] = useState(false);
   const count = rows.length - 3;
+  const visible = expanded ? rows : rows.slice(0, 3);
   return <>
-    <ul className={className} data-expanded={expanded}>{expanded ? rows : rows.slice(0, 3)}</ul>
+    <ul className={className} data-expanded={expanded}>{visible.map(render)}</ul>
     {count > 0 && <button className="btn wall-panel-note" type="button" aria-expanded={expanded}
       onClick={() => { expand(!expanded); }}>
       {expanded ? t("wall.attention.less") : t("wall.attention.more", { count })}
@@ -52,7 +57,7 @@ function TaskDetails({ task }: { task: Pick<Task, "context" | "dueDate"> }) {
 function Schedule({ data }: { data: Data }) {
   const { t, time, date, locale } = useI18n();
   return <Panel name="next" data={data} sources={["calendar", "myDay"]}>
-    {data.comingUp.length ? <Preview className="wall-next-list" rows={data.comingUp.map(row => {
+    {data.comingUp.length ? <Preview className="wall-next-list" rows={data.comingUp} render={row => {
       const meeting = row.kind === "meeting";
       const label = meeting ? t("meeting.span", { from: time(new Date(row.start)), to: time(new Date(row.end)) }) : t("link.task");
       return <li className="wall-next-row" key={row.id}>
@@ -64,7 +69,7 @@ function Schedule({ data }: { data: Data }) {
             : <TaskDetails task={row} />}
         </RunDisclosure>
       </li>;
-    })} /> : null}
+    }} /> : null}
   </Panel>;
 }
 
@@ -73,13 +78,13 @@ function Attention({ data }: { data: Data }) {
   const title = useRunTitle();
   const runs = new Map(data.liveWork?.runs.map(run => [run.id, run]));
   return <Panel name="needs" data={data} sources={["desk", "studio", "live"]}>
-    {data.needsYou.length ? <Preview className="wall-attention" rows={data.needsYou.map(row => {
+    {data.needsYou.length ? <Preview className="wall-attention" rows={data.needsYou} render={row => {
       const run = row.kind === "run" && runs.get(row.id);
       return <li key={row.id}>
         {run && data.liveWork ? <RunDisclosure summary={title(run)}><RunDetails run={run} observedAt={data.liveWork.observedAt} /></RunDisclosure>
           : row.kind !== "run" && <RunDisclosure summary={row.title}><p>{t(`wall.kind.${row.kind}`)}</p></RunDisclosure>}
       </li>;
-    })} /> : null}
+    }} /> : null}
   </Panel>;
 }
 

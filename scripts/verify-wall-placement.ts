@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { createI18n, LOCALES, type Locale } from "../src/ui/i18n";
+import { displayOrigin, installWall } from "./wall-browser-fixture";
 import { operational } from "../test/fixtures/wall-snapshot";
 import { placementScenario, scenarios } from "../test/fixtures/wall-placement";
 
@@ -10,7 +11,7 @@ const output = process.argv[2];
 assert(output, "Pass an output directory for synthetic Wall screenshots");
 mkdirSync(output, { recursive: true });
 const at = Date.UTC(2026, 11, 12, 10);
-const url = new URL("http://wall-12345.localhost:12345/");
+const url = new URL(displayOrigin);
 const identifiers = /request-(?:none|first|second)|\b(?:alpha|beta|s0|s1|p1)\b|\/private|github\.com/i;
 const aliases = new Set(scenarios.flatMap(name => placementScenario(name, at).placement.observations
   .flatMap(row => row.targets.flatMap(target => target.alias ? [target.alias] : []))));
@@ -24,39 +25,11 @@ type Sample = ReturnType<typeof placementScenario>;
 
 async function install(page: Page, locale: Locale, { live, placement }: Sample) {
   const snapshot = operational(live);
-  snapshot.observedAt = at;
-  snapshot.expiresAt = at + 30000;
   snapshot.operational.placement = placement;
   snapshot.operational.coverage.placement = "ready";
-  const fixtures = new Map<string, unknown>([
-    ["/api/desk/wall/v1/capabilities", { version: 1 }],
-    ["/api/desk/wall/v1/snapshot", snapshot],
-  ]);
-  let violations = 0;
-  let reads = 0;
-  const context = page.context();
-  context.on("weberror", () => { violations++; });
-  context.on("console", message => { if (identifiers.test(message.text()) || containsAlias(message.text())) violations++; });
-  context.on("dialog", dialog => { violations++; void dialog.dismiss(); });
-  await context.routeWebSocket("**/*", socket => {
-    if (socket.url() !== "ws://wall-12345.localhost:12345/api/desk/wall/v1/changes") violations++;
-    socket.onMessage(() => { violations++; });
-  });
-  await context.route("**/*", route => {
-    const request = route.request();
-    const target = new URL(request.url());
-    if (request.method() === "GET" && target.origin === url.origin) {
-      if (target.href === url.href) return route.fulfill({ path: "dist/ui/wall.html" });
-      if (!target.search && /^\/wall\.(js|css)$/.test(target.pathname)) {
-        return route.fulfill({ path: "dist/ui" + target.pathname });
-      }
-      if (!target.search && fixtures.has(target.pathname)) {
-        if (target.pathname === "/api/desk/wall/v1/snapshot") reads++;
-        return route.fulfill({ headers: { "X-Desk-Api-Version": "2.6.0" }, json: fixtures.get(target.pathname) });
-      }
-    }
-    violations++;
-    return route.abort();
+  const fixture = await installWall(page.context(), {
+    snapshot: () => snapshot,
+    privateLog: text => identifiers.test(text) || containsAlias(text),
   });
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(at);
@@ -66,7 +39,7 @@ async function install(page: Page, locale: Locale, { live, placement }: Sample) 
   assert.equal(await page.locator("html").getAttribute("lang"), locale);
 
   await page.locator(".live-coverage").waitFor();
-  return { reads: () => reads, check: () => { assert.equal(violations, 0, "Unexpected request, alert, error or log"); } };
+  return fixture;
 }
 
 async function verifyEvidence(page: Page, locale: Locale, name: Scenario, { live, placement }: Sample) {

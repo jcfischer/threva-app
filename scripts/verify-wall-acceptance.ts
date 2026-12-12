@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import type { WebSocketRoute } from "playwright-core";
+import { type Capability, apiVersion, deskHeaders, displayOrigin, installWall, wallPath } from "./wall-browser-fixture";
 import { studio, view } from "../test/fixtures/desk";
 import { wallDay } from "../test/fixtures/wall-now";
 import { operational } from "../test/fixtures/wall-snapshot";
 import { readyEmptySnapshot } from "../test/fixtures/wall-live-work";
 import type { Journey } from "./verify-ui-lib";
 
-const origin = "http://wall-12345.localhost:12345";
 const dayOrigin = "http://day.invalid";
-const path = "/api/desk/wall/v1/";
-const headers = { "X-Desk-Api-Version": "2.6.0" };
 
 function sample(at: number) {
   const snapshot = operational();
@@ -30,64 +27,37 @@ export const wallAcceptance: Journey = async (day, shot) => {
   const at = Date.UTC(2026, 11, 12, 10);
   await day.clock.install({ time: at });
   let snapshot = sample(at);
-  let socket: WebSocketRoute | undefined;
-  let reads = 0;
-  let unsupported = false;
-  let revoked = false;
   let bookmark = true;
-  let violations = 0;
-  const assets = new Map([["/", "wall.html"], ["/wall.js", "wall.js"], ["/wall.css", "wall.css"]]);
+  let capability: Capability = "ready";
+  const fixture = await installWall(context, { snapshot: () => snapshot, capability: () => capability });
   const dayApi = new Map<string, unknown>([
-    [path + "displays", { displays: [], origin }],
-    ["/api/desk/contract", { version: "2.6.0" }],
+    [wallPath + "displays", { displays: [], origin: displayOrigin }],
+    ["/api/desk/contract", { version: apiVersion }],
     ["/api/desk", view()], ["/api/desk/studio", studio()],
     ["/api/desk/my-day", wallDay(at, { kind: "automatic" })],
   ]);
-  context.on("weberror", () => { violations++; });
-  await context.routeWebSocket("**/*", ws => {
-    if (ws.url() !== origin.replace("http:", "ws:") + path + "changes") violations++;
-    socket = ws;
-    ws.onMessage(() => { violations++; });
-  });
-  await context.route("**/*", async route => {
+  await context.route(dayOrigin + "/**", route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (bookmark && url.href === dayOrigin + "/?view=wall" && request.isNavigationRequest()) {
-      return route.fulfill({ path: "dist/ui/index.html" });
-    }
-    if (request.method() === "GET" && !url.search) {
-      if (url.origin === dayOrigin && request.frame().page() === day) {
-        if (url.pathname === "/") return route.fulfill({ path: "dist/ui/index.html" });
-        if (/^\/chunk-[\w-]+\.(js|css)$/.test(url.pathname)) return route.fulfill({ path: "dist/ui" + url.pathname });
-        if (!bookmark && dayApi.has(url.pathname)) return route.fulfill({ json: dayApi.get(url.pathname), headers });
+    if (request.method() === "GET" && request.frame().page() === day) {
+      if (url.pathname === "/" && url.search === (bookmark ? "?view=wall" : "")) {
+        return route.fulfill({ path: "dist/ui/index.html" });
       }
-      if (url.origin === origin) {
-        const asset = assets.get(url.pathname);
-        if (asset) return route.fulfill({ path: "dist/ui/" + asset });
-        if (url.pathname === path + "capabilities") {
-          if (revoked) return route.fulfill({ status: 401 });
-          return route.fulfill({ headers, json: { version: unsupported ? 2 : 1 } });
-        }
-        if (!unsupported && url.pathname === path + "snapshot") {
-          reads++;
-          const observedAt = await request.frame().page().evaluate(() => Date.now());
-          return route.fulfill({ headers, json: { ...snapshot, observedAt, expiresAt: observedAt + 30000 } });
-        }
-      }
+      if (!url.search && /^\/chunk-[\w-]+\.(js|css)$/.test(url.pathname)) return route.fulfill({ path: "dist/ui" + url.pathname });
+      if (!bookmark && !url.search && dayApi.has(url.pathname)) return route.fulfill({ json: dayApi.get(url.pathname), headers: deskHeaders });
     }
-    violations++;
-    return route.abort();
+    return route.fallback();
   });
   await day.goto(dayOrigin + "/?view=wall");
   await day.getByRole("alert").waitFor();
-  assert.equal(violations, 0);
+  fixture.check();
   bookmark = false;
   await day.goto(dayOrigin);
   const bar = day.locator(".bar1 input");
   await bar.fill("Synthetic draft");
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     snapshot = sample(at);
-    unsupported = false;
+    capability = "ready";
     const ready = day.waitForEvent("popup");
     await day.locator("a.open-wall").press("Enter");
     const wall = await ready;
@@ -96,7 +66,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
       await wall.setViewportSize({ width, height });
       const live = wall.locator(".wall-live");
       await live.waitFor();
-      assert.equal(wall.url(), origin + "/");
+      assert.equal(wall.url(), displayOrigin + "/");
       assert(await wall.evaluate(() => window.opener === null && document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
       await shot(`${width}-overview`, { fullPage: false }, wall);
       for (const name of ["needs-you", "coming-up"]) {
@@ -120,7 +90,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
       await wall.getByRole("button", { name: "Fullscreen", exact: true }).press("Enter");
       const exit = wall.getByText("Exit fullscreen");
       await exit.waitFor();
-      const previous = reads;
+      const previous = fixture.reads();
       await wall.keyboard.press("p");
       await wall.locator(".wall-curtain").waitFor();
       assert.equal(await wall.locator("section, details").count(), 0);
@@ -128,33 +98,32 @@ export const wallAcceptance: Journey = async (day, shot) => {
       await shot(`${width}-hidden`, { fullPage: false }, wall);
       await wall.keyboard.press("Enter");
       await live.waitFor();
-      assert(reads > previous);
+      assert(fixture.reads() > previous);
       assert.equal(await wall.locator("details[open], .live-pin, .live-criteria").count(), 0);
       await exit.press("Enter");
       snapshot.operational.coverage.studio = "unavailable";
       snapshot.operational.liveWork = readyEmptySnapshot;
-      socket?.send("changed");
+      fixture.change();
       await wall.getByText("Studio unavailable").waitFor();
       await wall.locator('.live-coverage [data-state="idle"]').nth(4).waitFor();
       await shot(`${width}-source-loss`, { fullPage: false }, wall);
       snapshot = sample(at);
       await wall.clock.runFor(15100);
       await wall.locator(".live-spotlight").getByText("Review layout", { exact: true }).waitFor();
-      revoked = true;
-      const rejected = wall.waitForResponse(response => response.status() === 401 && response.url() === origin + path + "capabilities");
-      await socket?.close({ code: 1008 });
+      capability = "revoked";
+      const rejected = wall.waitForResponse(response => response.status() === 401 && response.url() === displayOrigin + wallPath + "capabilities");
+      await fixture.revoke();
       await rejected;
       await wall.locator('#status[data-state="denied"]').waitFor();
       assert.equal(await wall.locator("section").count(), 0);
-      revoked = false;
-      unsupported = true;
-      const before = reads;
+      capability = "unsupported";
+      const before = fixture.reads();
       await wall.reload();
       await wall.locator('#status[data-state="upgrade"]').waitFor();
-      assert.equal(reads, before);
+      assert.equal(fixture.reads(), before);
       await shot(`${width}-upgrade`, { fullPage: false }, wall);
       assert.equal(await bar.inputValue(), "Synthetic draft");
-      assert.equal(violations, 0);
+      fixture.check();
     } finally {
       await wall.close();
     }

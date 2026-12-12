@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { wallOrigin } from "../src/ui/api/wall";
+import { wallPath } from "./wall-browser-fixture";
 import { wallAcceptance } from "./verify-wall-acceptance";
 import type { Shot } from "./verify-ui-lib";
 
+export function legacyDirectory(status: number, contentType?: string) {
+  return status === 404 || (status >= 200 && status < 300 && contentType?.split(";")[0].trim().toLowerCase() === "text/html");
+}
+
 export async function wallLive(page: Page, shot: Shot, url?: string) {
   assert(url);
-  const directory = await page.request.get(new URL("/api/desk/wall/v1/displays", url).href, { maxRedirects: 0 });
+  const directory = await page.request.get(new URL(wallPath + "displays", url).href, { maxRedirects: 0 });
   if (process.env.THREVA_WALL_LIVE === "legacy") {
-    assert(directory.status() === 404 || directory.headers()["content-type"].startsWith("text/html"));
+    assert(legacyDirectory(directory.status(), directory.headers()["content-type"]), "Expected a missing display directory or successful HTML fallback");
   } else {
     assert.equal(directory.status(), 200);
     const data: unknown = await directory.json();

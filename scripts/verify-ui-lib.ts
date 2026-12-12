@@ -33,12 +33,6 @@ async function loaded(page: Page, loadingText: string): Promise<void> {
 export const journeys = {
   "wall-acceptance": wallAcceptance,
   "wall-live": wallLive,
-  wall: wallAcceptance,
-  "wall-privacy": wallAcceptance,
-  "wall-attention": wallAcceptance,
-  "wall-next": wallAcceptance,
-  "wall-refresh": wallAcceptance,
-  "wall-now": wallAcceptance,
   search: async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1190,7 +1184,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall-live", "wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "wall-next", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall-live", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;

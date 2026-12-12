@@ -62,6 +62,26 @@ test("snapshot order and exact identity survive duplicate titles, unmatched live
   }
 });
 
+test("collapsed previews skip hidden rows on refresh until their panel expands", async () => {
+  const { snapshot, emit, click, cleanup } = await mount();
+  const accessed = new Set<string>();
+  const { comingUp, needsYou } = snapshot.operational;
+  try {
+    for (const row of [comingUp[3], needsYou[3]]) {
+      const title = row.title;
+      Object.defineProperty(row, "title", { get() { accessed.add(title); return title; } });
+    }
+    await emit({ state: "ready", snapshot });
+    expect(accessed.size).toBe(0);
+    await click('[data-panel="needs-you"] button');
+    expect([...accessed]).toEqual(["Plan"]);
+    await click('[data-panel="coming-up"] button');
+    expect([...accessed]).toEqual(["Plan", "Plan review"]);
+  } finally {
+    await cleanup();
+  }
+});
+
 for (const locale of ["en", "de"] as const) {
   test(`missing source remains distinct from empty and recovers in ${locale}`, async () => {
     const { snapshot, emit, find, cleanup } = await mount(locale);
