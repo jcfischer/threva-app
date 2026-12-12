@@ -8,6 +8,7 @@ export const en = {
   "view.portfolio": "Portfolio",
   "discovery.review": "Work review",
   "discovery.sources": "Sources",
+  "discovery.chooseSources": "Choose Balance tasks or enter up to four different repositories.",
   "discovery.repos": "Up to four enabled repositories, one per line",
   "discovery.desk": "Include Balance tasks",
   "discovery.refresh": "Refresh selected sources",

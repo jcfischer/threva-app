@@ -22,6 +22,7 @@ function fieldText(data: FormData, key: string) {
 
 function Sources({ discovery, project, review }: Pick<Props, "discovery"> & { project: string; review: Review }) {
   const { t, locale } = useI18n();
+  const [invalid, setInvalid] = useState(false);
   return <details open={!discovery.sources.length}><summary>{t("discovery.sources")}</summary>
     {discovery.sources.map(row => <p key={row.source}>{row.source} · {t(`discovery.${row.status}`)} · {new Date(row.observedAt).toLocaleString(locale)}
       {row.canContinue && <button type="button" className="btn quiet" onClick={() => {
@@ -31,10 +32,16 @@ function Sources({ discovery, project, review }: Pick<Props, "discovery"> & { pr
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       const repositories = fieldText(data, "repositories").split(/\s+/).filter(Boolean);
-      if (repositories.length || data.has("desk")) review({ kind: "refresh", repositories, desk: data.has("desk") });
+      const desk = data.has("desk");
+      if ((!desk && !repositories.length) || repositories.length > 4 || new Set(repositories).size !== repositories.length) {
+        setInvalid(true);
+        return;
+      }
+      review({ kind: "refresh", repositories, desk });
     }}>
       <label>{t("discovery.repos")}<textarea name="repositories" rows={3} placeholder="github:github.com/example/library" /></label>
       <label><input name="desk" type="checkbox" /> {t("discovery.desk")}</label>
+      {invalid && <p role="alert">{t("discovery.chooseSources")}</p>}
       <button className="btn">{t("discovery.refresh")}</button>
     </form>
     <h4>{t("discovery.rule")}</h4>

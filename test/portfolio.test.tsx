@@ -479,6 +479,29 @@ function reviewCatalog(): Catalog {
   } };
 }
 
+test("review explains empty, duplicate or excessive source selections before requesting approval", async () => {
+  let writes = 0;
+  const browser = portfolioClient(async (_, init) => {
+    if (init?.method === "POST") writes++;
+    return Response.json(reviewCatalog());
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  const repos = dom.container.querySelector<HTMLTextAreaElement>('textarea[name="repositories"]')!;
+  const repo = "github:github.com/example/repo";
+  for (const entries of ["", repo + "\n" + repo, [1, 2, 3, 4, 5].map(id => repo + String(id)).join("\n")]) {
+    repos.value = entries;
+    await click("Refresh selected sources");
+    expect(dom.container.textContent).toContain("Choose Balance tasks or enter up to four different repositories.");
+    expect(dom.container.textContent).not.toContain("Confirm changes");
+  }
+  repos.value = "";
+  field("desk").checked = true;
+  await click("Refresh selected sources");
+  expect(dom.container.textContent).toContain("Confirm changes");
+  expect(writes).toBe(0);
+});
+
 test("review decisions require confirmation and reject a stale version without retaining the inbox", async () => {
   const writes: unknown[] = [];
   const browser = portfolioClient(async (path, init) => {

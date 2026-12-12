@@ -10,6 +10,7 @@ export const de: Messages = {
   "view.portfolio": "Portfolio",
   "discovery.review": "Arbeit prüfen",
   "discovery.sources": "Quellen",
+  "discovery.chooseSources": "Wähle Balance-Aufgaben oder gib bis zu vier verschiedene Repositories ein.",
   "discovery.repos": "Bis zu vier aktivierte Repositories, eines pro Zeile",
   "discovery.desk": "Balance-Aufgaben einbeziehen",
   "discovery.refresh": "Ausgewählte Quellen aktualisieren",
