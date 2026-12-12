@@ -28,6 +28,7 @@ const client = portfolioClient(async (path, init) => {
   expect(path).toBe("/api/desk/wall/v1/catalog");
   expect(init?.mode).toBe("same-origin");
   expect(init?.cache).toBe("no-store");
+  expect(new Headers(init?.headers).get("X-Desk-Wall-Reviews")).toBe("1");
   if (init?.method === "POST") {
     const id = new Headers(init.headers).get("x-request-id");
     expect(id).toBeTruthy();
@@ -265,6 +266,7 @@ test("a historical one-off is never sent again unless entered in the replacement
   catalog.history.push({ id: "G1", input: { type: "schedule", cadence: "weekly", once: "2032-07-01" } });
   await render();
   await choose("record", "G1");
+  expect(dom.container.textContent).toContain("Cortex supplied history only");
   expect(dom.container.textContent).toContain("Last schedule submitted (history only) · Weekly 2032-07-01");
   expect(field("once").value).toBe("");
   await click("Record completed review now");
@@ -287,4 +289,72 @@ test("project outages suppress creation, editing and orphan project actions whil
   await choose("record", "G1");
   await click("Record completed review now");
   expect(changes[0]).toMatchObject({ id: "G1", input: { type: "review" } });
+});
+
+const pending = { id: "G1", cadence: "weekly", nextReview: "2032-02-29", once: "2032-02-29", overdue: false } as const;
+const undated = { id: "G2", cadence: "quarterly", overdue: false } as const;
+
+test("effective reviews come from the matching row and never from an old schedule or the browser clock", async () => {
+  catalog.reviewSchedules = [pending, undated];
+  catalog.history.push({ id: "G1", input: { type: "schedule", once: "2025-02-01" } });
+  await render();
+  await choose("record", "G2");
+  expect(dom.container.textContent).toContain("Current schedule · Quarterly · No due date");
+  expect(field("once").value).toBe("");
+  await choose("record", "G1");
+  expect(dom.container.textContent).toContain("Current schedule · Weekly · Due date (UTC) 2032-02-29");
+  expect(field("once").value).toBe(pending.once);
+  fill("measurement", "unrelated");
+  fill("once", "2033-03-01");
+  catalog.reviewSchedules[0] = { ...pending, once: "2033-03-01", nextReview: "2033-03-01" };
+  await click("Replace schedule");
+  expect(changes[0]).toEqual({ op: "observe", id: "G1", input: { type: "schedule", once: "2033-03-01", cadence: "weekly" } });
+  expect(field("measurement").value).toBe("unrelated");
+  expect(field("once").value).toBe("2033-03-01");
+  await click("Save measurement settings");
+  expect(field("once").value).toBe("2033-03-01");
+  catalog.reviewSchedules[0] = { id: "G1", cadence: "weekly", lastReview: "2028-02-28T23:59:59.999Z", nextReview: "2028-03-06", overdue: false };
+  await click("Record completed review now");
+  expect(field("once").value).toBe("");
+  expect(dom.container.textContent).toContain("Due date (UTC) 2028-03-06");
+  expect(dom.container.textContent).toContain("Last review · 2028-02-28T23:59:59.999Z");
+  await click("Replace schedule");
+  expect(changes.at(-1)).toMatchObject({ input: { type: "schedule", cadence: "weekly" } });
+  expect(changes.at(-1)).not.toHaveProperty("input.once");
+});
+
+test("German due state uses the supplied overdue flag, including dates beyond the browser clock", async () => {
+  catalog.reviewSchedules = [{ ...pending, overdue: true }, undated];
+  await render("de");
+  await choose("record", "G1");
+  expect(dom.container.textContent).toContain("Aktueller Prüfplan · Wöchentlich · Überfällig · Fällig am (UTC) 2032-02-29");
+  await choose("record", "G2");
+  expect(dom.container.textContent).toContain("Vierteljährlich · Kein Fälligkeitsdatum");
+});
+
+test("missing, duplicate, reordered, malformed and inconsistent review rows are rejected when the lookup is present", async () => {
+  for (const reviewSchedules of [
+    [], null, [pending], [pending, pending], [undated, pending], [pending, { ...undated, id: "G3" }],
+    [{ ...pending, cadence: "daily" }, undated], [{ ...pending, once: "2032-03-01" }, undated],
+    [{ ...pending, nextReview: "2032-02-30", once: "2032-02-30" }, undated],
+    [{ ...pending, lastReview: "2024-02-03T24:00:00Z" }, undated],
+    [{ ...pending, lastReview: "2024-02-03T17:20:00+03:00" }, undated],
+    [pending, { ...undated, nextReview: "2032-03-01" }],
+    [pending, { ...undated, lastReview: "2024-03-01T10:00:00Z" }],
+    [{ ...pending, lastReview: "1969-12-31T23:59:59.999Z" }, undated],
+    [pending, { ...undated, overdue: true }], [pending, { ...undated, extra: true }],
+  ]) {
+    const bad = portfolioClient(async () => Response.json({ ...catalog, reviewSchedules }));
+    expect((await bad.read()).ok).toBe(false);
+    expect((await bad.write({ expectedVersion: catalog.version, change: { op: "delete", id: "P1" } }, newRequestId())).ok).toBe(false);
+  }
+});
+
+test("UTC timestamps include the epoch but reject earlier observations", async () => {
+  const read = (at: string) => portfolioClient(async () => Response.json({
+    ...catalog, history: [{ id: "G1", input: { type: "review", at } }],
+    reviewSchedules: [{ ...pending, lastReview: at }, undated],
+  })).read();
+  expect((await read("1970-01-01T00:00:00Z")).ok).toBe(true);
+  expect((await read("1969-12-31T23:59:59Z")).ok).toBe(false);
 });

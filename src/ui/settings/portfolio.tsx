@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { newRequestId } from "@desk/request-id";
-import { portfolioClient, type Catalog, type Change, type Entry, type Observation } from "@desk/portfolio";
+import { portfolioClient, type Catalog, type Change, type Entry, type Observation, type ReviewSchedule } from "@desk/portfolio";
 import { useI18n, type TextKey } from "../i18n";
 
 type Label = TextKey extends infer K ? K extends `portfolio.${infer Name}` ? Name : never : never;
@@ -92,19 +92,22 @@ function Links({ entry, data, save }: Section) {
 
 type RecordEvent = (input: Observation) => Promise<boolean>;
 
-function Reviews({ events, record }: { events: Observation[]; record: RecordEvent }) {
+function Reviews({ events, record, effective }: { events: Observation[]; record: RecordEvent; effective?: ReviewSchedule }) {
   const l = useLabel();
   const schedule = events.findLast(e => e.type === "schedule");
-  const review = events.findLast(e => e.type === "review");
+  const lastReview = effective ? effective.lastReview : events.findLast(e => e.type === "review")?.at;
   const assessment = events.findLast(e => e.type === "assessment");
   return <details><summary>{l("schedule")}</summary>
     <p>{l("timing")}</p>
-    {review && <p>{l("last")} · {review.at}</p>}
+    {effective ? <p>{l("effective")} · {l(effective.cadence)} · {effective.nextReview
+      ? <>{l(effective.overdue ? "overdue" : "due")} {effective.nextReview}</>
+      : l("unscheduled")}</p> : <p className="faint">{l("historyOnly")}</p>}
+    {lastReview && <p>{l("last")} · {lastReview}</p>}
     {schedule && <p>{l("pastSchedule")} · {l(schedule.cadence ?? "default")} {schedule.once}</p>}
     <Form action="plan" submit={d => { return record({ type: "schedule", cadence: cadence.find(k => k === text(d, "cadence")), once: text(d, "once") || undefined }); }}>
-      <label>{l("cadence")}<select name="cadence" defaultValue=""><option value="">{l("default")}</option>
+      <label>{l("cadence")}<select name="cadence" key={effective?.cadence ?? ""} defaultValue={effective?.cadence ?? ""}><option value="">{l("default")}</option>
         {cadence.map(k => <option key={k} value={k}>{l(k)}</option>)}</select></label>
-      <label>{l("once")}<input type="date" name="once" /></label>
+      <label>{l("once")}<input type="date" name="once" key={effective?.once ?? ""} defaultValue={effective?.once ?? ""} /></label>
     </Form>
     <button className="btn" type="button" onClick={() => { void record({ type: "review", at: new Date().toISOString() }); }}>{l("review")}</button>
     <Form action="rate" submit={d => { return record({ type: "assessment", at: new Date().toISOString(), status: ratings.find(k => k === text(d, "rating")) ?? null }); }}>
@@ -195,7 +198,7 @@ function Editor({ entry, data, save }: Section) {
         <Release current={entry.share} />
       </Form></>}
     {entry.kind !== "mission" && <Links entry={entry} data={data} save={save} />}
-    <Reviews events={events} record={record} />
+    <Reviews events={events} record={record} effective={data.reviewSchedules?.find(row => row.id === entry.id)} />
     {entry.kind === "goal" && <Metrics entry={entry} data={data} save={save} events={events} record={record} />}
   </>;
 }
