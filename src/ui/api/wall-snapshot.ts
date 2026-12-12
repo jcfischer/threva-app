@@ -4,6 +4,8 @@ import { placementResult } from "./placement";
 import { arrayOf, id, oneOf, optional, time } from "./validation";
 import { date, isStrategy, shape, text, unique, validStrategy } from "./wall-strategy";
 
+export const MAX_WALL_LEASE_MS = 30_000;
+
 const evidenceLink = (value: unknown) => text(value) && value.startsWith("https://github.com/") && evidenceTarget(value);
 const item = { id, title: text };
 const todo = { ...item, context: arrayOf(text), dueDate: optional(date) };
@@ -74,7 +76,7 @@ function validWork({ operational, strategy }: WallSnapshot) {
 export function validWall(value: unknown, query: WallSelection, at: number): value is WallSnapshot {
   if (!snapshot(value)) return false;
   const { observedAt, expiresAt, audience, strategy, operational } = value;
-  return observedAt <= at && at < expiresAt && expiresAt - observedAt <= 30_000 &&
+  return observedAt <= at && at < expiresAt && expiresAt - observedAt <= MAX_WALL_LEASE_MS &&
     validPanels(value) && validOperational(operational, audience === "personal") &&
     validWork(value) && (!strategy || validStrategy(strategy, audience === "personal", query));
 }

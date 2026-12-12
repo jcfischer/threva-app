@@ -166,16 +166,18 @@ test("abort-ignoring reads cannot restore content after cancellation, expiry, do
     change();
     await settle();
     const pending = d.calls.at(-1)!.init.signal!;
+    change();
     if (event === "hide") stop();
     if (event === "expiry") d.advance(30000);
-    if (event === "policy") socket.onclose?.({ code: 1008 } as CloseEvent);
-    if (event === "downgrade") change();
+    if (event === "policy" || event === "downgrade") socket.onclose?.({ code: 1008 } as CloseEvent);
+    if (event === "downgrade") d.advance(15000);
     await settle();
     expect(pending.aborted).toBe(true);
     deferred.resolve(json(personal()));
     await settle();
     expect(d.states.at(-1)).toEqual(event === "hide" ? { state: "hidden" } :
-      event === "downgrade" ? { state: "ready", snapshot: empty() } : { state: "denied" });
+      event === "downgrade" ? { state: "ready", snapshot: empty(start + 15000) } :
+      { state: event === "expiry" ? "unavailable" : "denied" });
     stop();
   }
 });
@@ -324,7 +326,7 @@ test("a delayed release cannot extend the lease beyond 30 seconds from request s
   d.advance(14999);
   expect(d.states.at(-1)?.state).toBe("ready");
   d.advance(1);
-  expect(d.states.at(-1)).toEqual({ state: "denied" });
+  expect(d.states.at(-1)).toEqual({ state: "unavailable" });
   stop();
 });
 
@@ -381,6 +383,64 @@ test("a slow socket handshake leaves the first snapshot a full reconciliation pe
   expect(d.states.at(-1)?.state).toBe("ready");
   d.advance(1);
   await settle();
+  expect(d.calls).toHaveLength(4);
+  stop();
+});
+
+test("continuous changes leave active reads intact and queue only one trailing refresh", async () => {
+  const d = display();
+  const reads = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+  d.responses.push(...reads.map(read => () => read.promise));
+  const stop = watchWall({}, d.publish, d.env);
+  await settle();
+  const socket = d.sockets[0].socket;
+  for (const [index, read] of reads.entries()) {
+    const signal = d.calls.at(-1)!.init.signal!;
+    for (let n = 0; n < 10; n++) {
+      socket.onmessage?.(new MessageEvent("message", { data: "changed" }));
+      d.advance(100);
+    }
+    expect(signal.aborted).toBe(false);
+    expect(d.calls).toHaveLength(2 * (index + 1));
+    read.resolve(json(empty(d.env.now())));
+    await settle();
+    expect(d.states[index + 1]?.state).toBe("ready");
+    expect(d.calls).toHaveLength(2 * (index + 2));
+  }
+  expect(d.states.map(row => row.state)).toEqual(["checking", "ready", "ready", "ready"]);
+  stop();
+});
+
+test("an expired response reports unavailability, including when only the local deadline passed", async () => {
+  for (const elapsed of [30000, 35000]) {
+    const d = display();
+    const pending = Promise.withResolvers<Response>();
+    d.responses.push(() => pending.promise);
+    const stop = watchWall({}, d.publish, d.env);
+    await settle();
+    d.env.now = () => start + elapsed;
+    pending.resolve(json(empty(start + 5000)));
+    await settle();
+    expect(d.states.at(-1)).toEqual({ state: "unavailable" });
+    stop();
+  }
+});
+
+test("queued changes do not postpone the timeout of a stalled read", async () => {
+  const d = display();
+  const pending = Promise.withResolvers<Response>();
+  d.responses.push(() => pending.promise);
+  const stop = watchWall({}, d.publish, d.env);
+  await settle();
+  const signal = d.calls.at(-1)!.init.signal!;
+  d.advance(14999);
+  d.sockets[0].socket.onmessage?.(new MessageEvent("message", { data: "changed" }));
+  expect(signal.aborted).toBe(false);
+  d.advance(1);
+  expect(signal.aborted).toBe(true);
+  pending.resolve(json(personal()));
+  await settle();
+  expect(d.states.at(-1)).toEqual({ state: "ready", snapshot: empty(start + 15000) });
   expect(d.calls).toHaveLength(4);
   stop();
 });

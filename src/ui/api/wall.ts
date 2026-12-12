@@ -1,7 +1,7 @@
 import type { DeskApiRouteTypes } from "@the-metafactory/cortex/desk-api";
 import { sameDeskApiMajor } from "./desk-version";
 import { hasFields, object } from "./validation";
-import { validWall } from "./wall-snapshot";
+import { MAX_WALL_LEASE_MS, validWall } from "./wall-snapshot";
 import { wallQuery } from "./wall-strategy";
 
 const paths = {
@@ -58,6 +58,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
   const checked = wallQuery(query);
   const suffix = checked ?? "";
   let stopped = false;
+  let pendingChange = false;
   let request: AbortController | undefined;
   let socket: WebSocket | undefined;
   let cancelPoll: (() => void) | undefined;
@@ -65,6 +66,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
   let last = 0;
 
   function clear(state: Exclude<WallState["state"], "ready">) {
+    pendingChange = false;
     request?.abort();
     request = undefined;
     cancelLease?.();
@@ -88,7 +90,9 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
     const current = env.connect(env.origin.replace(/^http:/, "ws:") + paths.changes + suffix);
     socket = current;
     current.onmessage = event => {
-      if (socket === current && event.data === changed) refresh();
+      if (socket !== current || event.data !== changed) return;
+      if (request) pendingChange = true;
+      else refresh();
     };
     current.onclose = event => {
       if (socket === current) retry(event.code === 1008 ? "denied" : "unavailable");
@@ -132,16 +136,20 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
     signal.throwIfAborted();
     if (!validWall(release, query, env.now()) || release.observedAt < last) { retry("unavailable"); return; }
     if (socket?.readyState !== WebSocket.OPEN) { retry("unavailable"); return; }
-    const remaining = Math.min(release.expiresAt, started + 30_000) - env.now();
-    if (remaining <= 0) { retry("denied"); return; }
+    const remaining = Math.min(release.expiresAt, started + MAX_WALL_LEASE_MS) - env.now();
+    if (remaining <= 0) { retry("unavailable"); return; }
     last = release.observedAt;
     cancelLease?.();
-    cancelLease = env.after(() => { retry("denied"); }, remaining);
+    cancelLease = env.after(() => { retry("unavailable"); }, remaining);
     publish({ state: "ready", snapshot: release });
+    if (signal.aborted) return;
+    request = undefined;
+    if (pendingChange) refresh();
   }
 
   function refresh() {
     if (stopped) return;
+    pendingChange = false;
     cancelPoll?.();
     request?.abort();
     request = new AbortController();

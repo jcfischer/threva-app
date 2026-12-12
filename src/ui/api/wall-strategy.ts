@@ -126,7 +126,7 @@ function validCounts(s: WallStrategy, records: Map<string, WallStrategy["records
   });
 }
 
-export function validStrategy(s: WallStrategy, personal: boolean, query: WallSelection): boolean {
+function matchesSelection(s: WallStrategy, query: WallSelection) {
   if (s.view !== (query.view ?? "portfolio") || s.comparison !== (query.comparison ?? "baseline") ||
     s.horizon !== (query.horizon ?? "today") || s.severity !== query.severity) return false;
   try {
@@ -135,24 +135,46 @@ export function validStrategy(s: WallStrategy, personal: boolean, query: WallSel
     if (error instanceof RangeError) return false;
     throw error;
   }
+  return true;
+}
+
+function indexStrategy(s: WallStrategy) {
   const records = new Map(s.records.map(r => [r.id, r.kind]));
   const metrics = new Map(s.measurements.map(r => [r.id, r]));
   const rules = new Map(s.rules.map(r => [r.id, r]));
   const jobs = new Map(s.work.map(r => [workKey(r), r]));
+  return { records, metrics, rules, jobs };
+}
+
+type StrategyIndex = ReturnType<typeof indexStrategy>;
+
+function uniqueReferences(s: WallStrategy, { records, metrics, rules, jobs }: StrategyIndex) {
   if (records.size !== s.records.length || metrics.size !== s.measurements.length || rules.size !== s.rules.length ||
     jobs.size !== s.work.length || !unique(s.needsYou.map(r => r.attentionKey)) ||
     !unique(s.needsYou.map(workKey)) || !unique(s.links.map(r => r.from + "/" + r.to)) ||
     !unique(s.links.filter(r => r.primary).map(r => r.from + "/" + String(records.get(r.to)))) ||
     !unique(s.rollups.map(r => r.id)) || records.size !== s.rollups.length) return false;
+  return true;
+}
+
+function validAudience(s: WallStrategy, personal: boolean) {
   if (!personal && (s.work.length || s.needsYou.length || s.links.some(r => r.weight !== undefined) ||
     s.records.some(r => r.assessment !== "unknown" || !!r.assessedAt || !!r.lastReview || !!r.nextReview || r.overdue) ||
     s.rollups.some(r => r.weightedLinks !== undefined || r.directWeight !== undefined))) return false;
+  return true;
+}
+
+function validLinks(s: WallStrategy, { records }: StrategyIndex) {
   for (const { from, to, origin } of s.links) {
     const child = records.get(from);
     const parent = records.get(to);
     if (child === "goal" && parent === "mission" && origin === "native") continue;
     if (child !== "project" || origin !== "confirmed" || (parent !== "goal" && parent !== "mission")) return false;
   }
+  return true;
+}
+
+function validMeasurements(s: WallStrategy, { records, metrics, rules }: StrategyIndex, personal: boolean) {
   for (const row of s.measurements) {
     if (records.get(row.goal) !== "goal" || personal === ("masked" in row) || !validReading(row, rules, s.comparison)) return false;
   }
@@ -160,6 +182,10 @@ export function validStrategy(s: WallStrategy, personal: boolean, query: WallSel
     const metric = metrics.get(rule.measurement);
     if (!metric || !("ruleId" in metric) || metric.ruleId !== rule.id) return false;
   }
+  return true;
+}
+
+function validWork(s: WallStrategy, { records, jobs }: StrategyIndex) {
   for (const row of s.work) {
     if (!unique(row.projects) || row.projects.some(p => records.get(p) !== "project") ||
       (row.end && (!row.start || Date.parse(row.end) <= Date.parse(row.start)))) return false;
@@ -168,6 +194,10 @@ export function validStrategy(s: WallStrategy, personal: boolean, query: WallSel
     const job = jobs.get(workKey(row));
     if (job && job.attentionKey !== row.attentionKey) return false;
   }
+  return true;
+}
+
+function validExceptions(s: WallStrategy, { records, metrics, rules, jobs }: StrategyIndex, personal: boolean) {
   for (const row of s.exceptions) {
     if (row.source && (row.reason !== "unavailable" || s.coverage[row.source] !== "unavailable")) return false;
     if (row.reason === "unlinked-project" && (!row.record || records.get(row.record) !== "project")) return false;
@@ -177,5 +207,12 @@ export function validStrategy(s: WallStrategy, personal: boolean, query: WallSel
       (row.measurement && (!row.record || metrics.get(row.measurement)?.goal !== row.record)) ||
       (row.ruleId && (!row.measurement || rules.get(row.ruleId)?.measurement !== row.measurement))) return false;
   }
-  return validCounts(s, records);
+  return true;
+}
+
+export function validStrategy(s: WallStrategy, personal: boolean, query: WallSelection): boolean {
+  if (!matchesSelection(s, query) || !validAudience(s, personal)) return false;
+  const index = indexStrategy(s);
+  return uniqueReferences(s, index) && validLinks(s, index) && validMeasurements(s, index, personal) &&
+    validWork(s, index) && validExceptions(s, index, personal) && validCounts(s, index.records);
 }
