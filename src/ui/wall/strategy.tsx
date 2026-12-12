@@ -1,10 +1,14 @@
+import type { ReactNode } from "react";
 import type { WallSnapshot } from "@desk/wall";
 import { useI18n } from "../i18n";
+import { kinds, type RecordRow, type Strategy } from "./portfolio";
 
-type Strategy = NonNullable<WallSnapshot["strategy"]>;
+interface PanelInteraction {
+  selected?: RecordRow;
+  choose: (id: string) => void;
+}
+
 type Reading = Strategy["measurements"][number];
-type RecordRow = Strategy["records"][number];
-const kinds = { missions: "mission", goals: "goal", projects: "project" } as const;
 export type StrategyId = keyof typeof kinds | "exceptions";
 
 export function isStrategyPanel(id: WallSnapshot["panels"][number]["id"]): id is StrategyId {
@@ -51,7 +55,8 @@ function Measurement({ reading, zone, rule }: { reading: Reading; zone: string; 
   </div>;
 }
 
-function Objective({ row, strategy, readings, rules }: {
+export function Objective({ row, strategy, readings, rules, interaction }: {
+  interaction?: PanelInteraction;
   row: RecordRow;
   strategy: Strategy;
   readings?: Reading[];
@@ -59,7 +64,8 @@ function Objective({ row, strategy, readings, rules }: {
 }) {
   const { t } = useI18n();
   return <article className="strategy-record">
-    <h3>{row.title}</h3>
+    <h3>{interaction ? <button type="button" className="portfolio-title" aria-pressed={interaction.selected?.id === row.id}
+      onClick={() => { interaction.choose(row.id); }}>{row.title}</button> : row.title}</h3>
     <p>{t(`wall.strategy.${row.lifecycle}`)} · {t("wall.strategy.assessment")} <b>{t(`wall.strategy.${row.assessment}`)}</b>
       {row.assessedAt && <> · <Stamp at={row.assessedAt} zone={strategy.timeZone} /></>}
     </p>
@@ -73,7 +79,7 @@ function Objective({ row, strategy, readings, rules }: {
   </article>;
 }
 
-function Exceptions({ strategy }: { strategy: Strategy }) {
+export function Exceptions({ strategy }: { strategy: Strategy }) {
   const { t } = useI18n();
   const records = new Map(strategy.records.map(row => [row.id, row.title]));
   const work = new Map(strategy.work.map(row => [row.kind + "/" + row.id, row.title]));
@@ -96,27 +102,38 @@ function Exceptions({ strategy }: { strategy: Strategy }) {
   </ul>;
 }
 
-function Records({ id, strategy }: { id: keyof typeof kinds; strategy: Strategy }) {
+export function Work({ strategy }: { strategy: Strategy }) {
+  const { t } = useI18n();
+  const projects = new Map(strategy.records.filter(row => row.kind === "project").map(row => [row.id, row.title]));
+  return <div className="strategy-record">
+    <h3>{t("wall.strategy.work")}</h3>
+    {strategy.work.map(row => <p key={row.kind + "/" + row.id}>
+      {t(`wall.strategy.${row.kind}`)} · <b>{row.title}</b> · {row.projects.filter(project => projects.has(project))
+        .map(project => projects.get(project)).join(" · ") || t("wall.strategy.unassigned")}
+    </p>)}
+  </div>;
+}
+
+function Records({ id, strategy, interaction }: { interaction?: PanelInteraction; id: keyof typeof kinds; strategy: Strategy }) {
   const { t } = useI18n();
   const rows = strategy.records.filter(row => row.kind === kinds[id]);
   const readings = id === "goals" ? Map.groupBy(strategy.measurements, reading => reading.goal) : undefined;
   const rules = new Map(id === "goals" ? strategy.rules.map(rule => [rule.id, rule]) : []);
-  const projects = new Map(rows.map(row => [row.id, row.title]));
-  const work = id === "projects" && strategy.view === "current" ? strategy.work : [];
+  const work = id === "projects" && strategy.view === "current" && strategy.work.length > 0;
   return <>
-    {!rows.length && !work.length && strategy.coverage[id] === "ready" && <p>{t(`wall.strategy.empty.${id}`)}</p>}
-    {rows.map(row => <Objective key={row.id} row={row} strategy={strategy} readings={readings?.get(row.id)} rules={rules} />)}
-    {work.length > 0 && <div className="strategy-record">
-      <h3>{t("wall.strategy.work")}</h3>
-      {work.map(row => <p key={row.kind + "/" + row.id}>
-        {t(`wall.strategy.${row.kind}`)} · <b>{row.title}</b> · {row.projects.length
-          ? row.projects.map(project => projects.get(project)).join(" · ") : t("wall.strategy.unassigned")}
-      </p>)}
-    </div>}
+    {!rows.length && !work && strategy.coverage[id] === "ready" && <p>{t(`wall.strategy.empty.${id}`)}</p>}
+    {rows.map(row => <Objective key={row.id} interaction={interaction} row={row} strategy={strategy} readings={readings?.get(row.id)} rules={rules} />)}
+    {work && <Work strategy={strategy} />}
   </>;
 }
 
-export function StrategyPanel({ id, strategy }: { id: StrategyId; strategy: WallSnapshot["strategy"] }) {
+export function StrategyPanel({ id, strategy, interaction, tools, children }: {
+  id: StrategyId;
+  strategy: WallSnapshot["strategy"];
+  interaction?: PanelInteraction;
+  tools?: ReactNode;
+  children?: ReactNode;
+}) {
   const { t } = useI18n();
   const title = t(`wall.strategy.${id}`);
   const unavailable = !strategy || (id !== "exceptions" && strategy.coverage[id] === "unavailable");
@@ -124,11 +141,13 @@ export function StrategyPanel({ id, strategy }: { id: StrategyId; strategy: Wall
   return <section className="wall-panel strategy-panel" aria-label={title}>
     <div className="strategy-heading">
       <h2>{title}</h2>
+      {tools}
       {unavailable && <span>{t("wall.strategy.unavailable")}</span>}
       {readings && readings !== "ready" && <span>{t(readings === "partial" ? "wall.strategy.partial" : "wall.strategy.missing")}</span>}
     </div>
     {strategy && <div className="strategy-list" tabIndex={0} role="region" aria-label={title}>
-      {id === "exceptions" ? <Exceptions strategy={strategy} /> : <Records id={id} strategy={strategy} />}
+      {id === "exceptions" ? <Exceptions strategy={strategy} /> : <Records id={id} strategy={strategy} interaction={interaction} />}
+      {children}
     </div>}
   </section>;
 }
