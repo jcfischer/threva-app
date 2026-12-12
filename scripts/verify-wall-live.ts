@@ -68,6 +68,27 @@ async function candidateAsset(route: Route, url: string, wallUrl: string) {
   return true;
 }
 
+function wallRequests(
+  url: string, wallUrl: string, violation: () => void,
+  respond: (route: Route, path: string) => Promise<Parameters<Route["fulfill"]>[0] | null>,
+) {
+  const origin = new URL(url).origin;
+  return async (route: Route) => {
+    const request = route.request();
+    const target = new URL(request.url());
+    if (request.method() === "GET" && target.origin === origin) {
+      if (await candidateAsset(route, url, wallUrl)) return;
+      const path = target.pathname;
+      if (!target.search && (panels.has(path) || path === "/api/desk/contract" || path === livePath)) {
+        const response = await respond(route, path);
+        if (response) return route.fulfill(response);
+      }
+    }
+    violation();
+    return route.abort();
+  };
+}
+
 async function checkStackPanels(day: Page, url: string, wallUrl: string, legacy: boolean) {
   const browser = day.context().browser();
   assert(browser);
@@ -80,27 +101,17 @@ async function checkStackPanels(day: Page, url: string, wallUrl: string, legacy:
     await page.routeWebSocket("**/*", ws => {
       if (ws.url() !== url.replace("http:", "ws:") + socketPath.slice(1)) failures++;
     });
-    await page.route("**/*", async route => {
-      const request = route.request();
-      const { pathname, origin, search } = new URL(request.url());
-      if (request.method() === "GET" && origin === new URL(url).origin) {
-        if (await candidateAsset(route, url, wallUrl)) return;
-        const valid = panels.get(pathname);
-        if (!search && (valid || pathname === "/api/desk/contract" || pathname === livePath)) {
-          const response = await route.fetch({ maxRedirects: 0 });
-          if (response.status() === (legacy && pathname === livePath ? 404 : 200)) {
-            if (valid) {
-              const data = await readJson(response);
-              if (isRecord(data) && valid(data)) ready.add(pathname);
-              else failures++;
-            }
-            return route.fulfill({ response });
-          }
-        }
+    await page.route("**/*", wallRequests(url, wallUrl, () => { failures++; }, async (route, path) => {
+      const response = await route.fetch({ maxRedirects: 0 });
+      if (response.status() !== (legacy && path === livePath ? 404 : 200)) return null;
+      const valid = panels.get(path);
+      if (valid) {
+        const data = await readJson(response);
+        if (!isRecord(data) || !valid(data)) return null;
+        ready.add(path);
       }
-      failures++;
-      return route.abort();
-    });
+      return { response };
+    }));
     await page.goto(wallUrl);
     await page.locator('[data-wall-source][data-state="ready"]').nth(2).waitFor();
     for (const name of ["Needs you", "Now", "Coming up"]) {
@@ -160,23 +171,14 @@ async function installSamples(day: Page, url: string, wallUrl: string, version: 
     ["/api/desk/studio", studio()],
     ["/api/desk/my-day", wallDay(at, { kind: "manual", id: "invite" })],
   ]);
-  await context.route("**/*", async route => {
-    const request = route.request();
-    const { pathname, origin, search } = new URL(request.url());
-    if (request.method() === "GET" && origin === new URL(url).origin) {
-      if (await candidateAsset(route, url, wallUrl)) return;
-      if (!search && (fixtures.has(pathname) || pathname === livePath)) {
-        record("GET " + pathname);
-        if (pathname !== livePath) return route.fulfill({ json: fixtures.get(pathname) });
-        reads++;
-        if (!legacy) return route.fulfill({ json: snapshot });
-        const response = await route.fetch({ maxRedirects: 0 });
-        if (response.status() === 404) return route.fulfill({ status: response.status(), body: "" });
-      }
-    }
-    violations++;
-    return route.abort();
-  });
+  await context.route("**/*", wallRequests(url, wallUrl, () => { violations++; }, async (route, path) => {
+    record("GET " + path);
+    if (path !== livePath) return fixtures.has(path) ? { json: fixtures.get(path) } : null;
+    reads++;
+    if (!legacy) return { json: snapshot };
+    const response = await route.fetch({ maxRedirects: 0 });
+    return response.status() === 404 ? { status: 404, body: "" } : null;
+  }));
   return {
     setSnapshot(next: LiveWorkSnapshot) { snapshot = next; },
     readCount: () => reads,
