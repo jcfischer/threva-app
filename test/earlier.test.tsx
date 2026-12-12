@@ -147,6 +147,12 @@ describe("the timeline with earlier today", () => {
     expect(html.indexOf("Earlier today")).toBeLessThan(html.indexOf('class="slot ev'));
   });
 
+  test("every line's text cell carries the class that wraps unbroken text", () => {
+    const url = `https://example.com/${"a".repeat(100)}`;
+    const html = render(view({ today: day, autonomy: { done: [done("before", "07:00", { message: url }), done("under", "08:30", { message: url })] } }), null);
+    expect(html.split(`<span class="what">${url}</span>`)).toHaveLength(3);
+  });
+
   test("the block comes first even on a day with no rows", () => {
     const html = render(view({ autonomy: { done: [done("d", "09:00")] } }), null);
     expect(html.indexOf("Earlier today")).toBeLessThan(html.indexOf("The day has no meetings."));
