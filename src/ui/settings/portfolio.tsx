@@ -1,3 +1,4 @@
+import { PortfolioPlanning } from "../portfolio/planning";
 import { WorkReview } from "../portfolio/review";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Hierarchy } from "../portfolio/hierarchy";
@@ -237,7 +238,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
   const l = useLabel();
   const [data, setData] = useState<Catalog>();
   const { t } = useI18n();
-  const [tab, setTab] = useState<"tree" | "records" | "work">("records");
+  const [tab, setTab] = useState<"tree" | "records" | "work" | "planning">("records");
   const [days, setDays] = useState(7);
   const initial: Selection = workspace ? { mode: "first" } : { mode: "create" };
   const [selection, choose] = useState<Selection>(initial);
@@ -289,19 +290,21 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
     selection.mode === "first" ? records[0] : undefined;
   const portfolio = data?.portfolio;
   const work = workspace && tab === "work" && portfolio?.discovery;
+  const planning = workspace && tab === "planning" && portfolio?.status === "ready" && !!portfolio.discovery;
   const tree = workspace && tab === "tree" && portfolio?.status === "ready";
   const canCreate = projectsReady && !portfolio;
   const creating = canCreate && (selection.mode === "create" || (!workspace && !entry));
   return <section className="settings-section portfolio">
     <div className="portfolio-head"><h2>{l("title")}</h2>
     {workspace && portfolio?.status === "ready" && <div className="seg">
-      <button type="button" disabled={busy} aria-pressed={!tree && !work} onClick={() => { setTab("records"); }}>{t("hierarchy.record")}</button>
+      <button type="button" disabled={busy} aria-pressed={!tree && !work && !planning} onClick={() => { setTab("records"); }}>{t("hierarchy.record")}</button>
       <button type="button" disabled={busy} aria-pressed={tree} onClick={() => { setTab("tree"); }}>{t("hierarchy.hierarchy")}</button>
+      {portfolio.discovery && <button type="button" disabled={busy} aria-pressed={planning} onClick={() => { setTab("planning"); }}>{t("planning.title")}</button>}
       {portfolio.discovery && <button type="button" disabled={busy} aria-pressed={!!work} onClick={() => { setTab("work"); }}>
         {t("discovery.review")} · {portfolio.discovery.inbox.length}
       </button>}
     </div>}
-    {workspace && canCreate && !tree && !work && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
+    {workspace && canCreate && !tree && !work && !planning && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
     <button className="btn quiet" type="button" disabled={busy} onClick={() => { void run(); }}>{l(data || status ? "reload" : "load")}</button></div>
     {status && <p role={busy || status === "saved" ? "status" : "alert"}>{l(status)}</p>}
     {data && <fieldset disabled={busy} key={load}>
@@ -309,7 +312,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
       {data.coverage.goals === "unavailable" && <p role="alert">{l("goal")} · {l("unavailable")}</p>}
       {data.coverage.missions === "unavailable" && <p role="alert">{l("mission")} · {l("unavailable")}</p>}
       {workspace && portfolio?.status === "unavailable" && <p role="status">{t("hierarchy.unavailable")}</p>}
-      {work ? <WorkReview portfolio={portfolio} discovery={work} days={days}
+      {planning ? <PortfolioPlanning portfolio={portfolio} /> : work ? <WorkReview portfolio={portfolio} discovery={work} days={days}
         change={interval => { if (interval !== days) void run(undefined, interval); }} submit={async action => {
           if (busy) return false;
           setStatus("busy");
