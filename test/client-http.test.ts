@@ -253,8 +253,18 @@ test("UI and test API paths stay in their respective clients and HTTP contract t
       .filter(file => /\.tsx?$/.test(file) && readFileSync(join(root, dir, file), "utf8").includes("/api/"))
       .map(file => join(dir, file)),
   );
-  const wall = ["src/ui/api/portfolio.ts", "test/portfolio.test.tsx", "src/ui/api/wall.ts", "src/ui/api/displays.ts", "src/ui/api/wall-layout.ts", "test/layout-editor.test.tsx", "src/ui/api/wall-pair.ts", "test/displays.test.tsx", "test/wall-client.test.ts"];
-  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall].sort());
+  const catalog = ["/api/desk/wall/v1/catalog", "/api/desk/portfolio/projects"];
+  const portfolio = {
+    "src/ui/api/portfolio.ts": catalog,
+    "test/portfolio.test.tsx": catalog,
+  };
+  const wall = ["src/ui/api/wall.ts", "src/ui/api/displays.ts", "src/ui/api/wall-layout.ts", "test/layout-editor.test.tsx", "src/ui/api/wall-pair.ts", "test/displays.test.tsx", "test/wall-client.test.ts"];
+  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall, ...Object.keys(portfolio)].sort());
+  for (const [file, paths] of Object.entries(portfolio)) {
+    const source = readFileSync(join(root, file), "utf8");
+    const actual = source.match(/\/api\/[^"'`\s]*/g) ?? [];
+    expect(new Set(actual)).toEqual(new Set(paths));
+  }
   for (const file of wall) {
     expect(readFileSync(join(root, file), "utf8")).not.toMatch(/\/api\/(?!desk\/wall\/v1\/)/);
   }

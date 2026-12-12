@@ -387,3 +387,80 @@ test("an empty workspace offers explicit creation without a selection prompt", a
   expect(field("id")).toBeTruthy();
   expect(changes).toEqual([]);
 });
+
+test("the workspace rejects stale structural writes and clears the inspector before reloading", async () => {
+  let attempts = 0;
+  const browser = portfolioClient(async (path, init) => {
+    const headers = new Headers(init?.headers);
+    if (init?.method === "POST") {
+      expect(path).toBe("/api/desk/portfolio/projects");
+      if (typeof init.body !== "string") throw Error("Expected JSON");
+      const change = JSON.parse(init.body) as { expectedRevision: string; confirmed: boolean };
+      expect(change.expectedRevision).toBe("c".repeat(64));
+      expect(change.confirmed).toBe(true);
+      expect(headers.has("X-Request-Id")).toBe(true);
+      attempts++;
+      return new Response(null, { status: 409 });
+    }
+    expect(headers.get("X-Desk-Portfolio")).toBe("1");
+    return Response.json({ ...catalog, portfolio: { status: "ready", editor: { revision: "c".repeat(64) },
+      projects: [{ id: "P1", title: "Greenhouse", lifecycle: "active", parent: null,
+        contributesTo: [], addGoals: [], excludeGoals: [], effectiveGoals: [] }] } });
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Project tree");
+  await click("Edit project");
+  await click("Review changes");
+  expect(attempts).toBe(0);
+  await click("Confirm changes");
+  expect(attempts).toBe(1);
+  expect(dom.container.textContent).not.toContain("Greenhouse");
+  expect(dom.container.textContent).toContain("The catalog changed");
+  await click("Reload");
+  expect(dom.container.textContent).toContain("Greenhouse");
+  expect(attempts).toBe(1);
+});
+
+test("an unavailable strategic source offers setup guidance without falling back to a separate new project", async () => {
+  catalog.portfolio = { status: "unavailable", projects: [] };
+  catalog.records.unshift({ id: "P1", kind: "project", source: "threva", title: "Existing project", share: [], lifecycle: "draft" });
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).toContain("mc.desk.soma.projectEdits");
+  expect(dom.container.textContent).not.toContain("New project");
+  expect(dom.container.textContent).toContain("Save project");
+  expect(changes).toEqual([]);
+});
+
+test("a read-only strategic tree cannot create a parallel Desk project", async () => {
+  catalog.portfolio = { status: "ready", projects: [] };
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).not.toContain("New project");
+  await click("Project tree");
+  expect(dom.container.textContent).toContain("mc.desk.soma.projectEdits");
+  expect(changes).toEqual([]);
+});
+
+test("a malformed project response cannot present an editor with missing goals or dangling connections", async () => {
+  const project = { id: "P1", title: "Garden", lifecycle: "active", parent: null, contributesTo: [],
+    addGoals: [], excludeGoals: [], effectiveGoals: [] };
+  async function available(patch: object, coverage = catalog.coverage) {
+    const client = portfolioClient(async () => Response.json({
+      ...catalog, coverage, portfolio: { status: "ready", editor: { revision: "c".repeat(64) },
+        projects: [{ ...project, ...patch }] },
+    }));
+    return (await client.read()).ok;
+  }
+  expect(await available({})).toBe(true);
+  expect(await available({ excludeGoals: ["G3"] })).toBe(false);
+  expect(await available({ contributesTo: ["P2"] })).toBe(false);
+  expect(await available({ parent: "P1" })).toBe(false);
+  expect(await available({}, { ...catalog.coverage, goals: "unavailable" })).toBe(false);
+});
+
+test("a rootless parent cycle cannot vanish into a seemingly empty tree", async () => {
+  const node = { title: "Garden", lifecycle: "active", contributesTo: [], addGoals: [], excludeGoals: [], effectiveGoals: [] };
+  const browser = portfolioClient(async () => Response.json({ ...catalog, portfolio: {
+    status: "ready", projects: [{ ...node, id: "P1", parent: "P2" }, { ...node, id: "P2", parent: "P1" }],
+  } }));
+  expect((await browser.read()).ok).toBe(false);
+});

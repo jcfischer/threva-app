@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
+import { deskApiServes } from "./deploy-local-lib";
 import { api, checkShared, checkStorage, checkWaits, cleanSample, displayRequest, review, sampleCriterion, selections, withSample } from "./wall-sample";
 
 async function checkReview(admin: Page, screen: Page) {
@@ -13,7 +14,7 @@ async function checkReview(admin: Page, screen: Page) {
     await panel.getByRole("button", { name: action, exact: true }).click();
     const response = await result;
     assert.equal(response.status(), 200);
-    assert.equal(response.headers()["x-desk-api-version"], "2.7.0");
+    assert(deskApiServes(response.headers()["x-desk-api-version"] ?? "", "2.7.0"));
     assert.equal(response.request().headers()["x-desk-wall-reviews"], "1");
     return await response.json() as WallCatalog;
   }
@@ -244,7 +245,7 @@ try {
     await checkFilters(screen);
     await checkReview(admin, screen);
     await admin.close();
-    console.log("Desk 2.7 effective review and cleared one-off passed");
+    console.log("Effective review and cleared one-off passed");
     await checkRecovery(screen, challenge, home, () => command("restart"));
     const resume = Promise.withResolvers<boolean>();
     await screen.route("**/v1/capabilities", async route => {
