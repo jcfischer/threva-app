@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { api, checkShared, checkWaits, cleanSample, displayRequest, sampleRuns } from "../scripts/wall-sample";
+import { api, checkShared, checkStorage, checkWaits, cleanSample, displayRequest, sampleRuns } from "../scripts/wall-sample";
+import { mountDom } from "./fixtures/dom";
 import { serviceWall } from "./fixtures/wall-strategy";
 
 test("the acceptance sample contains both a repeated wait key and a title collision with a different key", () => {
@@ -86,5 +87,25 @@ test("Office permits just the masked metric, Public has one released project and
   checkShared(sample, "public");
   for (const key of ["work", "rules", "needsYou"]) {
     expect(() => checkShared({ ...sample, strategy: { ...strategy, [key]: [{ id: "unexpected" }] } }, "public")).toThrow();
+  }
+});
+
+test("the browser storage check rejects a retained pairing code in keys, values and cookies", async () => {
+  const dom = mountDom();
+  const page = { evaluate: (read: () => string) => Promise.resolve(read()) };
+  const challenge = "demo-onetime-code";
+  try {
+    window.localStorage.setItem("detail", "rich");
+    await checkStorage(page, challenge);
+    window.localStorage.setItem("last", challenge);
+    await expect(checkStorage(page, challenge)).rejects.toThrow("Restricted sample data");
+    window.localStorage.clear();
+    window.sessionStorage.setItem("demo%2Donetime-code", "1");
+    await expect(checkStorage(page, challenge)).rejects.toThrow("Restricted sample data");
+    window.sessionStorage.clear();
+    document.cookie = "retained=" + challenge;
+    await expect(checkStorage(page, challenge)).rejects.toThrow("Restricted sample data");
+  } finally {
+    await dom.cleanup();
   }
 });

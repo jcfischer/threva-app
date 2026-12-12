@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { api, checkShared, checkWaits, cleanSample, displayRequest, review, withSample } from "./wall-sample";
+import { api, checkShared, checkStorage, checkWaits, cleanSample, displayRequest, review, selections, withSample } from "./wall-sample";
 
 async function checkReview(admin: Page, screen: Page) {
   const panel = admin.locator(".portfolio");
@@ -68,6 +68,86 @@ async function editor(page: Page, code: () => Promise<string>, strategic = false
   await panel.waitFor({ state: "detached" });
 }
 
+function state(screen: Page, name: string) {
+  return screen.locator("#status[data-state=" + name + "]").waitFor();
+}
+
+async function checkDisplayViews(screen: Page, challenge: string) {
+  const goal = screen.locator("[data-panel=goals]");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await screen.setViewportSize({ width, height });
+    const mode = screen.locator(".portfolio-tools select");
+    for (const view of ["panels", "hierarchy", "graph"]) {
+      await mode.selectOption(view);
+      if (view !== "panels") await screen.locator(".portfolio-node").first().waitFor();
+      if (view === "hierarchy") await screen.locator(".portfolio-view header button[aria-pressed]").press("Space");
+      if (view === "graph") assert(await screen.locator("svg path[stroke-dasharray]").count());
+      assert(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
+      await shot(screen, view);
+    }
+    await mode.press("Escape");
+    await goal.locator(".portfolio-title").press("Enter");
+    assert(!((await screen.locator(".wall-grid").innerText()).includes("Field study")));
+    const sessions = screen.locator(".portfolio-sessions");
+    assert.equal(await sessions.locator("summary").count(), 3);
+    assert(!(await sessions.innerText()).includes("Survey design"));
+    await mode.press("Escape");
+    await screen.getByRole("button", { name: "Fullscreen", exact: true }).press("Enter");
+    await screen.getByText("Exit fullscreen").waitFor();
+    await goal.locator("summary").press("Enter");
+    await screen.keyboard.press("p");
+    await screen.locator(".wall-curtain").waitFor();
+    await cleared(screen, challenge);
+    const read = screen.waitForResponse(res => res.url().includes(api + "snapshot"));
+    await screen.keyboard.press("Enter");
+    assert.equal((await read).status(), 200);
+    await state(screen, "ready");
+    assert.equal(await screen.locator("details[open]").count(), 0);
+    await screen.getByText("Exit fullscreen").press("Enter");
+    console.log(width, "views, keyboard, fullscreen, hide and reveal passed");
+  }
+}
+
+async function checkFilters(screen: Page) {
+  async function select(index: number, key: string, value: string) {
+    const response = screen.waitForResponse(r => new URL(r.url()).searchParams.get(key) === value);
+    await screen.locator(".strategy-filters select").nth(index).selectOption(value);
+    assert.equal((await response).status(), 200);
+    await state(screen, "ready");
+  }
+  for (const view of selections.view) {
+    await select(0, "view", view);
+    if (view === "current") {
+      for (const horizon of selections.horizon) await select(1, "horizon", horizon);
+    }
+    if (view === "exceptions") {
+      for (const severity of selections.severity) await select(1, "severity", severity);
+    }
+  }
+  for (const comparison of selections.comparison) await select(1, "comparison", comparison);
+  const filters = screen.locator(".strategy-filters select");
+  assert.equal(await filters.first().inputValue(), "portfolio");
+  assert.equal(await filters.last().inputValue(), "baseline");
+}
+
+async function checkRecovery(screen: Page, challenge: string, home: string, restart: () => Promise<unknown>) {
+  const goal = screen.locator("[data-panel=goals]");
+  await rename(join(home, "catalog"), join(home, "offline"));
+  await screen.reload();
+  await goal.locator(".strategy-heading").getByText("Unavailable", { exact: true }).waitFor();
+  assert.match(await screen.locator(".wall-grid").innerText(), /Field study/);
+  await rename(join(home, "offline"), join(home, "catalog"));
+  await screen.reload();
+  await goal.locator("summary").waitFor();
+  console.log("Scopes, comparisons, outage and recovery passed");
+
+  await restart();
+  await state(screen, "unavailable");
+  await cleared(screen, challenge);
+  await goal.locator("summary").waitFor({ timeout: 30000 });
+  await goal.locator("summary").press("Enter");
+}
+
 try {
   await withSample(async (command, home) => {
     const { day, origin } = await command();
@@ -104,8 +184,7 @@ try {
     screen.setDefaultTimeout(20000);
     await screen.waitForLoadState();
     assert.equal(screen.url(), origin + "/");
-    const state = (name: string) => screen.locator("#status[data-state=" + name + "]").waitFor();
-    await state("ready");
+    await state(screen, "ready");
     async function manage(body: unknown) {
       const current = await command();
       return fetch(current.day + api + "displays", {
@@ -116,15 +195,16 @@ try {
     assert(traces.includes(origin + "/"));
     assert(traces.includes(origin + api + "capabilities"));
     assert(traces.some(url => url.startsWith("ws:") && url.endsWith(api + "changes")));
-    await cleared(screen, true);
     const result = await manage({ op: "register", displayId: "room", name: "Studio", audience: "personal", ceiling: "personal" });
     assert.equal(result.status, 200);
     const { challenge } = await result.json() as { challenge: string };
+    await cleared(screen, challenge, true);
     await screen.locator(".wall-pair summary").press("Enter");
     await screen.locator(".wall-pair input").fill(challenge);
     const personalRead = screen.waitForResponse(r => r.url() === origin + api + "snapshot");
     await screen.locator(".wall-pair button").press("Enter");
     const personal = await (await personalRead).json() as WallSnapshot;
+    await checkStorage(screen, challenge);
     assert.equal(personal.audience, "personal");
     assert.doesNotMatch(JSON.stringify(personal), /"reviewSchedules"|"once"/);
     checkWaits(personal.operational.needsYou);
@@ -159,69 +239,13 @@ try {
     await editor(admin, async () => Object.values((await command()).headers)[0], true);
 
     await screen.locator(".wall-live").waitFor({ state: "detached" });
-    await state("ready");
-    for (const [width, height] of [[1280, 720], [1920, 1080]]) {
-      await screen.setViewportSize({ width, height });
-      const mode = screen.locator(".portfolio-tools select");
-      for (const view of ["panels", "hierarchy", "graph"]) {
-        await mode.selectOption(view);
-        if (view !== "panels") await screen.locator(".portfolio-node").first().waitFor();
-        if (view === "hierarchy") await screen.locator(".portfolio-view header button[aria-pressed]").press("Space");
-        if (view === "graph") assert(await screen.locator("svg path[stroke-dasharray]").count());
-        assert(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
-        await shot(screen, view);
-      }
-      await mode.press("Escape");
-      await goal.locator(".portfolio-title").press("Enter");
-      assert(!((await screen.locator(".wall-grid").innerText()).includes("Field study")));
-      const sessions = screen.locator(".portfolio-sessions");
-      assert.equal(await sessions.locator("summary").count(), 3);
-      assert(!(await sessions.innerText()).includes("Survey design"));
-      await mode.press("Escape");
-      await screen.getByRole("button", { name: "Fullscreen", exact: true }).press("Enter");
-      await screen.getByText("Exit fullscreen").waitFor();
-      await goal.locator("summary").press("Enter");
-      await screen.keyboard.press("p");
-      await screen.locator(".wall-curtain").waitFor();
-      await cleared(screen);
-      const read = screen.waitForResponse(res => res.url().includes(api + "snapshot"));
-      await screen.keyboard.press("Enter");
-      assert.equal((await read).status(), 200);
-      await state("ready");
-      assert.equal(await screen.locator("details[open]").count(), 0);
-      await screen.getByText("Exit fullscreen").press("Enter");
-      console.log(width, "views, keyboard, fullscreen, hide and reveal passed");
-    }
-
-    async function select(index: number, key: string, value: string) {
-      const response = screen.waitForResponse(r => new URL(r.url()).searchParams.get(key) === value);
-      await screen.locator(".strategy-filters select").nth(index).selectOption(value);
-      assert.equal((await response).status(), 200);
-      await state("ready");
-    }
-    await select(0, "view", "current");
-    for (const horizon of ["now", "this-week", "next-30-days", "today"]) await select(1, "horizon", horizon);
-    await select(0, "view", "exceptions");
-    for (const severity of ["critical", "warning", "attention", "informational"]) await select(1, "severity", severity);
-    await select(0, "view", "portfolio");
-    for (const comparison of ["previous-month", "previous-week", "baseline"]) await select(1, "comparison", comparison);
+    await state(screen, "ready");
+    await checkDisplayViews(screen, challenge);
+    await checkFilters(screen);
     await checkReview(admin, screen);
     await admin.close();
     console.log("Desk 2.7 effective review and cleared one-off passed");
-    await rename(join(home, "catalog"), join(home, "offline"));
-    await screen.reload();
-    await goal.locator(".strategy-heading").getByText("Unavailable", { exact: true }).waitFor();
-    assert.match(await screen.locator(".wall-grid").innerText(), /Field study/);
-    await rename(join(home, "offline"), join(home, "catalog"));
-    await screen.reload();
-    await goal.locator("summary").waitFor();
-    console.log("Scopes, comparisons, outage and recovery passed");
-
-    await command("restart");
-    await state("unavailable");
-    await cleared(screen);
-    await goal.locator("summary").waitFor({ timeout: 30000 });
-    await goal.locator("summary").press("Enter");
+    await checkRecovery(screen, challenge, home, () => command("restart"));
     const resume = Promise.withResolvers<boolean>();
     await screen.route("**/v1/capabilities", async route => {
       await resume.promise;
@@ -230,18 +254,18 @@ try {
     assert.equal((await manage({ op: "setAudience", displayId: "room", audience: "office" })).status, 200);
     const office = screen.waitForResponse(r => r.url().includes(api + "snapshot"));
     try {
-      await state("denied");
-      await cleared(screen);
+      await state(screen, "denied");
+      await cleared(screen, challenge);
     } finally {
       resume.resolve(true);
     }
     checkShared(await (await office).json() as WallSnapshot, "office");
     await screen.getByText("Reading hidden").waitFor();
-    await cleared(screen, true);
+    await cleared(screen, challenge, true);
     await shot(screen, "office");
     assert.equal((await manage({ op: "revoke", displayId: "room" })).status, 200);
-    await state("denied");
-    await cleared(screen);
+    await state(screen, "denied");
+    await cleared(screen, challenge);
     assert.equal(await draft.inputValue(), "Synthetic unsent draft");
     for (const trace of traces) cleanSample(trace, challenge);
     assert.equal(errors, 0);
@@ -260,11 +284,11 @@ async function shot(page: Page, view: string) {
   await page.screenshot({ path: join(process.argv[2] ?? ".verify/strategic", view + "-" + String(width) + "x" + String(height) + ".png") });
 }
 
-async function cleared(page: Page, office = false) {
-  if (!office) assert.equal(await page.locator(".wall-grid").count(), 0);
-  cleanSample(await page.content());
-  cleanSample(await page.locator("body").ariaSnapshot());
-  cleanSample(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie])));
+async function cleared(page: Page, challenge: string, shared = false) {
+  if (!shared) assert.equal(await page.locator(".wall-grid").count(), 0);
+  cleanSample(await page.content(), challenge);
+  cleanSample(await page.locator("body").ariaSnapshot(), challenge);
+  await checkStorage(page, challenge);
 }
 
 async function cold(origin: string) {

@@ -170,12 +170,25 @@ export function checkShared(snapshot: WallSnapshot, audience: "office" | "public
   assert.deepEqual(strategy.measurements, [{ id: "latency", goal, masked: true }]);
 }
 
-const selections = {
-  view: ["portfolio", "current", "exceptions"],
-  comparison: ["baseline", "previous-week", "previous-month"],
-  horizon: ["now", "today", "this-week", "next-30-days"],
+export async function checkStorage(page: { evaluate(read: () => string): Promise<string> }, challenge: string) {
+  const stored = await page.evaluate(() => {
+    function entries(store: Storage) {
+      return Array.from({ length: store.length }, (_, index) => {
+        const key = store.key(index);
+        return [key, key === null ? null : store.getItem(key)];
+      });
+    }
+    return JSON.stringify([entries(window.localStorage), entries(window.sessionStorage), document.cookie]);
+  });
+  cleanSample(stored, challenge);
+}
+
+export const selections = {
+  view: ["current", "exceptions", "portfolio"],
+  comparison: ["previous-month", "previous-week", "baseline"],
+  horizon: ["now", "this-week", "next-30-days", "today"],
   severity: ["critical", "warning", "attention", "informational"],
-} satisfies { [K in keyof Required<WallSelection>]: WallSelection[K][] };
+} as const satisfies { [K in keyof Required<WallSelection>]: readonly WallSelection[K][] };
 
 export function displayRequest(origin: string, url: string, method: string) {
   const target = new URL(url);
