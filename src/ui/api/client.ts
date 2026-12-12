@@ -1,3 +1,5 @@
+import type { RequestId } from "./request-id";
+export { newRequestId, type RequestId } from "./request-id";
 import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, PlacementSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
@@ -41,12 +43,6 @@ async function call<T>(fetchImpl: Fetch, path: string, init?: RequestInit): Prom
     return { ok: false, message: null, status: res.status };
   }
 }
-
-declare const requestIdBrand: unique symbol;
-
-export type RequestId = string & { readonly [requestIdBrand]: true };
-
-export const newRequestId = (): RequestId => crypto.randomUUID() as RequestId;
 
 const hex = (id: RequestId): string => id.replaceAll("-", "");
 

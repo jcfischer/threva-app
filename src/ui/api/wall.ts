@@ -47,7 +47,7 @@ function browser(): Environment {
   };
 }
 
-function compatible(response: Response) {
+export function compatible(response: Response) {
   const api = response.headers.get("X-Desk-Api-Version");
   return !!api && /^\d+\.\d+\.\d+$/.test(api) && sameDeskApiMajor(api) &&
     response.headers.get("content-type")?.split(";")[0] === "application/json";
@@ -59,6 +59,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
   const suffix = checked ?? "";
   let stopped = false;
   let pendingChange = false;
+  let reauthorizing = false;
   let request: AbortController | undefined;
   let socket: WebSocket | undefined;
   let cancelPoll: (() => void) | undefined;
@@ -78,7 +79,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
   }
 
   function retry(state: "unavailable" | "denied") {
-    clear(state);
+    clear(reauthorizing ? "denied" : state);
     if (!stopped) cancelPoll = env.after(refresh, reconcile);
   }
 
@@ -95,7 +96,12 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
       else refresh();
     };
     current.onclose = event => {
-      if (socket === current) retry(event.code === 1008 ? "denied" : "unavailable");
+      if (socket !== current) return;
+      if (event.code !== 1008) { retry("unavailable"); return; }
+      if (reauthorizing) { retry("denied"); return; }
+      reauthorizing = true;
+      clear("denied");
+      refresh();
     };
     current.onerror = () => {
       if (socket === current) retry("unavailable");
@@ -138,6 +144,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
     if (socket?.readyState !== WebSocket.OPEN) { retry("unavailable"); return; }
     const remaining = Math.min(release.expiresAt, started + MAX_WALL_LEASE_MS) - env.now();
     if (remaining <= 0) { retry("unavailable"); return; }
+    reauthorizing = false;
     last = release.observedAt;
     cancelLease?.();
     cancelLease = env.after(() => { retry("unavailable"); }, remaining);

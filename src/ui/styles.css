@@ -654,3 +654,7 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .live-others .live-standalone{display:flex;flex-wrap:wrap;gap:4px 16px;margin-block:6px 0}
 .live-others .live-standalone h3{width:100%}
 .live-others .live-standalone>div{padding:0}
+.display-settings fieldset{margin:1rem 0;min-width:0;border:1px solid currentColor;border-radius:8px}
+.display-settings select{display:block;padding:6px}
+.display-settings p,.display-settings legend{overflow-wrap:anywhere}
+.display-settings code{user-select:all;margin-right:1rem;font-size:1.2em}

@@ -65,9 +65,13 @@ The sample budget topic includes a relation note to the offsite topic. Cortex le
 
 ### Check the isolated Wall connection
 
-The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.54.1/docs/wall-displays.md). Its connection page checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. This page reports connection status only.
+The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.54.1/docs/wall-displays.md). Its connection page checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. This page reports connection status and supports pairing.
 
 Day keeps its Desk API major 2 startup check. Existing Day installations do not need a Wall listener. The local deployment tool still checks the full API version before replacing a build.
+
+In personal Day, go to **Account → Settings → Wall displays → Manage displays**. Select **Open Wall** there to open the dedicated display origin. Register a new display with a name, ID, default audience and maximum audience, or choose **Issue pairing code** for an existing Cortex profile. Issuing a new code ends any previous pairing. Confirm each change with your current authenticator code.
+
+On the intended display, choose **Pair display** and enter the one-use code within two minutes. In Day, select **Hide code and refresh** to see the new pairing. Use **Change audience** within the configured maximum or **Revoke access** to end access immediately. Unpaired screens can see only Public data.
 
 ### Use Wall alongside Day
 
