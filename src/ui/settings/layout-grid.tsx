@@ -10,6 +10,8 @@ interface Drag {
   dx: number;
   dy: number;
   pointer: number;
+  lastX?: number;
+  lastY?: number;
 }
 
 export function LayoutGrid({ rows, change }: { rows: WallRectangle[]; change: (next: WallRectangle[]) => void }) {
@@ -56,6 +58,9 @@ export function LayoutGrid({ rows, change }: { rows: WallRectangle[]; change: (n
     if (event.pointerId !== d?.pointer) return;
     const dx = Math.round((event.clientX - d.left) / d.dx);
     const dy = Math.round((event.clientY - d.top) / d.dy);
+    if (!finish && d.lastX === dx && d.lastY === dy) return;
+    d.lastX = dx;
+    d.lastY = dy;
     const p = d.origin;
     const next = d.resize ? { ...p, w: p.w + dx, h: p.h + dy } : { ...p, x: p.x + dx, y: p.y + dy };
     if (finish) {

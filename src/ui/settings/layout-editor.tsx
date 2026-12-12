@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newRequestId, type RequestId } from "@desk/request-id";
 import { readDisplays, type Display } from "@desk/displays";
+import { fitsSnapshotAudience } from "@desk/wall-grid";
 import { presetIds, requestLayouts, validDraft, type WallLayout, type WallLayoutDocument, type WallLayoutResponse } from "@desk/wall-layout";
 import { useI18n, type TextKey } from "../i18n";
 import { LayoutGrid } from "./layout-grid";
@@ -39,8 +40,7 @@ function Collection({ data, audience, edit }: { data: WallLayoutResponse; audien
     selectLayout(next);
   }
   const active = layout.id === doc.active;
-  const withheld = audience === "personal" ? [] : layout.panels.filter(panel =>
-    !presets.strategic.some(allowed => allowed.id === panel.id));
+  const outsideScope = layout.panels.filter(panel => !fitsSnapshotAudience(audience, panel.id));
   return <>
     <div className="layout-controls">
       <label>{t("layout.list")}<select value={layout.id} onChange={e => { selectLayout(doc.layouts[e.currentTarget.selectedIndex]); }}>
@@ -63,21 +63,22 @@ function Collection({ data, audience, edit }: { data: WallLayoutResponse; audien
         disabled={action !== "rename" && doc.layouts.length >= 32} onClick={() => { label(action); }}>{t(`layout.${action}`)}</button>)}
     </div>
     {badName && <p role="alert">{t("layout.badName")}</p>}
-    <div role="status">{withheld.length > 0 && <p>
-      {t("layout.withheld", { audience: t(`display.${audience}`), panels: withheld.map(p => t(`layout.${p.id}`)).join(", ") })}
-      {withheld.length === layout.panels.length && <> {t("layout.noneVisible")}</>}
+    <div role="status">{outsideScope.length > 0 && <p>
+      {t("layout.outsideScope", { audience: t(`display.${audience}`), panels: outsideScope.map(p => t(`layout.${p.id}`)).join(", ") })}
+      {outsideScope.length === layout.panels.length && <> {t("layout.noMatch")}</>}
     </p>}</div>
     <LayoutGrid key={layout.id + "/" + String(resets)} rows={layout.panels} change={panels => { replace({ ...layout, panels }); }} />
   </>;
 }
 
-export function LayoutEditor({ display, close }: { display: Display; close: () => void }) {
+export function LayoutEditor({ display, close }: { display: Display; close: (unconfirmed: boolean) => void }) {
   const { t } = useI18n();
   const [data, setData] = useState<WallLayoutResponse>();
   const [pending, wait] = useState(false);
   const [notice, report] = useState<TextKey>();
   const [request, setRequest] = useState<RequestId>();
   const otp = useRef<HTMLInputElement>(null);
+  const unconfirmed = useRef(false);
   const session = useRef(new AbortController());
   const { displayId, current, expires } = display;
   useEffect(() => {
@@ -86,7 +87,7 @@ export function LayoutEditor({ display, close }: { display: Display; close: () =
     otp.current?.focus();
     function clear() {
       scope.abort();
-      close();
+      close(unconfirmed.current);
     }
     const hidden = () => { if (document.hidden) clear(); };
     const key = (event: KeyboardEvent) => {
@@ -133,11 +134,13 @@ export function LayoutEditor({ display, close }: { display: Display; close: () =
     if (signal.aborted || pending || !otp.current || blocked) return;
     const value = otp.current.value;
     otp.current.value = "";
+    if (request) unconfirmed.current = true;
     wait(true);
     void requestLayouts(data && request
       ? { op: "save", displayId, document: data.document, requestId: request }
       : { op: "read", displayId }, value, signal).then(result => {
       if (signal.aborted) return;
+      unconfirmed.current = !!request && (result.state === "retry" || result.state === "upgrade");
       wait(false);
       if (result.state === "ok") {
         setData(result.data);
@@ -163,14 +166,15 @@ export function LayoutEditor({ display, close }: { display: Display; close: () =
         report(undefined);
       }} />
     </fieldset>}
-    {notice && <p role={notice === "layout.saved" ? "status" : "alert"}>{t(notice)}</p>}
+    {pending && request ? <p role="status">{t("layout.saving")}</p> : notice && <p role={notice === "layout.saved" ? "status" : "alert"}>{t(notice)}</p>}
     <form className="layout-controls" autoComplete="off" onSubmit={e => { e.preventDefault(); submit(); }}>
       {!blocked && (!data || request) && <>
         <label>{t("display.otp")}<input ref={otp} type="password" autoComplete="off" required pattern="[0-9]{6}"
           inputMode="numeric" disabled={pending} /></label>
         <button className="btn pri" disabled={pending}>{t(data ? "layout.save" : "layout.read")}</button>
       </>}
-      <button type="button" className="btn" onClick={close}>{t(request ? "layout.discard" : "layout.close")}</button>
+      <button type="button" className="btn" disabled={pending && !!request}
+        onClick={() => { close(unconfirmed.current); }}>{t(request && notice !== "layout.retry" ? "layout.discard" : "layout.close")}</button>
     </form>
   </div>;
 }

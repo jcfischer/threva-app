@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { act } from "react";
+import { act, Profiler } from "react";
 import { LayoutEditor } from "../src/ui/settings/layout-editor";
 import { firstSpace, gridError, type WallRectangle } from "@desk/wall-grid";
 import { requestLayouts, validDraft, type WallLayoutResponse } from "@desk/wall-layout";
@@ -148,7 +148,10 @@ test("reset previews a different preset, preserving the named layout, and canoni
 });
 
 test("pointer changes snap to cells, cancel with Escape and preserve the last valid rectangle", async () => {
-  await act(async () => { dom.root.render(<DisplaySettings />); });
+  let commits = 0;
+  await act(async () => {
+    dom.root.render(<Profiler id="grid" onRender={() => { commits++; }}><DisplaySettings /></Profiler>);
+  });
   await load();
   const canvas = dom.container.querySelector<HTMLElement>(".layout-canvas")!;
   canvas.getBoundingClientRect = () => new window.DOMRect(0, 0, 1200, 600);
@@ -165,7 +168,11 @@ test("pointer changes snap to cells, cancel with Escape and preserve the last va
   await pointer(canvas, "up", 80);
   expect(button("Save")).toBeUndefined();
   await pointer(resize, "down");
-  await pointer(canvas, "up", 60);
+  await pointer(canvas, "move", 60);
+  const count = commits;
+  await pointer(canvas, "move", 75);
+  expect(commits).toBe(count);
+  await pointer(canvas, "up", 75);
   expect(dom.container.querySelector<HTMLInputElement>("[data-width]")!.value).toBe("5");
   await pointer(move, "down");
   await pointer(canvas, "up", 120);
@@ -225,17 +232,48 @@ test("select typeahead and print shortcuts preserve a draft, and a partial width
 });
 
 for (const current of ["public", "office"] as const) {
-  test(current + " identifies hidden panels without changing management geometry", async () => {
+  test(current + " identifies panels outside the snapshot format without changing management geometry", async () => {
     await act(async () => { dom.root.render(<LayoutEditor display={{ ...display, configured: 0, status: "active",
       current, audience: current, ceiling: "personal" }} close={() => {}} />); });
     await approve("Load layouts");
     expect(dom.container.textContent).toContain("Now, Live work");
-    expect(dom.container.textContent).toContain("shows no panels");
+    expect(dom.container.textContent).toContain("has no panels in scope");
     const missions = dom.container.querySelectorAll<HTMLInputElement>("input[type=checkbox]")[4];
     await act(async () => { missions.click(); });
-    expect(dom.container.textContent).not.toContain("shows no panels");
+    expect(dom.container.textContent).not.toContain("has no panels in scope");
     expect(dom.container.textContent).toContain("Now, Live work");
     await approve("Save");
     expect(JSON.parse(calls[1].body as string).document.layouts[0].panels.slice(0, 2)).toEqual(panels);
   });
 }
+
+test("an Office Projects layout fits the snapshot format even with a Missions-only Strategic preset", async () => {
+  const projects = { ...fixture.document.layouts[0], panels: [{ ...panels[0], id: "projects" }] };
+  answer = () => ok({ ...fixture, document: { ...fixture.document, layouts: [projects] } });
+  await act(async () => { dom.root.render(<LayoutEditor display={{ ...display, configured: 0, status: "active",
+    current: "office", audience: "office", ceiling: "personal" }} close={() => {}} />); });
+  await approve("Load layouts");
+  expect(dom.container.querySelector(".layout-tile")?.textContent).toContain("Projects");
+  expect(dom.container.textContent).not.toContain("Outside the Wall format");
+  expect(dom.container.textContent).not.toContain("has no panels in scope");
+  expect(dom.container.textContent).toContain("Cortex decides");
+});
+
+test("discard is disabled while saving and privacy hide warns of an unconfirmed save without retaining the draft", async () => {
+  await act(async () => { dom.root.render(<DisplaySettings />); });
+  await load();
+  await press("Move later");
+  const pending = Promise.withResolvers<Response>();
+  answer = () => pending.promise;
+  await approve("Save");
+  expect(button("Discard changes").disabled).toBe(true);
+  await press("Discard changes");
+  expect(calls[1].signal?.aborted).toBe(false);
+  expect(dom.container.textContent).toContain("Closing the editor cannot undo");
+  await act(async () => { window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p" })); });
+  expect(calls[1].signal?.aborted).toBe(true);
+  await act(async () => { pending.resolve(ok(fixture)); });
+  expect(dom.container.textContent).toContain("Save unconfirmed");
+  expect(dom.container.textContent).not.toContain("Morning");
+  expect(dom.container.textContent).not.toContain("Layouts saved");
+});

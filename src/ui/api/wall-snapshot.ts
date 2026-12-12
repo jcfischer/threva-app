@@ -1,5 +1,5 @@
 import type { WallOperational, WallSelection, WallSnapshot } from "@the-metafactory/cortex/desk-api";
-import { gridError, rectangle, shared } from "./wall-grid";
+import { fitsSnapshotAudience, gridError, rectangle } from "./wall-grid";
 import { evidenceTarget, liveWorkResult } from "./live-work";
 import { placementResult } from "./placement";
 import { arrayOf, id, oneOf, optional, time } from "./validation";
@@ -35,7 +35,7 @@ const snapshot = shape<WallSnapshot>({
 
 function validPanels({ panels, audience }: WallSnapshot) {
   if (!panels.length) return audience !== "personal";
-  return !gridError(panels) && (audience === "personal" || panels.every(p => Object.hasOwn(shared, p.id)));
+  return !gridError(panels) && panels.every(p => fitsSnapshotAudience(audience, p.id));
 }
 
 function validOperational(op: WallOperational, personal: boolean) {

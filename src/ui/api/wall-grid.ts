@@ -1,14 +1,18 @@
-import type { WallPanelId, WallRectangle } from "@the-metafactory/cortex/desk-api";
+import type { WallPanelId, WallRectangle, WallSnapshot } from "@the-metafactory/cortex/desk-api";
 import { oneOf, time } from "./validation";
 import { shape } from "./wall-strategy";
 
 export type { WallPanelId, WallRectangle };
-export const shared = { missions: true, goals: true, projects: true, exceptions: true } as const;
+const shared = { missions: true, goals: true, projects: true, exceptions: true } as const;
 const panels = {
   "needs-you": true, now: true, "coming-up": true, "live-work": true, ...shared,
 } satisfies Record<WallPanelId, true>;
 export const panelIds = Object.keys(panels) as WallPanelId[];
 export const rectangle = shape<WallRectangle>({ id: oneOf(panels), x: time, y: time, w: time, h: time });
+
+export function fitsSnapshotAudience(audience: WallSnapshot["audience"], id: WallPanelId) {
+  return audience === "personal" || Object.hasOwn(shared, id);
+}
 
 export function byPosition(a: WallRectangle, b: WallRectangle) {
   return a.y - b.y || a.x - b.x;

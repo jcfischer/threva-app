@@ -66,7 +66,11 @@ export function DisplaySettings() {
   const { t } = useI18n();
   const [target, edit] = useState<Display>();
   const trigger = useRef<string>("");
-  const close = useCallback(() => { edit(undefined); }, []);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const close = useCallback((unknownOutcome: boolean) => {
+    setUnconfirmed(unknownOutcome);
+    edit(undefined);
+  }, []);
   useEffect(() => {
     if (!target && trigger.current) document.querySelector<HTMLButtonElement>(`[data-layout="${trigger.current}"]`)?.focus();
   }, [target]);
@@ -119,6 +123,7 @@ export function DisplaySettings() {
   return <section className="settings-section display-settings">
     <h2>{t("display.title")}</h2>
     <p>{t("display.intro")}</p>
+    {unconfirmed && <p role="status">{t("layout.unconfirmed")}</p>}
     {directory === null && <p role="alert">{t("display.unavailable")}</p>}
     {failed && <p role="alert">{t("display.failed")}</p>}
     {code && <div role="status">
