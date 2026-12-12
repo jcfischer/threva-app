@@ -1,3 +1,4 @@
+import { placementScenario } from "./fixtures/wall-placement";
 import { expect, test } from "bun:test";
 import type { Window as HappyWindow } from "happy-dom";
 import { act } from "react";
@@ -62,6 +63,56 @@ test("a pinned run loses its evidence on access denial and a late response canno
     expect(dom.container.querySelectorAll(".wall-attention > li")).toHaveLength(1);
     expect(find(".wall-attention a").textContent).toBe("Review card");
     expect(dom.container.querySelectorAll(".wall-panel")).toHaveLength(3);
+  } finally {
+    clock.restore();
+    await dom.cleanup();
+  }
+});
+
+test("placement stays out of Needs you, storage and URLs and refreshes independently on Reveal", async () => {
+  const dom = mountDom();
+  const url = "http://localhost:8790/?view=wall";
+  (window as unknown as HappyWindow).happyDOM.setURL(url);
+  const clock = fakeClock(10_000_000);
+  const client = createMemoryClient();
+  const attentionKey = "ranger:example/demo#42";
+  const { live, placement } = placementScenario("assigned", Date.now());
+  live.spotlightRunId = null;
+  live.runs = [
+    { id: "alpha", sessionId: "s0", source: "ranger", state: "waiting", waitingOn: "principal", attentionKey, title: "Review proposal" },
+    { id: "beta", sessionId: "s1", source: "ranger", state: "waiting", waitingOn: "other", title: "Wait for tests" },
+  ];
+  placement.observations[0].attentionKey = attentionKey;
+  const click = (selector: string) => act(async () => dom.container.querySelector<HTMLElement>(selector)!.click());
+  const poll = () => act(async () => clock.advance(15_000));
+  try {
+    seededApp(client, { desk: view({ items: [item({ key: attentionKey, kind: "decision", title: "Review card" })] }) });
+    client.seed("liveWork", { ok: true, data: live });
+    client.seed("placement", { ok: true, data: placement });
+    await act(async () => dom.root.render(<App client={client} />));
+    expect(dom.container.querySelectorAll(".wall-attention > li")).toHaveLength(1);
+    expect(dom.container.querySelector(".wall-attention")?.textContent).toBe("Review card");
+    expect(dom.container.querySelectorAll(".live-placement")).toHaveLength(2);
+    await click(".wall-live header button");
+    expect(dom.container.textContent).toContain("Atlas");
+    const pending = Promise.withResolvers<ReplyOf<"placement">>();
+    let signal: AbortSignal | undefined;
+    client.seed("placement", current => { signal = current; return pending.promise; });
+    await poll();
+    await click(".wall-fullscreen button");
+    expect(signal?.aborted).toBe(true);
+    expect(dom.container.innerHTML).not.toMatch(/Atlas|Birch|Cedar|Review proposal|budget/);
+    client.seed("placement", { ok: false, status: 404, message: null });
+    await click(".wall-curtain button");
+    await act(async () => pending.resolve({ ok: true, data: placement }));
+    expect(dom.container.textContent).toContain("Placement unavailable");
+    expect(dom.container.textContent).toContain("Review proposal");
+    expect(dom.container.querySelector(".live-placement")).toBeNull();
+    client.seed("placement", { ok: true, data: placementScenario("disconnected", Date.now()).placement });
+    await poll();
+    expect(dom.container.textContent).toContain("Disconnected");
+    expect(window.location.href).toBe(url);
+    expect(window.localStorage.length).toBe(0);
   } finally {
     clock.restore();
     await dom.cleanup();

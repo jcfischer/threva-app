@@ -1,3 +1,4 @@
+import { emptyPlacement } from "../test/fixtures/wall-placement";
 import assert from "node:assert/strict";
 import type { APIResponse, Page, Route, WebSocketRoute } from "playwright-core";
 import { liveWorkResult } from "../src/ui/api/live-work";
@@ -8,6 +9,7 @@ import { FIRST_CHOICE, wallDay } from "../test/fixtures/wall-now";
 import type { Shot } from "./verify-ui-lib";
 
 const livePath = "/api/desk/live-work";
+const placementPath = "/api/desk/placement";
 const socketPath = "/ws/desk/live-work";
 const evidence = "https://github.com/demo/layout/pull/23";
 const privateText = /Review layout|Check sizing|Choose a layout|Checking both display sizes|Prepare preview|Verify sample|\/private|Browser test passed|Fits both displays|example\.ts|github\.com|Keep this unsent|restricted-sentinel/i;
@@ -79,7 +81,7 @@ function wallRequests(
     if (request.method() === "GET" && target.origin === origin) {
       if (await candidateAsset(route, url, wallUrl)) return;
       const path = target.pathname;
-      if (!target.search && (panels.has(path) || path === "/api/desk/contract" || path === livePath)) {
+      if (!target.search && (panels.has(path) || path === "/api/desk/contract" || path === livePath || path === placementPath)) {
         const response = await respond(route, path);
         if (response) return route.fulfill(response);
       }
@@ -103,6 +105,7 @@ async function checkStackPanels(day: Page, url: string, wallUrl: string, legacy:
     });
     await page.route("**/*", wallRequests(url, wallUrl, () => { failures++; }, async (route, path) => {
       const response = await route.fetch({ maxRedirects: 0 });
+      if (path === placementPath && response.status() === 404) return { response };
       if (response.status() !== (legacy && path === livePath ? 404 : 200)) return null;
       const valid = panels.get(path);
       if (valid) {
@@ -118,7 +121,7 @@ async function checkStackPanels(day: Page, url: string, wallUrl: string, legacy:
       await page.getByRole("region", { name, exact: true }).waitFor();
     }
     const live = page.getByRole("region", { name: "Live work", exact: true });
-    await live.locator(legacy ? 'header > [data-state="unavailable"]' : ".live-coverage").waitFor();
+    await live.locator(legacy ? 'header > p[data-state="unavailable"]' : ".live-coverage").waitFor();
     assert(failures === 0 && ready.size === panels.size, "Stack panel checks failed");
     for (const path of panels.keys()) console.log("Stack GET", path, 200);
   } finally {
@@ -163,6 +166,7 @@ async function installSamples(day: Page, url: string, wallUrl: string, version: 
   });
   const fixtures = new Map<string, unknown>([
     ["/api/desk/contract", { version }],
+    [placementPath, emptyPlacement(at)],
     ["/api/desk", view({
       items: [item({ key: "sample", kind: "decision", title: "Confirm the venue" }),
         item({ key: "urgent", kind: "mail", title: "Workshop update", interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } } })],
@@ -357,7 +361,7 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
       await others.filter({ hasText: "Choose a layout" }).locator('[data-state="waiting"]').waitFor();
       await samples.change(wall, { ...sample, runs: [{ ...parent, criteria: [{ id: "a", label: "Opens", state: "passed",
         evidence: { summary: "restricted-sentinel", href: "https://example.invalid/private" } }] }] });
-      await live.locator('header > [data-state="unavailable"]').waitFor();
+      await live.locator('header > p[data-state="unavailable"]').waitFor();
       assert(!(await wall.locator("body").innerHTML()).includes("restricted-sentinel"));
       await privacy();
     } finally {

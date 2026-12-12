@@ -1,3 +1,4 @@
+import { emptyPlacement } from "../test/fixtures/wall-placement";
 import { readyEmptySnapshot } from "../test/fixtures/wall-live-work";
 import { wallLive } from "./verify-wall-live";
 import { wallAcceptance } from "./verify-wall-acceptance";
@@ -147,6 +148,7 @@ export const journeys = {
 
     await page.context().route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
     await page.context().route("**/api/desk/live-work", route => route.fulfill({ json: readyEmptySnapshot }));
+    await page.context().route("**/api/desk/placement", route => route.fulfill({ json: emptyPlacement() }));
     await page.context().route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
     await page.reload();
     await showsThreva(page);

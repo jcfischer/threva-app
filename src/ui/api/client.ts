@@ -1,7 +1,8 @@
-import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, PlacementSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
+import { placementResult } from "./placement";
 import { liveWorkResult } from "./live-work";
 import { subscribeLiveWork } from "./live-work-socket";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
@@ -55,6 +56,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 
 const PATHS = {
   desk: "/api/desk",
+  placement: "/api/desk/placement",
   liveWork: "/api/desk/live-work",
   action: "/api/desk/action",
   search: "/api/desk/search",
@@ -202,6 +204,7 @@ export type ContractCalls = () => Call<DeskContract>;
 export interface DeskClient {
   search(query: string): Call<DeskSearchResponse>;
   desk(signal?: AbortSignal): Call<DeskView>;
+  placement(signal?: AbortSignal): Call<PlacementSnapshot>;
   liveWork(signal?: AbortSignal): Call<LiveWorkSnapshot>;
   subscribeLiveWork: typeof subscribeLiveWork;
   rules(): Call<MailRules>;
@@ -237,6 +240,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
     subscribeLiveWork,
     liveWork: async (signal) => liveWorkResult(
       signal?.aborted ? { ok: false, message: null, status: 0 } : await call<unknown>(fetchImpl, PATHS.liveWork, { cache: "no-store", signal }),
+      signal,
+    ),
+    placement: async (signal) => placementResult(
+      signal?.aborted ? { ok: false, message: null, status: 0 } : await call<unknown>(fetchImpl, PATHS.placement, { cache: "no-store", redirect: "error", signal }),
       signal,
     ),
     rules,

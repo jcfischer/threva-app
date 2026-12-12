@@ -1,3 +1,4 @@
+import { emptyPlacement } from "../test/fixtures/wall-placement";
 import type { Journey } from "./verify-ui-lib";
 import { POLL_MS } from "../src/ui/queue/use-desk";
 import { item, studio, thread, view } from "../test/fixtures/desk";
@@ -44,6 +45,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
     ? route.abort("failed")
     : route.fulfill({ json: studio({ ...thread("workshop", true), question: sample.question }) }));
   await context.route("**/api/desk/live-work", route => route.fulfill({ json: decisionSnapshot }));
+  await context.route("**/api/desk/placement", route => route.fulfill({ json: emptyPlacement(at) }));
   await context.route("**/api/desk/my-day", route => route.fulfill({
     json: wallDay(at, { kind: "manual", id: sample.id }, sample === initial ? 1 : sample === updated ? 2 : 3),
   }));

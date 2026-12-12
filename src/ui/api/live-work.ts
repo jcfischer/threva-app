@@ -1,3 +1,4 @@
+import { type Fields, type Validator, arrayOf, checkedResult, hasFields, id, object, oneOf, optional, rangerKey, time } from "./validation";
 import type { Result } from "./client";
 import type { LiveWorkCriterion, LiveWorkRun, LiveWorkSnapshot, LiveWorkSource, LiveWorkSourceReading } from "./types";
 
@@ -10,24 +11,6 @@ const CRITERION_STATES = { pending: true, passed: true, failed: true, deferred: 
 const OUTCOMES = { succeeded: true, failed: true, cancelled: true } satisfies Record<Extract<LiveWorkRun, { state: "completed" }>["outcome"], true>;
 const WAIT_TARGETS = { principal: true, other: true } satisfies Record<Extract<LiveWorkRun, { state: "waiting" }>["waitingOn"], true>;
 
-type Validator = (value: unknown) => boolean;
-type Fields<T> = { [K in keyof T]-?: Validator };
-
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasFields(value: Record<string, unknown>, fields: Record<string, Validator>): boolean {
-  return Object.keys(value).every(key => Object.hasOwn(fields, key)) &&
-    Object.entries(fields).every(([key, validate]) => validate(value[key]));
-}
-
-const oneOf = (values: Record<string, true>): Validator => value => typeof value === "string" && Object.hasOwn(values, value);
-const optional = (validate: Validator): Validator => value => value === undefined || validate(value);
-const arrayOf = (validate: Validator): Validator => value => Array.isArray(value) && Array.from(value).every(validate);
-
-const id = (value: unknown): boolean => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
-const time = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const text = (value: unknown): value is string => typeof value === "string" && value.length <= 512 && value.trim().length > 0 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
 const basename = (value: unknown): boolean => text(value) && value !== "." && value !== ".." && !/[\\/]/.test(value);
 export const sessionTarget = (value: unknown): boolean =>
@@ -151,10 +134,7 @@ function validAttentionKey(run: LiveWorkRun): boolean {
   if (key.length > 256 || /\s/.test(key)) return false;
   if (/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(key)) return true;
   if (run.source !== "ranger" || run.waitingOn !== "principal") return false;
-  const github = /^ranger:(?:github:github\.com\/)?([\w.-]+\/[\w.-]+)#[1-9]\d*$/.exec(key);
-  const gitlab = /^ranger:gitlab:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?\/([\w.-]+(?:\/[\w.-]+)+)#[1-9]\d*$/.exec(key);
-  const repo = github?.[1] ?? gitlab?.[1];
-  return repo?.split("/").every(segment => segment !== "." && segment !== "..") ?? false;
+  return rangerKey(key);
 }
 
 function validSnapshot(value: LiveWorkSnapshot): boolean {
@@ -171,9 +151,5 @@ function validSnapshot(value: LiveWorkSnapshot): boolean {
 }
 
 export function liveWorkResult(reply: unknown, signal?: AbortSignal): Result<LiveWorkSnapshot> {
-  if (signal?.aborted || !object(reply) || typeof reply.ok !== "boolean") return { ok: false, message: null, status: 0 };
-  if (!reply.ok) return { ok: false, message: null, status: time(reply.status) ? reply.status : 0 };
-  return snapshot(reply.data) && validSnapshot(reply.data)
-    ? { ok: true, data: reply.data }
-    : { ok: false, message: null, status: 200 };
+  return checkedResult(reply, (value): value is LiveWorkSnapshot => snapshot(value) && validSnapshot(value), signal);
 }
