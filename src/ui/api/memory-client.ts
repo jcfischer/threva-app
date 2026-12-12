@@ -48,7 +48,7 @@ const GROUPS = {
 } as const satisfies CallLists;
 
 const CALLABLE_GROUPS = { myDay: ["outline", "change"], studio: ["list", "draft", "act"] } as const satisfies CallLists;
-type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups>;
+type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups | "subscribeLiveWork">;
 type UnlistedGroupCalls = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
 export const everyCallListed: [UnlistedCalls, UnlistedGroupCalls] extends [never, never] ? true : [UnlistedCalls, UnlistedGroupCalls] = true;
 
@@ -64,6 +64,7 @@ export function createMemoryClient(): MemoryClient {
   };
   const client: Record<string, unknown> = {};
   for (const name of FLAT) client[name] = named(name);
+  client.subscribeLiveWork = () => () => undefined;
   const liveWork = named("liveWork");
   client.liveWork = async (signal?: AbortSignal) =>
     liveWorkResult(signal?.aborted ? UNSEEDED : await liveWork(...(signal ? [signal] : [])), signal);
