@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { legacyDirectory } from "../scripts/verify-wall-live";
 import { journeys, parseArgs } from "../scripts/verify-ui-lib";
 import { parseExploreArgs } from "../scripts/explore-ui-lib";
 
@@ -72,6 +73,19 @@ describe("explore:ui arguments", () => {
 describe("wall-live sample stack", () => {
   const env = { THREVA_WALL_LIVE: "v1" };
   const args = ["wall-live", "--url", "http://127.0.0.1:18790/"];
+
+  test("legacy proof accepts 404 or a successful HTML fallback and rejects server errors", () => {
+    expect(legacyDirectory(404)).toBe(true);
+    expect(legacyDirectory(200, "text/html; charset=utf-8")).toBe(true);
+    expect(legacyDirectory(200, "application/json")).toBe(false);
+    expect(legacyDirectory(200, "text/html-error")).toBe(false);
+    expect(legacyDirectory(200)).toBe(false);
+    for (const status of [302, 403, 500, 503]) expect(legacyDirectory(status, "text/html")).toBe(false);
+  });
+
+  test("only acceptance and the live compatibility probe are Wall journeys", () => {
+    expect(Object.keys(journeys).filter(name => name.startsWith("wall"))).toEqual(["wall-acceptance", "wall-live"]);
+  });
 
   test("requires explicit isolated loopback and expected capability", () => {
     expect(parseArgs(["wall-live"], env).ok).toBe(false);

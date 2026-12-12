@@ -3,7 +3,7 @@ import { LiveExplorer } from "./live-explorer";
 import { useLivePreferences } from "./live-preferences";
 import { RunProgress } from "./live-progress";
 import { RunDisclosure, RunDetails, State, useRunTitle } from "./live-detail";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot, PlacementSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
 
@@ -24,12 +24,12 @@ export function LiveOverview({ snapshot, placement, exploring, navigate }: {
   exploring: boolean;
   navigate: (exploring: boolean) => void;
 }) {
-  const { detail, pin: selection, saved } = useLivePreferences();
+  const { detail, saved } = useLivePreferences();
   const { t } = useI18n();
   const placements = arrangePlacements(snapshot, placement);
   const hasRequests = placements.standalone.length > 0;
   const hasContent = !!snapshot || hasRequests;
-  const pin = selection.value;
+  const [pin, setPin] = useState<string | null>(null);
   const focus = useRef<HTMLHeadingElement>(null);
   const selected = pin ?? snapshot?.spotlightRunId;
   const spotlight = snapshot?.runs.find(run => run.id === selected);
@@ -55,7 +55,7 @@ export function LiveOverview({ snapshot, placement, exploring, navigate }: {
   }
 
   function changePin(id: string | null) {
-    selection.choose(id);
+    setPin(id);
     focus.current?.focus();
   }
 

@@ -8,7 +8,7 @@ import { useRunTitle } from "./live-detail";
 
 function Criterion({ criterion: { label, state, evidence } }: { criterion: LiveWorkCriterion }) {
   const { t } = useI18n();
-  const link = evidence?.href && evidenceTarget(evidence.href)
+  const link = evidence?.href?.startsWith("https://github.com/") && evidenceTarget(evidence.href)
     ? safeHref(new URL(evidence.href, window.location.origin).href) : undefined;
   return <li>
     <div><span data-criterion={state}>{t(`wall.live.${state}`)}</span> {label}</div>

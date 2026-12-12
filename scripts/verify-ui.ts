@@ -37,7 +37,7 @@ async function run(name: string, journey: Journey): Promise<void> {
       await journeys["wall-live"](page, shot, url);
       if (consoleErrors.length || failedRequests.length) throw new Error("Day failed");
     } else {
-      await page.goto(url, { waitUntil: "networkidle" });
+      if (name !== "wall-acceptance") await page.goto(url, { waitUntil: "networkidle" });
       await journey(page, shot);
     }
     report.push({ journey: name, ok: true, shots, consoleErrors, failedRequests });

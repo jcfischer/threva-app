@@ -27,11 +27,18 @@ function usePreference<T extends string | null>(name: string, read: (value: stri
   return { value, choose, saved };
 }
 
+export function retirePin() {
+  try {
+    window.localStorage.removeItem("threva.wall.pin");
+  } catch {
+    return;
+  }
+}
+
 function usePreferences() {
   const detail = usePreference("detail", value => levels.find(level => level === value) ?? "operational", "minimal");
   const group = usePreference("group", value => groupings.find(grouping => grouping === value) ?? "project", "project");
-  const pin = usePreference("pin", value => value, null);
-  return { detail, group, pin, saved: detail.saved && group.saved && pin.saved };
+  return { detail, group, saved: detail.saved && group.saved };
 }
 
 const Preferences = createContext<ReturnType<typeof usePreferences> | null>(null);

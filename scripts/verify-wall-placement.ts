@@ -3,15 +3,15 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { createI18n, LOCALES, type Locale } from "../src/ui/i18n";
-import { item, studio, view } from "../test/fixtures/desk";
-import { wallDay } from "../test/fixtures/wall-now";
+import { displayOrigin, installWall } from "./wall-browser-fixture";
+import { operational } from "../test/fixtures/wall-snapshot";
 import { placementScenario, scenarios } from "../test/fixtures/wall-placement";
 
 const output = process.argv[2];
 assert(output, "Pass an output directory for synthetic Wall screenshots");
 mkdirSync(output, { recursive: true });
 const at = Date.UTC(2026, 11, 12, 10);
-const url = new URL("http://wall.invalid/?view=wall");
+const url = new URL(displayOrigin);
 const identifiers = /request-(?:none|first|second)|\b(?:alpha|beta|s0|s1|p1)\b|\/private|github\.com/i;
 const aliases = new Set(scenarios.flatMap(name => placementScenario(name, at).placement.observations
   .flatMap(row => row.targets.flatMap(target => target.alias ? [target.alias] : []))));
@@ -24,52 +24,22 @@ type Scenario = (typeof scenarios)[number];
 type Sample = ReturnType<typeof placementScenario>;
 
 async function install(page: Page, locale: Locale, { live, placement }: Sample) {
-  const fixtures = new Map<string, unknown>([
-    ["/api/desk/contract", { version: "2.4.0" }],
-    ["/api/desk", view({
-      generatedAt: at, items: [item({ key: "sample", kind: "decision", title: "Confirm the venue" })],
-      today: [{ key: "session", kind: "meeting", title: "Planning", at: at + 300_000, end: at + 2_100_000 }],
-    })],
-    ["/api/desk/studio", studio()],
-    ["/api/desk/my-day", wallDay(at, { kind: "manual", id: "invite" })],
-    ["/api/desk/live-work", live],
-    ["/api/desk/placement", placement],
-  ]);
-  let violations = 0;
-  let reads = 0;
-  const context = page.context();
-  context.on("weberror", () => { violations++; });
-  context.on("console", message => { if (identifiers.test(message.text()) || containsAlias(message.text())) violations++; });
-  context.on("dialog", dialog => { violations++; void dialog.dismiss(); });
-  await context.routeWebSocket("**/*", socket => {
-    if (socket.url() !== "ws://wall.invalid/ws/desk/live-work") violations++;
-    socket.onMessage(() => { violations++; });
-  });
-  await context.route("**/*", route => {
-    const request = route.request();
-    const target = new URL(request.url());
-    if (request.method() === "GET" && target.origin === url.origin) {
-      if (target.href === url.href) return route.fulfill({ path: "dist/ui/index.html" });
-      if (!target.search && /^\/chunk-[\w-]+\.(js|css)$/.test(target.pathname)) {
-        return route.fulfill({ path: "dist/ui" + target.pathname });
-      }
-      if (!target.search && fixtures.has(target.pathname)) {
-        if (target.pathname === "/api/desk/placement") reads++;
-        return route.fulfill({ json: fixtures.get(target.pathname) });
-      }
-    }
-    violations++;
-    return route.abort();
+  const snapshot = operational(live);
+  snapshot.operational.placement = placement;
+  snapshot.operational.coverage.placement = "ready";
+  const fixture = await installWall(page.context(), {
+    snapshot: () => snapshot,
+    privateLog: text => identifiers.test(text) || containsAlias(text),
   });
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(at);
   await page.goto(url.href);
-  await page.locator('[data-wall-source][data-state="ready"]').nth(2).waitFor();
+  await page.locator('#status[data-state="ready"]').waitFor();
   assert.equal(await page.locator(".wall-panel").count(), 3);
   assert.equal(await page.locator("html").getAttribute("lang"), locale);
 
   await page.locator(".live-coverage").waitFor();
-  return { reads: () => reads, check: () => { assert.equal(violations, 0, "Unexpected request, alert, error or log"); } };
+  return fixture;
 }
 
 async function verifyEvidence(page: Page, locale: Locale, name: Scenario, { live, placement }: Sample) {

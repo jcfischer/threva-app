@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createMemoryClient, type MemoryClient, type ReplyOf } from "@desk/memory-client";
+import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
+import { Wall } from "../src/ui/wall/view";
 import { App } from "../src/ui/app";
 import { createI18n } from "../src/ui/i18n";
 import type { Notifier } from "../src/ui/queue/notifier";
@@ -44,6 +45,7 @@ test("Day opens Wall independently and keeps its selected card and draft", async
     item({ kind: "sensor", key: "first", title: "First signal", score: 10 }),
     item({ kind: "sensor", key: "second", title: "Second signal" }),
   ] }) });
+  Object.defineProperty(window, "fetch", { value: async () => Response.json({ origin: "http://wall-8888.localhost:8888", displays: [] }, { headers: { "X-Desk-Api-Version": "2.6.0" } }) });
   await open(client, "http://localhost:8790/?view=ordinary");
   expect(heading()).toBe("Threva");
   expect(button("Day")?.getAttribute("aria-pressed")).toBe("true");
@@ -54,7 +56,7 @@ test("Day opens Wall independently and keeps its selected card and draft", async
   const field = dom.container.querySelector<HTMLInputElement>(".bar1 input")!;
   await inputText(field, "A private draft");
   const link = [...dom.container.querySelectorAll("a")].find(node => node.textContent === "Open Wall")!;
-  expect(link.href).toBe(wallUrl);
+  expect(link.href).toBe("http://wall-8888.localhost:8888/");
   expect(link.target).toBe("_blank");
   expect(link.relList.contains("noopener")).toBe(true);
   document.addEventListener("click", event => event.preventDefault(), { once: true });
@@ -64,57 +66,53 @@ test("Day opens Wall independently and keeps its selected card and draft", async
   expect(dom.container.querySelector<HTMLInputElement>(".bar1 input")?.value).toBe("A private draft");
 });
 
-test("direct navigation and another mount at the same URL stay in a read-only Wall", async () => {
+test("the old bookmark never starts Day, the display registry or the notifier", async () => {
   const client = createMemoryClient();
-  seededApp(client, { desk: view({ items: [
-    item({ kind: "mail", key: "urgent", title: "Synthetic urgent mail", interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } } }),
-  ] }) });
-  const permission = mock(() => "granted" as const);
-  const requestPermission = mock(async () => "granted" as const);
-  const hidden = mock(() => true);
-  const notify = mock(() => {});
-  const focus = mock(() => {});
-  const notifier = { permission, requestPermission, hidden, notify, focus };
-  for (let load = 0; load < 2; load++) {
-    await open(client, wallUrl, notifier);
+  const fetch = mock(async () => new Response());
+  Object.defineProperty(window, "fetch", { value: fetch });
+  for (const url of [wallUrl, wallUrl + "&view=day", wallUrl.replace("=wall", "=day&view=wall")]) {
+    await open(client, url);
     expect(heading()).toBe("Wall");
-    expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
-    expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
-    expect([...dom.container.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Needs you", "Now", "Coming up", "Live work"]);
-    expect([...dom.container.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Hide", "Fullscreen"]);
+    expect(dom.container.textContent).toContain(t("wall.dedicated"));
     expect(dom.container.querySelector("input, textarea, a")).toBeNull();
-    await act(async () => dom.root.render(null));
   }
-  expect(client.calls.map(call => call.name)).toEqual([
-    "contract", "desk", "studio", "myDay", "liveWork", "placement", "contract", "desk", "studio", "myDay", "liveWork", "placement",
-  ]);
-  for (const method of Object.values(notifier)) expect(method).not.toHaveBeenCalled();
-  expect(window.localStorage.length).toBe(0);
-  expect(window.sessionStorage.length).toBe(0);
+  expect(client.calls).toEqual([]);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
-test("Wall shows the connection check and reports when Cortex cannot be reached", async () => {
-  const client = createMemoryClient();
-  const contract = Promise.withResolvers<ReplyOf<"contract">>();
-  client.seed("contract", () => contract.promise);
-  await open(client);
-  const status = () => dom.container.querySelector('[role="status"]')?.textContent;
-  expect(status()).toBe("Connecting to Cortex…");
-  await act(async () => contract.resolve({ ok: false, message: null, status: 0 }));
-  expect(status()).toBe("Cortex unavailable");
-  expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
-  expect(client.calls.map(call => call.name)).toEqual(["contract"]);
-});
-
-test("Wall refuses an incompatible Cortex before loading work", async () => {
+test("a missing or unsafe display directory disables the link with upgrade guidance", async () => {
   const client = createMemoryClient();
   seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "1.15.0" } });
-  await open(client);
-  expect(dom.container.querySelector('[role="alert"]')?.textContent).toBe(t("startup.version", { built: "2", found: "1.15.0" }));
-  expect(dom.container.querySelector("time, .wall-panel")).toBeNull();
-  expect(client.calls.map(call => call.name)).toEqual(["contract"]);
+  Object.defineProperty(window, "fetch", { value: async () => Response.json({ origin: "https://example.com", displays: [] }, { headers: { "X-Desk-Api-Version": "2.6.0" } }) });
+  await open(client, "http://localhost:8790/");
+  expect(button("Open Wall")?.disabled).toBe(true);
+  expect(dom.container.textContent).toContain(t("wall.directory.unavailable"));
+  expect(dom.container.querySelector("a.open-wall")).toBeNull();
 });
+
+test("a failed directory lookup retries on demand without replacing the Day draft", async () => {
+  const client = createMemoryClient();
+  seededApp(client);
+  const replies = [new Response(null, { status: 503 }), new Response(null, { status: 404 })];
+  const fetch = mock(async () => replies.shift() ?? Response.json({
+    origin: "http://wall-8888.localhost:8888", displays: [],
+  }, { headers: { "X-Desk-Api-Version": "2.6.0" } }));
+  Object.defineProperty(window, "fetch", { value: fetch });
+  await open(client, "http://localhost:8790/");
+  const draft = dom.container.querySelector<HTMLInputElement>(".bar1 input")!;
+  await inputText(draft, "Keep this draft");
+  for (let i = 0; i < 2; i++) {
+    expect(button("Open Wall")?.disabled).toBe(true);
+    expect(dom.container.textContent).toContain(t("wall.directory.unavailable"));
+    await click(button(t("wall.directory.retry"))!);
+  }
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(dom.container.querySelector<HTMLAnchorElement>("a.open-wall")?.href).toBe("http://wall-8888.localhost:8888/");
+  expect(dom.container.querySelector(".bar1 input")).toBe(draft);
+  expect(draft.value).toBe("Keep this draft");
+});
+
+const display = async () => { await act(async () => dom.root.render(<Wall />)); };
 
 function fullscreenBrowser(request: () => Promise<void>) {
   let active: Element | null = null;
@@ -130,11 +128,9 @@ function fullscreenBrowser(request: () => Promise<void>) {
 }
 
 test("Wall requests fullscreen on click and follows the browser's Escape exit", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
   const request = mock(async function (this: Element) { change(this); });
   const change = fullscreenBrowser(request);
-  await open(client);
+  await display();
   expect(request).not.toHaveBeenCalled();
   await click(button("Fullscreen")!);
   expect(request).toHaveBeenCalledTimes(1);
@@ -150,21 +146,17 @@ test("Wall requests fullscreen on click and follows the browser's Escape exit", 
 });
 
 test("Wall stays usable if fullscreen is unsupported", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
   Object.defineProperty(window.Element.prototype, "requestFullscreen", { configurable: true, value: undefined });
-  await open(client);
+  await display();
   expect(button("Fullscreen")?.disabled).toBe(true);
   expect(heading()).toBe("Wall");
   expect(dom.container.querySelector("time")?.textContent).toBeTruthy();
 });
 
 test("Wall stays usable if the browser denies fullscreen", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
   const request = mock(async () => { throw new Error("Denied by the browser"); });
   fullscreenBrowser(request);
-  await open(client);
+  await display();
   await click(button("Fullscreen")!);
   expect(request).toHaveBeenCalledTimes(1);
   expect(document.fullscreenElement).toBeNull();

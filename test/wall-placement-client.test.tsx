@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { act } from "react";
 import { createClient } from "@desk/client";
-import { createMemoryClient, type ReplyOf } from "@desk/memory-client";
-import { useLiveWork, usePlacement } from "../src/ui/wall/use-live-work";
+import { createMemoryClient } from "@desk/memory-client";
+import { usePlacement } from "../src/ui/wall/use-placement";
 import { mountDom } from "./fixtures/dom";
 import { fakeClock } from "./fixtures/wall-clock";
-import { placementLive, placementScenario, placementSnapshot, scenarios } from "./fixtures/wall-placement";
+import { placementScenario, placementSnapshot, scenarios } from "./fixtures/wall-placement";
 
 test("the placement wire admits released facts only, with coherent evidence and identities", async () => {
   const client = createMemoryClient();
@@ -37,41 +37,23 @@ test("the placement wire admits released facts only, with coherent evidence and 
   expect(await client.placement()).toEqual({ ok: false, message: null, status: 403 });
 });
 
-test("one socket refreshes both reads, with independent expiration, denial, ordering and visibility", async () => {
+test("snapshot placement ages and expires readings even between snapshots", async () => {
   const dom = mountDom();
   const now = placementSnapshot.observedAt;
   const clock = fakeClock(now);
-  const client = createMemoryClient();
-  client.seed("liveWork", { ok: true, data: placementLive });
   const data = structuredClone(placementSnapshot);
   const first = data.observations[0];
   first.targets[0].validUntil = now + 1_300;
   if (first.budget) first.budget.validUntil = now + 1_800;
-  client.seed("placement", { ok: true, data });
-  let subscriptions = 0;
-  let change = () => {};
-  client.subscribeLiveWork = notify => {
-    subscriptions++;
-    change = notify;
-    return () => { subscriptions--; };
-  };
   let placement: ReturnType<typeof usePlacement>;
-  let live: ReturnType<typeof useLiveWork>;
   function Probe() {
-    live = useLiveWork(client);
-    placement = usePlacement(client);
+    placement = usePlacement(data);
     return null;
   }
   const read = () => placement;
   const advance = (ms: number) => act(async () => clock.advance(ms));
-  const refresh = () => { change(); return advance(100); };
-  const hide = (hidden: boolean) => act(async () => {
-    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
-    document.dispatchEvent(new window.Event("visibilitychange"));
-  });
   try {
     await act(async () => dom.root.render(<Probe />));
-    expect(subscriptions).toBe(1);
     expect(read()).toEqual(data);
     await advance(1_000);
     expect(read()?.observations[0].targets[0].ageMs).toBe(31_000);
@@ -80,50 +62,9 @@ test("one socket refreshes both reads, with independent expiration, denial, orde
     await advance(500);
     expect(read()?.observations[0].budget?.freshness).toBe("expired");
     expect(read()?.observations[0].budget).not.toHaveProperty("spentUsd");
-    client.seed("placement", { ok: false, message: "denied", status: 403 });
-    await refresh();
-    expect(read()).toBeNull();
-    expect(live).toEqual(placementLive);
-    client.seed("placement", { ok: true, data: placementScenario("assigned", now - 1).placement });
-    await refresh();
-    expect(read()).toBeNull();
-    client.seed("placement", { ok: true, data });
-    await refresh();
-    expect(read()).toBeNull();
-    const deferred = Promise.withResolvers<ReplyOf<"placement">>();
-    client.seed("placement", () => deferred.promise);
-    await refresh();
-    change();
-    const current = placementScenario("cancelled", Date.now()).placement;
-    client.seed("placement", { ok: true, data: current });
-    await act(async () => deferred.resolve({ ok: true, data: placementScenario("verified", Date.now()).placement }));
-    expect(read()).toBeNull();
-    await advance(100);
-    expect(read()?.observations[0].state).toBe("cancelled");
-    await hide(true);
-    expect(read()).toBeUndefined();
-    expect(subscriptions).toBe(0);
-    expect(clock.pending).toBe(0);
-    await hide(false);
-    expect(subscriptions).toBe(1);
-    expect(read()?.observations[0].state).toBe("cancelled");
-    client.seed("placement", { ok: true, data: { ...data, coverage: "unavailable", observations: [], observedAt: Date.now() + 1 } });
-    await advance(15_000);
-    expect(read()).toBeNull();
-    expect(live).toEqual(placementLive);
-    client.seed("placement", { ok: true, data: placementScenario("assigned", Date.now() + 500).placement });
-    await refresh();
-    expect(read()).toBeNull();
-    const ready = placementScenario("assigned", Date.now()).placement;
-    client.seed("placement", { ok: true, data: ready });
-    await refresh();
-    expect(read()?.coverage).toBe("ready");
-    await advance(300_000);
-    expect(read()).toBeNull();
   } finally {
-    await act(async () => dom.root.render(null));
-    clock.restore();
     await dom.cleanup();
+    clock.restore();
   }
 });
 
@@ -151,11 +92,9 @@ test("a disconnected placement with an expired budget needs no one-second redraw
   const dom = mountDom();
   const { placement } = placementScenario("disconnected");
   const clock = fakeClock(placement.observedAt);
-  const client = createMemoryClient();
-  client.seed("placement", { ok: true, data: placement });
   let renders = 0;
   function Probe() {
-    const reading = usePlacement(client);
+    const reading = usePlacement(placement);
     if (reading) renders++;
     return null;
   }

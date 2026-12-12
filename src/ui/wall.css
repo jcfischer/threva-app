@@ -1,14 +1,43 @@
-body {
-  background: #101b24;
-  color: #f5f7f8;
-  font: 1.5rem/1.4 system-ui, sans-serif;
-  margin: 0;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  min-height: 100dvh;
+@import "./styles.css";
+body { margin:0 }
+#root > .wall { height:100dvh; padding:18px; gap:0; grid-template-rows:60px minmax(0,1fr) }
+.wall-header { display:flex; align-items:center; gap:16px; padding-bottom:12px }
+.wall-header>div:first-child { display:flex; align-items:center; gap:16px }
+.wall-header h1 { font-size:28px }
+.wall-header h1 small { margin-inline-start:12px; font-size:14px; color:var(--accent) }
+.wall-header .wall-status { margin:0; font-size:14px }
+.wall-clock { display:flex; align-items:center; gap:10px; margin:auto; font-size:15px }
+.wall-clock time { font-size:28px }
+.wall-pair { position:relative; color:var(--accent) }
+.wall-pair summary { cursor:pointer }
+.wall-pair form { position:absolute; z-index:5; inset-inline-end:0; top:100%; background:var(--panel); color:var(--fg); padding:18px; box-shadow:0 12px 32px #0002; border:1px solid var(--line); border-radius:14px }
+.wall-pair input,.wall-pair button { padding:8px; margin-top:4px; font-size:16px; color:var(--fg); background:var(--sunk); border:1px solid var(--line); border-radius:8px }
+.wall-grid { display:grid; grid-template:repeat(6,minmax(0,1fr)) / repeat(12,minmax(0,1fr)); gap:12px }
+.wall-grid[data-exploring="true"] { display:block; overflow:auto }
+.wall-neutral { grid-area:1/1/-1/-1; margin:auto; font-size:22px; color:var(--dim) }
+.wall-slot { min-width:0; min-height:0 }
+.wall-grid .wall-panel,.wall-grid .wall-live { min-height:0; height:100%; overflow:auto }
+.wall-grid .wall-live:has(.live-lanes) { height:100% }
+.wall-grid[data-exploring="true"] .wall-live { height:auto; min-height:100% }
+@media(max-width:1279px),(max-height:719px) {
+  #root > .wall { height:auto; grid-template-rows:auto 1fr }
+  .wall-header,.wall-header>div:first-child { flex-wrap:wrap }
+  .wall-grid { display:flex; flex-direction:column }
+  .wall-grid .wall-slot>section { min-height:200px }
+  .wall-pair form { position:fixed; inset:20% 18px auto; overflow:auto }
 }
-h1 { font-size: 2rem; }
-main { padding: 2rem; }
-.wall-pair summary { cursor: pointer; }
-.wall-pair input, .wall-pair button { margin: .5rem; padding: .5rem; font-size: 1rem; }
+.wall-panel summary { cursor:pointer; color:var(--accent); overflow-wrap:anywhere }
+.wall-panel details p { font-size:16px; color:var(--dim) }
+.wall-next-row summary { display:flex; align-items:center; gap:8px }
+.wall-next-row summary::before { content:"▸" }
+.wall-next-row details[open] summary::before { content:"▾" }
+.wall-next-row .wall-next-content { display:grid; padding-block:4px; line-height:1.25; gap:2px }
+.wall-panel:has(.wall-next-list) { display:flex; flex-direction:column; align-items:start }
+.wall-next-list { width:100%; overflow:auto; margin-top:6px }
+.wall-panel .wall-panel-note { margin-top:6px }
+.wall-panel button.wall-panel-note { flex-shrink:0 }
+@media(min-width:1280px) and (max-height:800px) {
+  .wall-live header, .wall-live .live-coverage { column-gap:10px }
+  .wall-live .live-coverage { font-size:13px }
+  .wall-live .live-spotlight { padding-block:7px }
+}

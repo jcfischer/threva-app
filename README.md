@@ -65,7 +65,7 @@ The sample budget topic includes a relation note to the offsite topic. Cortex le
 
 ### Check the isolated Wall connection
 
-The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.54.1/docs/wall-displays.md). Its connection page checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. This page reports connection status and supports pairing.
+The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.54.1/docs/wall-displays.md). The standalone display checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. The Wall listener is off by default. Enable it explicitly before pairing a display.
 
 Day keeps its Desk API major 2 startup check. Existing Day installations do not need a Wall listener. The local deployment tool still checks the full API version before replacing a build.
 
@@ -75,21 +75,17 @@ On the intended display, choose **Pair display** and enter the one-use code with
 
 ### Use Wall alongside Day
 
-The following instructions cover the personal view on the Day origin. Keep that window on a private screen.
+Choose **Open Wall** in Day. The display opens in a separate window on the dedicated address supplied by Cortex. Your draft stays in Day. If the button is disabled, check that Cortex is running, enable its Wall listener and update Cortex if necessary. Choose **Retry Wall** to check again without reloading Day or losing your draft. The former `?view=wall` bookmark shows instructions without reading personal data.
 
-Choose **Open Wall** in Day or open [Wall on the sample stack](http://127.0.0.1:8790/?view=wall) in another window. Move it to a second display and choose **Fullscreen**. Press Esc or use **Exit fullscreen** to return. You can reach the controls with Tab and activate them with Enter.
+Verify the audience and contents before moving the window to a shared screen. Operational panels require Personal access. If the display has no supported panels, it shows a neutral message.
 
-**Needs you** previews three decisions, handoffs or waiting threads. Choose **Show more** to browse the full list. Card titles open in a separate tab where you can respond. A Live work request without a matching card expands inline. Wall itself stays read-only. **Now** shows your manual My Day choice or a labelled suggestion from Cortex. **Coming up** shows meetings and free time, then looks ahead to the next dated meetings when today’s schedule ends. Select a task to open it in Everything. Select a meeting title or time to see its date, notes and any meeting link. Both open in separate tabs. Free time has no event to open. Leave Wall visible to see it refresh.
+Choose **Fullscreen** to fill the display. Tab moves between controls, Enter activates one and Esc exits fullscreen. Press **P** or choose **Hide** before sharing. **Reveal** checks access and fetches current data again. This only hides Wall. Close any separate evidence tabs and hide Day independently.
 
-**Live work** sits below the three panels. The spotlight follows the session you’re interacting with, then the most recently active one. Choose **Pin** to keep a run there until you **Unpin** it. A missing pinned run shows as unavailable. **Idle** means a source reported no runs. **Unavailable** means Wall can’t report its work. On older Cortex versions the three panels still work.
+**Needs you** previews three decisions, handoffs or waits. **Now** identifies your choice or a suggestion. **Coming up** lists meetings and tasks. Expand a row to see the details Cortex released, or choose **Show more** to browse the full list. Keep working in Day. Wall is read-only.
 
-For Ranger work, look for the assigned machine beside the work. Choose **Explore live work** to see selection reasons, refusals and recovery evidence. If placement is unavailable, existing Live work stays usable. See [Placement on Wall](docs/wall-placement.md).
+Choose **Explore live work** to group runs by project or session. Select a run to see children and inspect its own **Criteria**, evidence and [Ranger placement](docs/wall-placement.md). **Pin** keeps one run in the spotlight until you unpin it or leave the display view. The browser remembers grouping and detail level. Pins stay in memory.
 
-Choose **Explore live work** to group runs by project or session. Select a run to see its children. **Criteria** shows verified passes and evidence for that run alone. **Minimal** hides titles and evidence in Live work. **Operational** adds activity and phase, and **Rich** can include tools and file names. The browser remembers the detail level, grouping and pinned ID. [Live work and the two-version browser check](docs/wall-live.md) covers timing, privacy and how to repeat the demonstration.
-
-Press **P** or choose **Hide** before sharing the display. This only hides Wall. Close any separate detail tabs before sharing. Choose **Reveal** to fetch current data again. If a source fails, Wall names it and retries automatically. An unavailable source can leave a panel incomplete. If the service returns while Wall is hidden, it stays hidden until you reveal it.
-
-With the sample stack running, use `bun run verify:ui wall-acceptance --out /tmp/threva-wall` to repeat the two-window check. Chromium keeps a draft in Day, opens Wall by keyboard, cycles fullscreen, changes all three panels, interrupts Studio, then disconnects and reconnects while hidden. Inspect the screenshots for both 1280×720 and 1920×1080 in the output directory. The command prints the Wall request log.
+Run `bun run build` and `bun run verify:ui wall-acceptance --out /tmp/threva-wall` for a synthetic two-window browser check at 1280×720 and 1920×1080. See [Live work and display checks](docs/wall-live.md) for coverage and compatibility.
 
 ### Conversations and the parser
 
