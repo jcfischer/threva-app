@@ -65,9 +65,24 @@ test("the agreement example passes the Wall boundary and separates assessment, r
     <StrategyPanel id="goals" strategy={snapshot.strategy} />
     <StrategyFilters selection={{ view: "exceptions" }} onSelect={() => {}} />
   </I18nProvider>);
-  for (const label of ["Ziele", "Im Plan", "Veraltet", "Schweregrad", "Alle Stufen", "Vorwoche", "Above 10 min"]) {
+  for (const label of ["Ziele", "Im Plan", "Veraltet", "Schweregrad", "Alle Stufen", "Vorwoche", "Freigegebene Regel · Gefährdet · Above 10 min"]) {
     expect(de).toContain(label);
   }
+});
+
+test("rule approval, signal and condition follow the reading ID when rules arrive out of order", () => {
+  const snapshot = serviceWall();
+  const s = snapshot.strategy!;
+  s.rules.unshift({ ...s.rules[0], id: "rule2", measurement: "r4", signal: "off-track", condition: "Below 3 points", unit: "points", threshold: 3 });
+  s.measurements[3] = {
+    id: "r4", goal: "g2", source: "manual", state: "fresh", direction: "higher", value: 1, unit: "points",
+    at: "2026-12-12T09:00:00Z", trend: "insufficient-history", ruleId: "rule2", signal: "off-track",
+  };
+  s.exceptions = [{ record: "g2", measurement: "r4", ruleId: "rule2", reason: "off-track", severity: "critical" }];
+  expect(validWall(snapshot, {}, snapshot.observedAt)).toBe(true);
+  const view = renderToStaticMarkup(<StrategyPanel id="goals" strategy={s} />);
+  const summaries = Array.from(view.matchAll(/<summary>(.*?)<\/summary>/g), match => match[1]);
+  expect(summaries).toEqual(["Approved rule · At risk · Above 10 min", "Approved rule · Off track · Below 3 points"]);
 });
 
 test("new readings replace old evidence and masked projections remove personal values", async () => {
@@ -77,7 +92,7 @@ test("new readings replace old evidence and masked projections remove personal v
   const render = () => act(async () => dom.root.render(<StrategyPanel id="goals" strategy={snapshot.strategy} />));
   try {
     await render();
-    expect(dom.container.querySelector("summary")?.textContent).toContain("Above 10 min");
+    expect(dom.container.querySelector("summary")?.textContent).toBe("Approved rule · At risk · Above 10 min");
     s.measurements = [{ id: "r1", goal: "g1", source: "service", state: "fresh", direction: "lower",
       value: 0.00005, unit: "min", at: "2026-12-12T10:00:00Z", trend: "insufficient-history" }];
     s.rules = [];

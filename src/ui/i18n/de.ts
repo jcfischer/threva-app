@@ -151,7 +151,7 @@ export const de: Messages = {
   "wall.strategy.improving": "Verbessert",
   "wall.strategy.worsening": "Verschlechtert",
   "wall.strategy.stable": "Unverändert",
-  "wall.strategy.rule": "Regel",
+  "wall.strategy.approvedRule": "Freigegebene Regel",
   "wall.strategy.limits": "Schwelle {threshold} · Toleranz {tolerance} · Frist {hours} Std.",
   "wall.strategy.missed-deadline": "Frist verpasst",
   "wall.strategy.blocked": "Blockiert",

@@ -19,14 +19,13 @@ function Stamp({ at, zone }: { at: string; zone: string }) {
   return <time dateTime={at}>{new Date(at).toLocaleString(locale, options)}</time>;
 }
 
-function Measurement({ reading, strategy }: { reading: Reading; strategy: Strategy }) {
+type Rule = Strategy["rules"][number];
+
+function Measurement({ reading, zone, rule }: { reading: Reading; zone: string; rule?: Rule }) {
   const { t, locale } = useI18n();
   if ("masked" in reading) return <p>{t("wall.strategy.masked")}</p>;
-  const zone = strategy.timeZone;
   const value = (n: number, unit: string, signed = false) =>
     n.toLocaleString(locale, { maximumSignificantDigits: 17, signDisplay: signed ? "exceptZero" : "auto" }) + " " + unit;
-  const rule = reading.state === "fresh" && reading.ruleId
-    ? strategy.rules.find(row => row.id === reading.ruleId) : undefined;
   return <div className="strategy-reading">
     <p><strong>{reading.source}</strong> · <span className={reading.state === "fresh" ? undefined : "strategy-alert"}>
       {t(`wall.strategy.${reading.state}`)}
@@ -42,7 +41,7 @@ function Measurement({ reading, strategy }: { reading: Reading; strategy: Strate
         {t(`wall.strategy.${reading.baseline.period}`)} {value(reading.baseline.value, reading.baseline.unit)} · <Stamp at={reading.baseline.at} zone={zone} />
       </p>}
       {rule && <details>
-        <summary>{t("wall.strategy.rule")} · {t(`wall.strategy.${rule.signal}`)} · {rule.condition}</summary>
+        <summary>{t("wall.strategy.approvedRule")} · {t(`wall.strategy.${rule.signal}`)} · {rule.condition}</summary>
         <p>{t("wall.strategy.limits", {
           threshold: value(rule.threshold, rule.unit), tolerance: value(rule.tolerance, rule.unit), hours: rule.graceHours,
         })}</p>
@@ -52,7 +51,12 @@ function Measurement({ reading, strategy }: { reading: Reading; strategy: Strate
   </div>;
 }
 
-function Objective({ row, strategy, readings }: { row: RecordRow; strategy: Strategy; readings?: Reading[] }) {
+function Objective({ row, strategy, readings, rules }: {
+  row: RecordRow;
+  strategy: Strategy;
+  readings?: Reading[];
+  rules: ReadonlyMap<string, Rule>;
+}) {
   const { t } = useI18n();
   return <article className="strategy-record">
     <h3>{row.title}</h3>
@@ -64,7 +68,8 @@ function Objective({ row, strategy, readings }: { row: RecordRow; strategy: Stra
       {row.nextReview && <> <Stamp at={row.nextReview} zone={strategy.timeZone} /></>} · {t(`wall.strategy.${row.cadence}`)}
     </p>}
     {row.lastReview && <p>{t("wall.strategy.lastReview")} <Stamp at={row.lastReview} zone={strategy.timeZone} /></p>}
-    {readings?.map(reading => <Measurement key={reading.id} reading={reading} strategy={strategy} />)}
+    {readings?.map(reading => <Measurement key={reading.id} reading={reading} zone={strategy.timeZone}
+      rule={"ruleId" in reading && reading.ruleId ? rules.get(reading.ruleId) : undefined} />)}
   </article>;
 }
 
@@ -94,12 +99,13 @@ function Exceptions({ strategy }: { strategy: Strategy }) {
 function Records({ id, strategy }: { id: keyof typeof kinds; strategy: Strategy }) {
   const { t } = useI18n();
   const rows = strategy.records.filter(row => row.kind === kinds[id]);
-  const readings = Map.groupBy(strategy.measurements, reading => reading.goal);
+  const readings = id === "goals" ? Map.groupBy(strategy.measurements, reading => reading.goal) : undefined;
+  const rules = new Map(id === "goals" ? strategy.rules.map(rule => [rule.id, rule]) : []);
   const projects = new Map(rows.map(row => [row.id, row.title]));
   const work = id === "projects" && strategy.view === "current" ? strategy.work : [];
   return <>
     {!rows.length && !work.length && strategy.coverage[id] === "ready" && <p>{t(`wall.strategy.empty.${id}`)}</p>}
-    {rows.map(row => <Objective key={row.id} row={row} strategy={strategy} readings={readings.get(row.id)} />)}
+    {rows.map(row => <Objective key={row.id} row={row} strategy={strategy} readings={readings?.get(row.id)} rules={rules} />)}
     {work.length > 0 && <div className="strategy-record">
       <h3>{t("wall.strategy.work")}</h3>
       {work.map(row => <p key={row.kind + "/" + row.id}>

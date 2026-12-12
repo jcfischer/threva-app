@@ -149,7 +149,7 @@ export const en = {
   "wall.strategy.improving": "Improving",
   "wall.strategy.worsening": "Worsening",
   "wall.strategy.stable": "Stable",
-  "wall.strategy.rule": "Rule",
+  "wall.strategy.approvedRule": "Approved rule",
   "wall.strategy.limits": "Threshold {threshold} · tolerance {tolerance} · grace {hours} h",
   "wall.strategy.missed-deadline": "Deadline missed",
   "wall.strategy.blocked": "Blocked",
