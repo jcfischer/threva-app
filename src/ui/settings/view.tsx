@@ -1,3 +1,4 @@
+import { Portfolio } from "./portfolio";
 import { DisplaySettings } from "./displays";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DeskClient, Result } from "@desk/client";
@@ -165,6 +166,7 @@ export function SettingsView({ client, onChange }: { client: DeskClient; onChang
         onChange={() => { setVipEdits((n) => n + 1); onChange(); }} />
       <SenderSection list="unimportant" calls={{ read: () => s.unimportant(), add: (address, label) => s.addUnimportant(address, label), remove: (address) => s.removeUnimportant(address) }} onChange={onChange} />
       <CalendarSection client={client} onChange={onChange} />
+      <Portfolio />
       <InterruptionsSection key={vipEdits} client={client} onChange={onChange} />
       <DisplaySettings />
     </div>
