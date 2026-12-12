@@ -1,4 +1,5 @@
 import type { DeskClient, Result } from "./client";
+import { liveWorkResult } from "./live-work";
 import { DESK_API_MAJOR } from "./desk-version";
 
 export interface LoggedCall {
@@ -51,7 +52,7 @@ type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups>;
 type UnlistedGroupCalls = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
 export const everyCallListed: [UnlistedCalls, UnlistedGroupCalls] extends [never, never] ? true : [UnlistedCalls, UnlistedGroupCalls] = true;
 
-const FLAT = ["desk", "rules", "contract", "search"] as const satisfies readonly (keyof DeskClient)[];
+const FLAT = ["desk", "rules", "contract", "search", "liveWork"] as const satisfies readonly (keyof DeskClient)[];
 
 export function createMemoryClient(): MemoryClient {
   const calls: LoggedCall[] = [];
@@ -63,6 +64,9 @@ export function createMemoryClient(): MemoryClient {
   };
   const client: Record<string, unknown> = {};
   for (const name of FLAT) client[name] = named(name);
+  const liveWork = named("liveWork");
+  client.liveWork = async (signal?: AbortSignal) =>
+    liveWorkResult(signal?.aborted ? UNSEEDED : await liveWork(...(signal ? [signal] : [])), signal);
   for (const [group, names] of Object.entries(GROUPS)) {
     client[group] = Object.fromEntries(names.map((name) => [name, named(`${group}.${name}`)]));
   }

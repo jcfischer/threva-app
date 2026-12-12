@@ -1,7 +1,8 @@
-import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
+import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
+import { liveWorkResult } from "./live-work";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; message: string | null; status: number; body?: unknown };
@@ -53,6 +54,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 
 const PATHS = {
   desk: "/api/desk",
+  liveWork: "/api/desk/live-work",
   action: "/api/desk/action",
   search: "/api/desk/search",
   ruling: "/api/desk/ruling",
@@ -199,6 +201,7 @@ export type ContractCalls = () => Call<DeskContract>;
 export interface DeskClient {
   search(query: string): Call<DeskSearchResponse>;
   desk(signal?: AbortSignal): Call<DeskView>;
+  liveWork(signal?: AbortSignal): Call<LiveWorkSnapshot>;
   rules(): Call<MailRules>;
   queue: QueueCalls;
   mail: MailCalls;
@@ -229,6 +232,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
   return {
     search: (query) => read(`${PATHS.search}?${new URLSearchParams({ q: query, kinds: "desk-note,desk-item,studio-capture,studio-thread" })}`),
     desk,
+    liveWork: async (signal) => liveWorkResult(
+      signal?.aborted ? { ok: false, message: null, status: 0 } : await call<unknown>(fetchImpl, PATHS.liveWork, { cache: "no-store", signal }),
+      signal,
+    ),
     rules,
     queue: {
       desk,

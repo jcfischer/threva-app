@@ -62,22 +62,22 @@ describe("checkCortexMinimum", () => {
     expect(MIN_CORTEX_TAG).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
-  test("pins the published Cortex v6.38.0 release that carries the Desk model slots", () => {
-    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.38.0");
-    expect(MIN_CORTEX_TAG).toBe("v6.38.0");
+  test("pins the published Cortex v6.46.0 release that serves live work", () => {
+    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.46.0");
+    expect(MIN_CORTEX_TAG).toBe("v6.46.0");
   });
 
   test("the default minimum refuses the older checkout and accepts the required tag", () => {
     const dir = repo();
     git(dir, "init", "-q");
-    commit(dir, "before-thread-facts");
-    git(dir, "tag", "v6.34.0");
-    commit(dir, "with-thread-facts");
+    commit(dir, "before-live-work");
     git(dir, "tag", "v6.38.0");
-    git(dir, "checkout", "-q", "v6.34.0");
-    expect(checkCortexMinimum(dir).ok).toBe(false);
+    commit(dir, "with-live-work");
+    git(dir, "tag", "v6.46.0");
     git(dir, "checkout", "-q", "v6.38.0");
-    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.38.0" });
+    expect(checkCortexMinimum(dir).ok).toBe(false);
+    git(dir, "checkout", "-q", "v6.46.0");
+    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.46.0" });
   });
 });
 
