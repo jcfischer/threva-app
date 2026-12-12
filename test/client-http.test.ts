@@ -246,14 +246,18 @@ test("the Desk, Studio and My Day GETs pass optional cancellation signals to fet
   expect(signals).toEqual([desk.signal, studio.signal, myDay.signal]);
 });
 
-test("UI and test API paths stay in the client and HTTP contract test", () => {
+test("UI and test API paths stay in their respective clients and HTTP contract tests", () => {
   const root = join(import.meta.dir, "..");
   const matches = ["src/ui", "test"].flatMap(dir =>
     readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
       .filter(file => /\.tsx?$/.test(file) && readFileSync(join(root, dir, file), "utf8").includes("/api/"))
       .map(file => join(dir, file)),
   );
-  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts"]);
+  const wall = ["src/ui/api/wall.ts", "test/wall-client.test.ts"];
+  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall].sort());
+  for (const file of wall) {
+    expect(readFileSync(join(root, file), "utf8")).not.toMatch(/\/api\/(?!desk\/wall\/v1\/)/);
+  }
 });
 
 test("no source file but the client names the My Day path", () => {
