@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { APIResponse, Page, WebSocketRoute } from "playwright-core";
+import type { APIResponse, Page, Route, WebSocketRoute } from "playwright-core";
 import { liveWorkResult } from "../src/ui/api/live-work";
 import type { LiveWorkSnapshot } from "../src/ui/api/types";
 import { item, studio, view } from "../test/fixtures/desk";
@@ -24,7 +24,7 @@ async function readJson(response: APIResponse): Promise<unknown> {
   try {
     return await response.json();
   } catch {
-    throw new Error("Sample endpoint did not return JSON");
+    return null;
   }
 }
 
@@ -46,13 +46,79 @@ async function probe(day: Page, url: string, legacy: boolean) {
   return version;
 }
 
-export async function wallLive(day: Page, shot: Shot, url = day.url()) {
-  const legacy = process.env.THREVA_WALL_LIVE === "legacy";
-  const version = await probe(day, url, legacy);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const panels = new Map<string, (data: Record<string, unknown>) => boolean>([
+  ["/api/desk", data => typeof data.generatedAt === "number" && Array.isArray(data.items) && Array.isArray(data.today)],
+  ["/api/desk/studio", data => data.studio === null || isRecord(data.studio) && Array.isArray(data.studio.active)],
+  ["/api/desk/my-day", data => typeof data.date === "string" && Array.isArray(data.items) &&
+    isRecord(data.work) && isRecord(data.work.selection) && typeof data.work.selection.kind === "string" &&
+    isRecord(data.now) && isRecord(data.now.next) && typeof data.now.next.kind === "string"],
+]);
+
+async function candidateAsset(route: Route, url: string, wallUrl: string) {
+  const { href, pathname, search } = new URL(route.request().url());
+  if (href !== url && href !== wallUrl && (search || !/^\/chunk-[\w-]+\.(js|css)$/.test(pathname))) return false;
+  const file = Bun.file("dist/ui" + (pathname === "/" ? "/index.html" : pathname));
+  const response = await route.fetch({ maxRedirects: 0 });
+  if (!response.ok() || !await file.exists() || !(await response.body()).equals(await file.bytes())) return false;
+  await route.fulfill({ response });
+  return true;
+}
+
+async function checkStackPanels(day: Page, url: string, wallUrl: string, legacy: boolean) {
+  const browser = day.context().browser();
+  assert(browser);
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  const ready = new Set<string>();
+  let failures = 0;
+  try {
+    page.setDefaultTimeout(12_000);
+    page.on("pageerror", () => { failures++; });
+    await page.routeWebSocket("**/*", ws => {
+      if (ws.url() !== url.replace("http:", "ws:") + socketPath.slice(1)) failures++;
+    });
+    await page.route("**/*", async route => {
+      const request = route.request();
+      const { pathname, origin, search } = new URL(request.url());
+      if (request.method() === "GET" && origin === new URL(url).origin) {
+        if (await candidateAsset(route, url, wallUrl)) return;
+        const valid = panels.get(pathname);
+        if (!search && (valid || pathname === "/api/desk/contract" || pathname === livePath)) {
+          const response = await route.fetch({ maxRedirects: 0 });
+          if (response.status() === (legacy && pathname === livePath ? 404 : 200)) {
+            if (valid) {
+              const data = await readJson(response);
+              if (isRecord(data) && valid(data)) ready.add(pathname);
+              else failures++;
+            }
+            return route.fulfill({ response });
+          }
+        }
+      }
+      failures++;
+      return route.abort();
+    });
+    await page.goto(wallUrl);
+    await page.locator('[data-wall-source][data-state="ready"]').nth(2).waitFor();
+    for (const name of ["Needs you", "Now", "Coming up"]) {
+      await page.getByRole("region", { name, exact: true }).waitFor();
+    }
+    const live = page.getByRole("region", { name: "Live work", exact: true });
+    await live.locator(legacy ? 'header > [data-state="unavailable"]' : ".live-coverage").waitFor();
+    assert(failures === 0 && ready.size === panels.size, "Stack panel checks failed");
+    for (const path of panels.keys()) console.log("Stack GET", path, 200);
+  } finally {
+    await page.close();
+  }
+}
+
+async function installSamples(day: Page, url: string, wallUrl: string, version: string, legacy: boolean) {
   const context = day.context();
   const at = new Date().setHours(10, 0, 0, 0);
   await day.clock.install({ time: at });
-  const wallUrl = new URL("?view=wall", url).href;
   let snapshot: unknown = sample;
   let socket: WebSocketRoute | undefined;
   let violations = 0;
@@ -96,15 +162,10 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
   ]);
   await context.route("**/*", async route => {
     const request = route.request();
-    const { href, pathname, origin, search } = new URL(request.url());
+    const { pathname, origin, search } = new URL(request.url());
     if (request.method() === "GET" && origin === new URL(url).origin) {
-      if (href === url || href === wallUrl || /^\/chunk-[\w-]+\.(js|css)$/.test(pathname) && !search) {
-        const file = Bun.file("dist/ui" + (pathname === "/" ? "/index.html" : pathname));
-        const response = await route.fetch({ maxRedirects: 0 });
-        if (response.ok() && await file.exists() && (await response.body()).equals(await file.bytes())) {
-          return route.fulfill({ response });
-        }
-      } else if (!search && (fixtures.has(pathname) || pathname === livePath)) {
+      if (await candidateAsset(route, url, wallUrl)) return;
+      if (!search && (fixtures.has(pathname) || pathname === livePath)) {
         record("GET " + pathname);
         if (pathname !== livePath) return route.fulfill({ json: fixtures.get(pathname) });
         reads++;
@@ -116,13 +177,49 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
     violations++;
     return route.abort();
   });
+  return {
+    setSnapshot(next: LiveWorkSnapshot) { snapshot = next; },
+    readCount: () => reads,
+    assertClean() { assert.equal(violations, 0, "Unexpected request, alert, error or log"); },
+    report() { console.log("Sample request counts", Object.fromEntries(requests)); },
+    async disconnect(wall: Page) {
+      await wall.clock.fastForward(300);
+      assert(socket);
+      await wall.evaluate(() => { document.documentElement.setAttribute("data-block-socket", ""); });
+      const connected = wall.locator("html[data-connected]");
+      await connected.waitFor();
+      await socket.close();
+      await connected.waitFor({ state: "detached" });
+    },
+    async reconnect(wall: Page) {
+      const connected = wall.locator("html[data-connected]");
+      await wall.evaluate(() => { document.documentElement.removeAttribute("data-block-socket"); });
+      await wall.clock.fastForward(5000);
+      await connected.waitFor();
+      await wall.clock.fastForward(200);
+    },
+    async change(wall: Page, next: unknown) {
+      snapshot = next;
+      assert(socket);
+      socket.send(JSON.stringify({ type: "desk.live-work.changed", version: 1 }));
+      await wall.clock.fastForward(200);
+    },
+  };
+}
+
+export async function wallLive(day: Page, shot: Shot, url = day.url()) {
+  const legacy = process.env.THREVA_WALL_LIVE === "legacy";
+  const version = await probe(day, url, legacy);
+  const wallUrl = new URL("?view=wall", url).href;
+  await checkStackPanels(day, url, wallUrl, legacy);
+  const samples = await installSamples(day, url, wallUrl, version, legacy);
   await day.goto(url);
   const bar = day.getByRole("textbox", { name: "Capture, or ask", exact: true });
   const draft = "Keep this unsent";
   await bar.fill(draft);
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
-    snapshot = sample;
-    const before = reads;
+    samples.setSnapshot(sample);
+    const before = samples.readCount();
     const [wall] = await Promise.all([
       day.waitForEvent("popup"),
       day.getByRole("link", { name: "Open Wall" }).press("Enter"),
@@ -137,7 +234,7 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
     const detail = wall.getByRole("combobox", { name: "Detail" });
     const capture = async (name: string) => {
       await privacy();
-      assert.equal(violations, 0, "Unexpected request, alert, error or log");
+      samples.assertClean();
       assert(await wall.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await shot(String(width) + "-" + name, { fullPage: false }, wall);
     };
@@ -164,9 +261,9 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
     const hide = async () => {
       await wall.keyboard.press("p");
       await button("Reveal").waitFor();
-      const hidden = reads;
+      const hidden = samples.readCount();
       await wall.clock.fastForward(15_000);
-      assert.equal(reads, hidden);
+      assert.equal(samples.readCount(), hidden);
       assert.equal(await wall.locator(".wall-live,.wall-panel").count(), 0);
       assert(!privateText.test(await wall.locator("body").ariaSnapshot()));
       await privacy(true);
@@ -186,7 +283,7 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
       await button("Fullscreen").waitFor();
       if (legacy) {
         await live.getByText("Unavailable", { exact: true }).waitFor();
-        assert(reads > before);
+        assert(samples.readCount() > before);
         await capture("legacy");
         continue;
       }
@@ -231,37 +328,22 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
       await wall.reload();
       await spotlight.getByText("Check sizing").waitFor();
       await privacy();
-      await wall.clock.fastForward(300);
-      assert(socket);
-      await wall.evaluate(() => { document.documentElement.setAttribute("data-block-socket", ""); });
-      const connected = wall.locator("html[data-connected]");
-      await connected.waitFor();
-      await socket.close();
-      await connected.waitFor({ state: "detached" });
-      snapshot = uncoveredSnapshot;
+      await samples.disconnect(wall);
+      samples.setSnapshot(uncoveredSnapshot);
       await wall.clock.fastForward(15_000);
       await live.getByText("Pinned session unavailable").waitFor();
       await press("Unpin");
-      snapshot = readyEmptySnapshot;
+      samples.setSnapshot(readyEmptySnapshot);
       await wall.clock.fastForward(15_000);
       await live.locator('[data-state="idle"]').nth(4).waitFor();
-      snapshot = decisionSnapshot;
-      await wall.evaluate(() => { document.documentElement.removeAttribute("data-block-socket"); });
-      await wall.clock.fastForward(5000);
-      await connected.waitFor();
-      await wall.clock.fastForward(200);
+      samples.setSnapshot(decisionSnapshot);
+      await samples.reconnect(wall);
       await spotlight.getByText("Review layout").waitFor();
       assert.equal(await wall.locator(".live-breakdown [role=progressbar]").count(), 0);
-      const change = async (next: unknown) => {
-        snapshot = next;
-        assert(socket);
-        socket.send(JSON.stringify({ type: "desk.live-work.changed", version: 1 }));
-        await wall.clock.fastForward(200);
-      };
       await live.getByText(/Verify sample/).waitFor();
-      await change({ ...decisionSnapshot, observedAt: 10_120_000, runs: [parent, child, wait, dormant] });
+      await samples.change(wall, { ...decisionSnapshot, observedAt: 10_120_000, runs: [parent, child, wait, dormant] });
       await live.getByText(/Verify sample/).waitFor({ state: "hidden" });
-      await change({ ...decisionSnapshot, observedAt: 10_290_000, spotlightRunId: null, runs: [
+      await samples.change(wall, { ...decisionSnapshot, observedAt: 10_290_000, spotlightRunId: null, runs: [
         { ...parent, interacting: undefined, state: "dormant" }, { ...child, state: "dormant" }, wait, dormant,
       ] });
       await live.getByText("No session in the spotlight").waitFor();
@@ -271,7 +353,7 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
         await others.filter({ hasText: title }).locator('[data-state="dormant"]').waitFor();
       }
       await others.filter({ hasText: "Choose a layout" }).locator('[data-state="waiting"]').waitFor();
-      await change({ ...sample, runs: [{ ...parent, criteria: [{ id: "a", label: "Opens", state: "passed",
+      await samples.change(wall, { ...sample, runs: [{ ...parent, criteria: [{ id: "a", label: "Opens", state: "passed",
         evidence: { summary: "restricted-sentinel", href: "https://example.invalid/private" } }] }] });
       await live.locator('header > [data-state="unavailable"]').waitFor();
       assert(!(await wall.locator("body").innerHTML()).includes("restricted-sentinel"));
@@ -280,6 +362,6 @@ export async function wallLive(day: Page, shot: Shot, url = day.url()) {
       await wall.close();
     }
   }
-  assert.equal(violations, 0, "Unexpected request, alert, error or log");
-  console.log("Sample request counts", Object.fromEntries(requests));
+  samples.assertClean();
+  samples.report();
 }

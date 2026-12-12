@@ -12,7 +12,11 @@ Under **Operational** or **Rich**, choose **Criteria** for individual results an
 
 Use fresh development stacks with sample data only. Run from the candidate Threva checkout in Bash with Bun, Git and access to the tagged repositories. Use two free loopback ports. The opt-in journey runs alone and requires the expected capability and an explicit URL. Never point it at an installed stack.
 
-The browser loads the candidate build from each Cortex server. A direct HTTP check probes the actual Live work route. The older server must lack it. The v1 scenarios replay [synthetic snapshots](../test/fixtures/wall-live-work.ts) and simulate socket changes and disconnects. They check how Wall displays Cortex decisions at the five- and ten-minute boundaries. They do not measure Cortex timers, test provider ingestion or prove live socket delivery.
+The journey first makes direct HTTP requests to each Cortex server. It checks the Desk contract, the three panel feeds (`/api/desk`, `/api/desk/studio` and `/api/desk/my-day`) and the Live work route. Expect a v1 snapshot on the newer server and HTTP 404 on the older one.
+
+Chromium loads the candidate build from each server. For reproducible screenshots, Playwright supplies synthetic Desk, Studio and My Day responses on both versions and simulates the WebSocket. On v6.46.0 it replays [synthetic Live work snapshots](../test/fixtures/wall-live-work.ts), including the five- and ten-minute transitions. On v6.38.0 each Live work read reaches the actual server and must return HTTP 404.
+
+To check the panels without Playwright fixtures, open the sample URL in a separate browser before stopping each stack. Type a draft in Day, choose **Open Wall** and confirm the three panels load alongside the expected Live work status. Return to Day and confirm the draft is still there.
 
 ### Prepare isolated checkouts
 
@@ -68,14 +72,14 @@ Run `bun test test/wall-live-acceptance.test.tsx` to check access loss and recov
 
 ## Verification results
 
-Chromium passed both sizes on both development stacks with Threva `2f67a06` and adapters `v0.3.0`. The actual Live work request returned HTTP 200 with snapshot v1 on Cortex v6.46.0 (Desk 2.3.0). All five sources reported unavailable on that sample stack. On Cortex v6.38.0 (Desk 2.2.0), the route returned HTTP 404 and the three original panels remained usable.
+Chromium passed both sizes on both development stacks with Threva `2f67a06` and adapters `v0.3.0`. The actual Live work request returned HTTP 200 with snapshot v1 on Cortex v6.46.0 (Desk 2.3.0). All five sources reported unavailable on that sample stack. On Cortex v6.38.0 (Desk 2.2.0), the route returned HTTP 404. The screenshots show the three original panels with synthetic data.
 
 | Display | v6.46.0 with synthetic runs | v6.38.0 without the route |
 | --- | --- | --- |
 | 1280×720 | [Overview](wall-live/1280-overview.png) · [Evidence](wall-live/1280-evidence.png) | [Wall](wall-live/1280-legacy.png) |
 | 1920×1080 | [Overview](wall-live/1920-overview.png) · [Evidence](wall-live/1920-evidence.png) | [Wall](wall-live/1920-legacy.png) |
 
-The browser used synthetic snapshots and a mocked WebSocket to repeat changes and disconnects. These counts cover the allowlisted requests and socket attempts across both sizes, including simulated traffic. Wall made no work writes.
+The browser used synthetic snapshots and a mocked WebSocket to repeat changes and disconnects. The table counts allowlisted browser requests and socket attempts across both sizes, including simulated traffic. It excludes the direct HTTP checks. Wall made no work writes.
 
 | Request | v6.46.0 | v6.38.0 |
 | --- | ---: | ---: |

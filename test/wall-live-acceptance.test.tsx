@@ -36,9 +36,16 @@ test("a pinned run loses its evidence on access denial and a late response canno
     expect(find(".wall-attention a").textContent).toBe("Review card");
 
     const late = Promise.withResolvers<ReplyOf<"liveWork">>();
-    client.seed("liveWork", () => late.promise);
+    let pending: AbortSignal | undefined;
+    client.seed("liveWork", signal => {
+      pending = signal;
+      return late.promise;
+    });
     await poll();
+    expect(pending).toBeDefined();
+    expect(pending?.aborted).toBe(false);
     await act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p" })));
+    expect(pending?.aborted).toBe(true);
     client.seed("liveWork", { ok: true, data: readyEmptySnapshot });
     await click(".wall-curtain button");
     await act(async () => late.resolve(live));
