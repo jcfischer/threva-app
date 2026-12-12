@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { api, checkShared, checkStorage, checkWaits, cleanSample, displayRequest, review, selections, withSample } from "./wall-sample";
+import { api, checkShared, checkStorage, checkWaits, cleanSample, displayRequest, review, sampleCriterion, selections, withSample } from "./wall-sample";
 
 async function checkReview(admin: Page, screen: Page) {
   const panel = admin.locator(".portfolio");
@@ -226,7 +226,7 @@ try {
     assert.match(await screen.locator(".wall-live").innerText(), /Dormant.*Survey design/);
     await screen.locator(".live-others summary").first().press("Enter");
     await screen.locator(".live-criteria-toggle").first().press("Enter");
-    await screen.getByText("Shift coverage confirmed", { exact: true }).waitFor();
+    await screen.getByText(sampleCriterion.evidence.summary, { exact: true }).waitFor();
     const evidence = screen.locator(".wall-link").first();
     assert.equal(await evidence.getAttribute("href"), review);
     assert.equal(await evidence.getAttribute("target"), "_blank");

@@ -7,12 +7,22 @@ import type { WallCatalog, WallCatalogEdit, WallObservation, WallSelection, Wall
 export const api = "/api/desk/wall/v1/";
 export const review = "https://github.com/example/service/issues/12";
 
+export const sampleCriterion = {
+  id: "privateGate",
+  label: "Check pilot staffing",
+  state: "passed",
+  evidence: { summary: "Shift coverage confirmed", href: review },
+} as const;
+
+const evidenceMarkers = [sampleCriterion.id, sampleCriterion.label, sampleCriterion.evidence.summary]
+  .map(marker => marker.toLowerCase());
+
 export function sampleRuns() {
   const base = { source: "soma", projectId: "service" };
   const waits = ["decision:12", "decision:12", "decision:120"].map((attentionKey, i) => ({
     ...base, id: "Rprivate" + String(i), sessionId: "Sprivate" + String(i), state: "waiting", waitingOn: "principal",
     title: i === 1 ? "Review follow-up" : "Review service plan", attentionKey,
-    criteria: [{ id: "privateGate", label: "Check pilot staffing", state: "passed", evidence: { summary: "Shift coverage confirmed", href: review } }],
+    criteria: [sampleCriterion],
   }));
   return [...waits, { ...base, projectId: "Pprivate", id: "Ridle", sessionId: "Sidle", state: "dormant", title: "Survey design" }];
 }
@@ -126,12 +136,14 @@ async function seed(day: string, goal: string) {
   await edit({ op: "publish-metric", goal, id: "latency", share: ["office"] });
 }
 
-const restricted = /Internal planning|\bM2\b|Pprivate|Pilot evaluation|Survey design|Ridle|Rprivate|Sprivate|Sidle|Review follow-up|Review service plan|decision:12|github\.com\/example|Prepare agenda|Service planning|redline|Morning sample|Synthetic unsent draft|privateGate|Check pilot staffing|Shift coverage confirmed|\b(?:survey|audit)\b|3\.125|(?:10|12) min|"(?:value|threshold|delta)"\s*:\s*(?:10|12|2)\b/i;
+const restricted = /Internal planning|\bM2\b|Pprivate|Pilot evaluation|Survey design|Ridle|Rprivate|Sprivate|Sidle|Review follow-up|Review service plan|decision:12|github\.com\/example|Prepare agenda|Service planning|redline|Morning sample|Synthetic unsent draft|\b(?:survey|audit)\b|3\.125|(?:10|12) min|"(?:value|threshold|delta)"\s*:\s*(?:10|12|2)\b/i;
 
 export function cleanSample(text: string, challenge?: string) {
   let decoded = text;
   for (let depth = 0; depth <= 3; depth++) {
-    assert(!restricted.test(decoded) && !(challenge && decoded.includes(challenge)), "Restricted sample data escaped its audience");
+    const lower = decoded.toLowerCase();
+    const evidence = evidenceMarkers.some(marker => lower.includes(marker));
+    assert(!evidence && !restricted.test(decoded) && !(challenge && decoded.includes(challenge)), "Restricted sample data escaped its audience");
     const next = decoded.replaceAll("+", " ").replace(/%([0-9a-f]{2})/gi,
       (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
     if (next === decoded) return;

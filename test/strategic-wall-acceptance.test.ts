@@ -55,8 +55,18 @@ test("display filters allow canonical enumerated selections exactly once", () =>
   }
 });
 
-test("decoded console and storage output cannot disclose criteria, measurements or pairing codes", () => {
-  for (const sample of ["privateGate", "Check pilot staffing", "Shift coverage confirmed", "3.125",
+test("the sample guard rejects the actual criterion id, label and evidence summary independently", () => {
+  const [run] = sampleRuns();
+  if (!("criteria" in run)) throw Error("Missing sample criteria");
+  const [criterion] = run.criteria;
+  for (const marker of [criterion.id, criterion.label, criterion.evidence.summary]) {
+    expect(() => cleanSample(marker)).toThrow("Restricted sample data");
+    expect(() => cleanSample(encodeURIComponent(marker.toUpperCase()))).toThrow("Restricted sample data");
+  }
+});
+
+test("decoded console and storage output cannot disclose measurements or pairing codes", () => {
+  for (const sample of ["3.125",
     '{"value":12}', '{"threshold":10}', "Internal+planning", "P%2570rivate", "sample-code"]) {
     expect(() => cleanSample(encodeURIComponent(sample), "sample-code")).toThrow();
   }
