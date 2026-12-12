@@ -32,8 +32,8 @@ const text = (value: unknown): value is string => typeof value === "string" && v
 const basename = (value: unknown): boolean => text(value) && value !== "." && value !== ".." && !/[\\/]/.test(value);
 export const sessionTarget = (value: unknown): boolean =>
   typeof value === "string" && /^\/mc\/\?desk=conversation&conversation=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
-const evidenceTarget = (value: unknown): boolean =>
-  sessionTarget(value) || (typeof value === "string" && value.length <= 2_048 && /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:pull|issues)\/[1-9]\d*$/.test(value));
+export const evidenceTarget = (value: unknown): boolean =>
+  sessionTarget(value) || (typeof value === "string" && value.length <= 2_048 && /^https:\/\/github\.com\/[\w-]+\/(?!\.{1,2}\/)[\w.-]+\/(?:pull|issues)\/[1-9]\d*$/.test(value));
 
 const sourceFields = {
   source: oneOf(SOURCES),

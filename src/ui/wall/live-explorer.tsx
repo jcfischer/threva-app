@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
 import { type I18n, useI18n } from "../i18n";
 import { groupings, useLivePreferences } from "./live-preferences";
-import { RunDetails, State, useRunTitle } from "./live-detail";
+import { RunProgress } from "./live-progress";
+import { RunDisclosure, RunDetails, State, useRunTitle } from "./live-detail";
 
 interface RunNode {
   run: LiveWorkRun;
@@ -21,7 +22,7 @@ function runTrees(runs: LiveWorkSnapshot["runs"]) {
 }
 
 interface Inspection {
-  observedAt: number;
+  snapshot: LiveWorkSnapshot;
   pinButton: (run: LiveWorkRun) => ReactNode;
 }
 
@@ -32,6 +33,8 @@ function RunTree({ nodes, inspection }: { nodes: RunNode[]; inspection: Inspecti
 }
 
 function RunBranch({ node: { run, children }, inspection }: { node: RunNode; inspection: Inspection }) {
+  const detail = useLivePreferences().detail.value;
+  const { snapshot } = inspection;
   const { tn } = useI18n();
   const title = useRunTitle();
   const [expanded, setExpanded] = useState(false);
@@ -40,14 +43,14 @@ function RunBranch({ node: { run, children }, inspection }: { node: RunNode; ins
       <button className="live-inspect" type="button" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); }}>
         <State run={run} />
         <strong>{title(run)}</strong>
+        {!expanded && detail !== "minimal" && run.phase && <span>{run.phase}</span>}
         {children.length > 0 && <span>{tn("wall.live.children", children.length)}</span>}
       </button>
       {inspection.pinButton(run)}
     </div>
-    {expanded && <>
-      <RunDetails inspect run={run} observedAt={inspection.observedAt} />
-      {children.length > 0 && <RunTree nodes={children} inspection={inspection} />}
-    </>}
+    {expanded && <RunDetails inspect run={run} observedAt={snapshot.observedAt} />}
+    <RunProgress run={run} ready={snapshot.sources.some(row => row.source === run.source && row.state === "ready")} />
+    {expanded && children.length > 0 && <RunTree nodes={children} inspection={inspection} />}
   </li>;
 }
 
@@ -90,7 +93,7 @@ export function LiveExplorer({ snapshot, pinButton }: {
   const sessions = Map.groupBy(snapshot.runs, run => run.sessionId);
   const labels = new Map(Array.from(sessions.keys(), (key, index) => [key, t("wall.live.sessionName", { number: index + 1 })]));
   const groups = Map.groupBy(visible, group === "project" ? projectOf : sessionOf);
-  const inspection = { observedAt: snapshot.observedAt, pinButton };
+  const inspection = { snapshot, pinButton };
 
   return <div className="live-explorer">
     <div className="live-filters">
@@ -107,15 +110,14 @@ export function LiveExplorer({ snapshot, pinButton }: {
       </label>
     </div>
     {groups.size === 0 && <p>{t("wall.live.noRuns")}</p>}
-    {Array.from(groups, ([key, nodes]) => <details open key={`${group}:${key}`} className="live-group">
-      <summary>{group === "project" ? names.get(key) : labels.get(key)}</summary>
+    {Array.from(groups, ([key, nodes]) => <RunDisclosure initiallyOpen key={`${group}:${key}`} className="live-group"
+      summary={group === "project" ? names.get(key) : labels.get(key)}>
       {group === "session" ? <RunTree nodes={nodes} inspection={inspection} /> :
         Array.from(Map.groupBy(nodes, sessionOf), ([session, trees]) => trees.length === 1
           ? <RunTree key={session} nodes={trees} inspection={inspection} />
-          : <details key={session} open className="live-session">
-            <summary>{labels.get(session)}</summary>
+          : <RunDisclosure key={session} initiallyOpen className="live-session" summary={labels.get(session)}>
             <RunTree nodes={trees} inspection={inspection} />
-          </details>)}
-    </details>)}
+          </RunDisclosure>)}
+    </RunDisclosure>)}
   </div>;
 }

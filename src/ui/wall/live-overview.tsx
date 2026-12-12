@@ -1,6 +1,7 @@
 import { LiveExplorer } from "./live-explorer";
 import { useLivePreferences } from "./live-preferences";
-import { RunDetails, State, useRunTitle } from "./live-detail";
+import { RunProgress } from "./live-progress";
+import { RunDisclosure, RunDetails, State, useRunTitle } from "./live-detail";
 import { useRef } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
@@ -29,6 +30,24 @@ export function LiveOverview({ snapshot, exploring, navigate }: {
   const spotlight = snapshot?.runs.find(run => run.id === selected);
   const others = snapshot?.runs.filter(run => run.id !== selected) ?? [];
   const title = useRunTitle();
+
+  const children = Map.groupBy(snapshot?.runs ?? [], run => run.parentRunId);
+  function progress(run: LiveWorkRun) {
+    const ready = snapshot?.sources.some(row => row.source === run.source && row.state === "ready") ?? false;
+    return <RunProgress run={run} ready={ready} />;
+  }
+
+  function breakdown(run: LiveWorkRun, observedAt: number) {
+    return <>
+      <RunDetails run={run} observedAt={observedAt} />
+      {progress(run)}
+      {children.get(run.id)?.map(child => <div key={child.id} className="live-breakdown">
+        <b>{t("wall.live.child", { title: title(child) })}</b> <State run={child} />
+        <RunDetails run={child} observedAt={observedAt} />
+        {progress(child)}
+      </div>)}
+    </>;
+  }
 
   function changePin(id: string | null) {
     selection.choose(id);
@@ -73,17 +92,16 @@ export function LiveOverview({ snapshot, exploring, navigate }: {
         </div>
         {spotlight && snapshot ? <>
           <strong>{title(spotlight)}</strong>
-          <RunDetails run={spotlight} observedAt={snapshot.observedAt} />
+          {breakdown(spotlight, snapshot.observedAt)}
         </> : <p>{t(pin ? snapshot === undefined ? "wall.live.checking" : "wall.live.missing" : "wall.live.none")}</p>}
       </div>
       {snapshot && <div className="live-others">
         <h3>{t("wall.live.others")}</h3>
         {others.length === 0 && <p>{t("wall.live.empty")}</p>}
         {others.map(run => <div key={run.id} className="live-row">
-          <details>
-            <summary><State run={run} /> {title(run)}</summary>
-            <RunDetails run={run} observedAt={snapshot.observedAt} />
-          </details>
+          <RunDisclosure summary={<><State run={run} /> {title(run)}</>}>
+            {breakdown(run, snapshot.observedAt)}
+          </RunDisclosure>
           {pinButton(run)}
         </div>)}
       </div>}

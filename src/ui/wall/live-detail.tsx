@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { useLivePreferences } from "./live-preferences";
 import { safeHref } from "@desk/safe-link";
 import { sessionTarget } from "@desk/live-work";
@@ -40,4 +41,17 @@ export function State({ run }: { run: LiveWorkRun }) {
   return <span className="live-state" data-state={run.state}>
     {t(`wall.live.${state}`)}{run.state === "completed" && <> · {t(`wall.live.${run.outcome}`)}</>}
   </span>;
+}
+
+export function RunDisclosure({ summary, children, className, initiallyOpen = false }: {
+  summary: ReactNode;
+  children: ReactNode;
+  className?: string;
+  initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return <details className={className} open={open} onToggle={event => { setOpen(event.currentTarget.open); }}>
+    <summary>{summary}</summary>
+    {open && children}
+  </details>;
 }
