@@ -146,3 +146,26 @@ test("placement GET never caches or follows redirects and discards late or denie
     expect(await denied.placement()).toEqual({ ok: false, message: null, status });
   }
 });
+
+test("a disconnected placement with an expired budget needs no one-second redraw", async () => {
+  const dom = mountDom();
+  const { placement } = placementScenario("disconnected");
+  const clock = fakeClock(placement.observedAt);
+  const client = createMemoryClient();
+  client.seed("placement", { ok: true, data: placement });
+  let renders = 0;
+  function Probe() {
+    const reading = usePlacement(client);
+    if (reading) renders++;
+    return null;
+  }
+  try {
+    await act(async () => dom.root.render(<Probe />));
+    expect(renders).toBe(1);
+    await act(async () => clock.advance(1_000));
+    expect(renders).toBe(1);
+  } finally {
+    await dom.cleanup();
+    clock.restore();
+  }
+});

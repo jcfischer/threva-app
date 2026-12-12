@@ -15,9 +15,10 @@ const url = new URL("http://wall.invalid/?view=wall");
 const identifiers = /request-(?:none|first|second)|\b(?:alpha|beta|s0|s1|p1)\b|\/private|github\.com/i;
 const aliases = /Atlas|Birch|Cedar/;
 
-async function verify(page: Page, locale: Locale, width: number, name: (typeof scenarios)[number]) {
-  const { t } = createI18n(locale);
-  const { live, placement } = placementScenario(name, at);
+type Scenario = (typeof scenarios)[number];
+type Sample = ReturnType<typeof placementScenario>;
+
+async function install(page: Page, locale: Locale, { live, placement }: Sample) {
   const fixtures = new Map<string, unknown>([
     ["/api/desk/contract", { version: "2.4.0" }],
     ["/api/desk", view({
@@ -62,38 +63,31 @@ async function verify(page: Page, locale: Locale, width: number, name: (typeof s
   assert.equal(await page.locator(".wall-panel").count(), 3);
   assert.equal(await page.locator("html").getAttribute("lang"), locale);
 
-  const body = page.locator("body");
-  const state = page.locator(`.live-placement[data-placement="${name}"]`);
-  const stateText = t(`wall.placement.${name === "refused" ? "none" : name}`);
-  async function capture(stage: "overview" | "explore") {
-    await state.last().waitFor();
-    assert.equal(await state.count(), placement.observations.length);
-    for (const text of await state.allTextContents()) assert(text.includes(stateText));
-    assert.equal(await page.locator(".live-standalone").count(), name === "refused" ? 1 : 0);
-    assert.equal(page.url(), url.href);
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    assert(await page.evaluate(() => sessionStorage.length === 0 && localStorage.length === 0));
-    assert(await page.locator(stage === "overview" ? ".live-placement" : ".live-placement-details").evaluateAll(items =>
-      items.every(item => {
-        const bounds = item.getBoundingClientRect();
-        return bounds.top >= 0 && bounds.left >= 0 && bounds.bottom <= innerHeight && bounds.right <= innerWidth;
-      })), "Placement outside the viewport");
-    assert.doesNotMatch(await body.innerText(), identifiers);
-    assert.doesNotMatch(await body.ariaSnapshot(), identifiers);
-    assert.equal(violations, 0, "Unexpected request, alert, error or log");
-    await page.screenshot({ path: join(output, `${locale}-${width}-${name}-${stage}.png`), animations: "disabled" });
-  }
-  await capture("overview");
-  await page.getByRole("button", { name: t("wall.live.explore"), exact: true }).click();
+  await page.locator(".live-coverage").waitFor();
+  return { reads: () => reads, check: () => { assert.equal(violations, 0, "Unexpected request, alert, error or log"); } };
+}
+
+async function verifyEvidence(page: Page, locale: Locale, name: Scenario, { live, placement }: Sample) {
+  const { t } = createI18n(locale);
   const details = page.locator(".live-placement-details");
   await details.last().waitFor();
   assert.equal(await details.count(), placement.observations.length);
   assert.equal(await page.locator(".live-inspect").count(), live.runs.length);
-  const text = (await details.allTextContents()).join("\n");
   for (const observation of placement.observations) {
-    for (const target of observation.targets) {
-      assert(target.alias && text.includes(target.alias));
-      if (target.decision === "refused") assert(text.includes(t(`wall.placement.reason.${target.reason}`)));
+    const run = live.runs.find(row => row.id === observation.runId && row.sessionId === observation.sessionId);
+    if (observation.runId) assert(run?.title);
+    const container = run?.title
+      ? page.locator(".live-tree > li").filter({ has: page.getByText(run.title, { exact: true }) })
+      : page.locator(".live-standalone");
+    const evidence = container.locator(".live-placement-details");
+    assert.equal(await evidence.count(), 1);
+    const text = await evidence.innerText();
+    const targets = evidence.locator(".live-targets p");
+    assert.equal(await targets.count(), observation.targets.length);
+    for (const [index, target] of observation.targets.entries()) {
+      const row = targets.nth(index);
+      assert.equal(await row.locator("b").innerText(), target.alias);
+      assert((await row.innerText()).includes(t(target.decision === "selected" ? "wall.placement.selected" : `wall.placement.reason.${target.reason}`)));
     }
     if (observation.runId) assert(text.includes(t(`wall.placement.receipt.${observation.receipt}`)));
     if (observation.cleanup) assert(text.includes(t(`wall.placement.cleanup.${observation.cleanup}`)));
@@ -107,26 +101,59 @@ async function verify(page: Page, locale: Locale, width: number, name: (typeof s
     assert.equal(await page.locator(".live-capacity").count(), 2);
     assert.match(await page.locator(".live-budget").innerText(), /12.*30/);
   }
-  await capture("explore");
-  if (name === "assigned") {
-    const before = reads;
-    await page.keyboard.press("p");
-    const reveal = page.getByRole("button", { name: t("wall.privacy.reveal"), exact: true });
-    await reveal.waitFor();
-    assert.doesNotMatch(await body.ariaSnapshot(), aliases);
-    assert.equal(await state.count(), 0);
-    assert(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 1 &&
-      sessionStorage.getItem("threva.wall.hidden") === "true"));
-    await reveal.click();
+}
+
+async function verifyPrivacy(page: Page, locale: Locale, reads: () => number) {
+  const { t } = createI18n(locale);
+  const before = reads();
+  await page.keyboard.press("p");
+  const reveal = page.getByRole("button", { name: t("wall.privacy.reveal"), exact: true });
+  await reveal.waitFor();
+  assert.doesNotMatch(await page.locator("body").ariaSnapshot(), aliases);
+  assert.equal(await page.locator(".live-placement").count(), 0);
+  assert(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 1 &&
+    sessionStorage.getItem("threva.wall.hidden") === "true"));
+  await reveal.click();
+  await page.locator(".live-placement").last().waitFor();
+  assert(reads() > before);
+  await page.locator(".wall-live header select").selectOption("minimal");
+  assert.doesNotMatch(await page.locator("body").innerText(), aliases);
+  assert.equal(await page.locator(".live-placement-details").count(), 0);
+  assert(await page.evaluate(() => sessionStorage.length === 0 && localStorage.length === 1 &&
+    localStorage.getItem("threva.wall.detail") === "minimal"));
+}
+
+async function verify(page: Page, locale: Locale, width: number, name: Scenario) {
+  const { t } = createI18n(locale);
+  const sample = placementScenario(name, at);
+  const { reads, check } = await install(page, locale, sample);
+  const body = page.locator("body");
+  const state = page.locator(`.live-placement[data-placement="${name}"]`);
+  const stateText = t(`wall.placement.${name === "refused" ? "none" : name}`);
+  async function capture(stage: "overview" | "explore") {
     await state.last().waitFor();
-    assert(reads > before);
-    await page.locator(".wall-live header select").selectOption("minimal");
-    assert.doesNotMatch(await body.innerText(), aliases);
-    assert.equal(await details.count(), 0);
-    assert(await page.evaluate(() => sessionStorage.length === 0 && localStorage.length === 1 &&
-      localStorage.getItem("threva.wall.detail") === "minimal"));
+    assert.equal(await state.count(), sample.placement.observations.length);
+    for (const text of await state.allTextContents()) assert(text.includes(stateText));
+    assert.equal(await page.locator(".live-standalone").count(), name === "refused" ? 1 : 0);
+    assert.equal(page.url(), url.href);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert(await page.evaluate(() => sessionStorage.length === 0 && localStorage.length === 0));
+    assert(await page.locator(stage === "overview" ? ".live-placement" : ".live-placement-details").evaluateAll(items =>
+      items.every(item => {
+        const bounds = item.getBoundingClientRect();
+        return bounds.top >= 0 && bounds.left >= 0 && bounds.bottom <= innerHeight && bounds.right <= innerWidth;
+      })), "Placement outside the viewport");
+    assert.doesNotMatch(await body.innerText(), identifiers);
+    assert.doesNotMatch(await body.ariaSnapshot(), identifiers);
+    check();
+    await page.screenshot({ path: join(output, `${locale}-${width}-${name}-${stage}.png`), animations: "disabled" });
   }
-  assert.equal(violations, 0, "Unexpected request, alert, error or log");
+  await capture("overview");
+  await page.getByRole("button", { name: t("wall.live.explore"), exact: true }).click();
+  await verifyEvidence(page, locale, name, sample);
+  await capture("explore");
+  if (name === "assigned") await verifyPrivacy(page, locale, reads);
+  check();
 }
 
 const browser = await chromium.launch({ headless: true });

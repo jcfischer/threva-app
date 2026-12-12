@@ -146,9 +146,8 @@ function ageSamples(snapshot: PlacementSnapshot, now: number) {
     if (!row.budget) return { ...row, targets };
     const { validUntil, resetsAt } = row.budget;
     const ageMs = row.budget.ageMs + elapsed;
-    next = Math.min(next, now + 1_000);
-    if (now >= validUntil) return { ...row, targets, budget: { freshness: "expired" as const, ageMs, validUntil, resetsAt } };
-    next = Math.min(next, validUntil);
+    if (row.budget.freshness === "expired" || now >= validUntil) return { ...row, targets, budget: { freshness: "expired" as const, ageMs, validUntil, resetsAt } };
+    next = Math.min(next, validUntil, now + 1_000);
     return { ...row, targets, budget: { ...row.budget, ageMs } };
   });
   return { next, data: { ...snapshot, observations } };
