@@ -61,6 +61,8 @@ The [offline probe](../../scripts/verify-wall-layout.ts) opens the same Morning 
 | --- | --- | --- | --- | --- |
 | 1280×720 | 18, 290 | 720.66 × 200 | 511.33 × 200 | Eight panels fit |
 | 1920×1080 | 18, 410 | 1094 × 320 | 778 × 320 | Eight panels fit |
+| 1279×720 | 18, 714 | 1243 × 200 | 1243 × 200 | Width alone triggers stacking |
+| 1280×719 | 18, 714 | 1244 × 200 | 1244 × 200 | Height alone triggers stacking |
 | 800×600 | 18, 714 | 764 × 200 | 764 × 200 | Eight stacked panels |
 
-The command writes PNGs and prints all rectangles. It checks order, bounds, overlap, label fit and measured geometry to 0.1 px. This wireframe uses slot IDs and a synthetic management label. Real panel content, keyboard interaction, policy enforcement, remote saves, conflict handling and restart remain for #324 and #3919.
+The command writes one `layout-WIDTHxHEIGHT.png` per viewport and prints all rectangles. It checks order, bounds, overlap, label fit and measured geometry to 0.1 px. This wireframe uses slot IDs and a synthetic management label. Real panel content, keyboard interaction, policy enforcement, remote saves, conflict handling and restart remain for #324 and #3919.

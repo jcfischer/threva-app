@@ -17,7 +17,7 @@ assert(slots.some(slot => slot.id === "live-work"));
 
 const browser = await chromium.launch();
 try {
-  for (const [width, height] of [[1280, 720], [1920, 1080], [800, 600]]) {
+  for (const [width, height] of [[1280, 720], [1920, 1080], [1279, 720], [1280, 719], [800, 600]]) {
     const page = await browser.newPage({ viewport: { width, height }, offline: true });
     await page.setContent(`<!doctype html><style>
       body { margin: 18px; background: #f3f2ec; color: #163e38; font: 20px system-ui }
@@ -66,7 +66,7 @@ try {
         assert(other.x + other.width <= box.x || box.x + box.width <= other.x || other.y + other.height <= box.y);
       }
     }
-    await page.screenshot({ path: join(output, `layout-${width}.png`), fullPage: true });
+    await page.screenshot({ path: join(output, `layout-${width}x${height}.png`), fullPage: true });
     console.log(JSON.stringify({ chromium: browser.version(), width, height, revision: saved.revision, boxes }));
     await page.close();
   }
