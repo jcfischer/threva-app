@@ -151,3 +151,19 @@ test("the client rejects evidence targets that can normalize to unapproved paths
     expect(liveWorkResult({ ok: true, data }).ok).toBe(false);
   }
 });
+
+test("run details toggle independently of criteria, while closing the containing group clears evidence", async () => {
+  await render();
+  await click(navigate);
+  await click(toggle);
+  for (const expanded of ["true", "false"]) {
+    await click(".live-inspect");
+    expect(find(".live-inspect").getAttribute("aria-expanded")).toBe(expanded);
+    expect(find(toggle).getAttribute("aria-expanded")).toBe("true");
+    expect(find(".live-criteria").textContent).toContain("Browser test passed");
+  }
+  await click(".live-group > summary");
+  expect(dom.container.innerHTML).not.toMatch(privateContent);
+  await click(".live-group > summary");
+  expect(find(toggle).getAttribute("aria-expanded")).toBe("false");
+});
