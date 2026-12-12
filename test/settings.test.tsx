@@ -65,7 +65,7 @@ const alertIn = (root: Element) => root.querySelector('[role="alert"]')?.textCon
 describe("Settings", () => {
   test("shows the settings sections and reads each list", async () => {
     await render();
-    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Interruptions", "Wall displays"]);
+    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Portfolio", "Interruptions", "Wall displays"]);
     expect(client.calls.map((c) => c.name).sort()).toEqual(["interruptions.list", "settings.calendars", "settings.unimportant", "settings.vips", "settings.vips"]);
   });
 
@@ -340,7 +340,7 @@ describe("the account menu", () => {
     expect(views?.textContent).not.toContain("Settings");
     await press(button("Account"));
     await press(button("Settings"));
-    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Interruptions", "Wall displays"]);
+    expect(Array.from(dom.container.querySelectorAll("h2")).map((h) => h.textContent)).toEqual(["VIPs", "Unimportant senders", "Calendars", "Portfolio", "Interruptions", "Wall displays"]);
     expect(client.calls.map((c) => c.name)).toEqual(expect.arrayContaining(["settings.vips", "settings.unimportant", "settings.calendars"]));
     expect(dom.container.querySelector(".wrap-body")?.hasAttribute("hidden")).toBe(true);
     await press(button("Back"));
