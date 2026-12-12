@@ -51,7 +51,7 @@ function RunBranch({ node: { run, children }, inspection }: { node: RunNode; ins
       {inspection.pinButton(run)}
     </div>
     <Placement inspect item={inspection.placements?.matched.get(run.id)} />
-    {expanded && <RunDetails inspect run={run} observedAt={snapshot.observedAt} />}
+    {expanded && <RunDetails run={run} observedAt={snapshot.observedAt} />}
     <RunProgress run={run} ready={snapshot.sources.some(row => row.source === run.source && row.state === "ready")} />
     {expanded && children.length > 0 && <RunTree nodes={children} inspection={inspection} />}
   </li>;

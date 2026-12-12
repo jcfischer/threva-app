@@ -1,139 +1,162 @@
-import { emptyPlacement } from "../test/fixtures/wall-placement";
+import assert from "node:assert/strict";
+import type { WebSocketRoute } from "playwright-core";
+import { studio, view } from "../test/fixtures/desk";
+import { wallDay } from "../test/fixtures/wall-now";
+import { operational } from "../test/fixtures/wall-snapshot";
+import { readyEmptySnapshot } from "../test/fixtures/wall-live-work";
 import type { Journey } from "./verify-ui-lib";
-import { POLL_MS } from "../src/ui/queue/use-desk";
-import { item, studio, thread, view } from "../test/fixtures/desk";
-import { decisionSnapshot } from "../test/fixtures/wall-live-work";
-import { FIRST_CHOICE, LONG_CHOICE, wallDay } from "../test/fixtures/wall-now";
 
-const initial = { id: "invite", choice: FIRST_CHOICE, question: "Which room?", meeting: "Planning" };
-const updated = {
-  id: "review", choice: LONG_CHOICE,
-  question: "Which organizers can confirm the accessibility arrangements before the workshop invitations go out?",
-  meeting: "Review the workshop schedule and confirm the final room assignments with the organizers",
-};
-const recovered = { id: "invite", choice: FIRST_CHOICE, question: "Approve the invitations?", meeting: "Room tour" };
+const origin = "http://wall-12345.localhost:12345";
+const dayOrigin = "http://day.invalid";
+const path = "/api/desk/wall/v1/";
+const headers = { "X-Desk-Api-Version": "2.6.0" };
 
-function titleFitsPanel(element: Element): boolean {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const lines = [...range.getClientRects()];
-  if (new Set(lines.map(line => line.top)).size < 2) return false;
-  for (let box: Element | null = element; box; box = box.parentElement) {
-    const bounds = box.getBoundingClientRect();
-    if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
-      lines.some(line => line.top < bounds.top - 1 || line.bottom > bounds.bottom + 1 ||
-        line.left < bounds.left - 1 || line.right > bounds.right + 1)) return false;
-    if (box.matches(".wall-panel")) return true;
-  }
-  return false;
+function sample(at: number) {
+  const snapshot = operational();
+  const op = snapshot.operational;
+  op.needsYou = ["Approve invitations", "Review the schedule", "Choose a venue", "Check room availability"]
+    .map((title, i) => ({ id: `decision-${i}`, kind: "decision", title }));
+  const task = { id: "task", title: "Prepare the design review", context: ["Studio", "Design"], dueDate: "2027-01-12" };
+  op.now = { ...task, selection: "manual" };
+  op.comingUp = ["Planning", "Service review", "Design discussion"].map((title, i) => ({
+    id: `meeting-${i}`, kind: "meeting", title, start: at + i * 3600000, end: at + i * 3600000 + 1800000,
+  }));
+  op.comingUp.push({ ...task, kind: "todo" });
+  return snapshot;
 }
 
 export const wallAcceptance: Journey = async (day, shot) => {
   const context = day.context();
-  const at = await day.evaluate(() => new Date().setHours(10, 0, 0, 0));
+  const at = Date.UTC(2026, 11, 12, 10);
   await day.clock.install({ time: at });
-  let sample = initial;
-  let failed = false;
-  await context.route("**/api/desk", route => route.fulfill({ json: view({
-    items: sample === updated ? [item({
-      key: "urgent", kind: "mail", title: "Synthetic urgent mail",
-      interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } },
-    })] : [],
-    today: [{ key: "session", kind: "meeting", title: sample.meeting, at: at + 300_000, end: at + 2_100_000 }],
-  }) }));
-  await context.route("**/api/desk/studio", route => failed && route.request().frame().page() !== day
-    ? route.abort("failed")
-    : route.fulfill({ json: studio({ ...thread("workshop", true), question: sample.question }) }));
-  await context.route("**/api/desk/live-work", route => route.fulfill({ json: decisionSnapshot }));
-  await context.route("**/api/desk/placement", route => route.fulfill({ json: emptyPlacement(at) }));
-  await context.route("**/api/desk/my-day", route => route.fulfill({
-    json: wallDay(at, { kind: "manual", id: sample.id }, sample === initial ? 1 : sample === updated ? 2 : 3),
-  }));
-  await day.reload();
-  const bar = day.getByRole("textbox", { name: "Capture, or ask", exact: true });
-  const draft = "Keep this unsent";
-  await bar.fill(draft);
-  const url = day.url();
-  await context.addInitScript(() => {
-    function FakeNotification() { document.documentElement.dataset.alerted = "yes"; }
-    Object.defineProperty(window, "Notification", { value: Object.assign(FakeNotification, { permission: "granted" }) });
+  let snapshot = sample(at);
+  let socket: WebSocketRoute | undefined;
+  let reads = 0;
+  let unsupported = false;
+  let revoked = false;
+  let bookmark = true;
+  let violations = 0;
+  const assets = new Map([["/", "wall.html"], ["/wall.js", "wall.js"], ["/wall.css", "wall.css"]]);
+  const dayApi = new Map<string, unknown>([
+    [path + "displays", { displays: [], origin }],
+    ["/api/desk/contract", { version: "2.6.0" }],
+    ["/api/desk", view()], ["/api/desk/studio", studio()],
+    ["/api/desk/my-day", wallDay(at, { kind: "automatic" })],
+  ]);
+  context.on("weberror", () => { violations++; });
+  await context.routeWebSocket("**/*", ws => {
+    if (ws.url() !== origin.replace("http:", "ws:") + path + "changes") violations++;
+    socket = ws;
+    ws.onMessage(() => { violations++; });
   });
-  const requests: string[] = [];
-  await context.route("**/api/**", route => {
+  await context.route("**/*", async route => {
     const request = route.request();
-    if (request.frame().page() !== day && request.method() !== "GET") return route.abort();
-    return route.fallback();
-  });
-  context.on("page", popup => {
-    popup.on("request", request => requests.push(request.method() + " " + new URL(request.url()).pathname));
-  });
-  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
-    sample = initial;
-    const [wall] = await Promise.all([
-      day.waitForEvent("popup"),
-      day.getByRole("link", { name: "Open Wall" }).press("Enter"),
-    ]);
-    const capture = (name: string) => shot(`${width}-${name}`, { fullPage: false }, wall);
-    const button = (name: string) => wall.getByRole("button", { name, exact: true });
-    const panels = async () => {
-      await wall.getByRole("region", { name: "Live work" }).getByText("Review layout", { exact: true }).waitFor({ timeout: 5000 });
-      for (const [name, text] of [["Needs you", sample.question], ["Now", sample.choice], ["Coming up", sample.meeting]]) {
-        const title = wall.getByRole("region", { name, exact: true }).getByText(text, { exact: true });
-        await title.waitFor({ timeout: 5000 });
-        if (sample !== updated) continue;
-        const fits = await title.evaluate(titleFitsPanel);
-        if (!fits) throw new Error(`${name} title did not wrap within its panel at ${width}.`);
+    const url = new URL(request.url());
+    if (bookmark && url.href === dayOrigin + "/?view=wall" && request.isNavigationRequest()) {
+      return route.fulfill({ path: "dist/ui/index.html" });
+    }
+    if (request.method() === "GET" && !url.search) {
+      if (url.origin === dayOrigin && request.frame().page() === day) {
+        if (url.pathname === "/") return route.fulfill({ path: "dist/ui/index.html" });
+        if (/^\/chunk-[\w-]+\.(js|css)$/.test(url.pathname)) return route.fulfill({ path: "dist/ui" + url.pathname });
+        if (!bookmark && dayApi.has(url.pathname)) return route.fulfill({ json: dayApi.get(url.pathname), headers });
       }
-    };
+      if (url.origin === origin) {
+        const asset = assets.get(url.pathname);
+        if (asset) return route.fulfill({ path: "dist/ui/" + asset });
+        if (url.pathname === path + "capabilities") {
+          if (revoked) return route.fulfill({ status: 401 });
+          return route.fulfill({ headers, json: { version: unsupported ? 2 : 1 } });
+        }
+        if (!unsupported && url.pathname === path + "snapshot") {
+          reads++;
+          const observedAt = await request.frame().page().evaluate(() => Date.now());
+          return route.fulfill({ headers, json: { ...snapshot, observedAt, expiresAt: observedAt + 30000 } });
+        }
+      }
+    }
+    violations++;
+    return route.abort();
+  });
+  await day.goto(dayOrigin + "/?view=wall");
+  await day.getByRole("alert").waitFor();
+  assert.equal(violations, 0);
+  bookmark = false;
+  await day.goto(dayOrigin);
+  const bar = day.locator(".bar1 input");
+  await bar.fill("Synthetic draft");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    snapshot = sample(at);
+    unsupported = false;
+    const ready = day.waitForEvent("popup");
+    await day.locator("a.open-wall").press("Enter");
+    const wall = await ready;
+    wall.setDefaultTimeout(5000);
     try {
       await wall.setViewportSize({ width, height });
-      if (new URL(wall.url()).search !== "?view=wall") throw new Error("Expected the Wall popup.");
-      await panels();
-      await button("Fullscreen").press("Enter");
-      await button("Exit fullscreen").waitFor();
-      if (!await wall.getByRole("main").evaluate(element => document.fullscreenElement === element)) throw new Error("Fullscreen entry failed.");
-      await button("Exit fullscreen").press("Enter");
-      await button("Fullscreen").waitFor();
-      if (await wall.evaluate(() => !!document.fullscreenElement)) throw new Error("Fullscreen exit failed.");
-      sample = updated;
-      await wall.clock.fastForward(POLL_MS + 1000);
-      await panels();
-      if (await wall.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1 ||
-        document.documentElement.scrollWidth > innerWidth + 1)) {
-        throw new Error(`Long panel titles overflow at ${width}`);
+      const live = wall.locator(".wall-live");
+      await live.waitFor();
+      assert.equal(wall.url(), origin + "/");
+      assert(await wall.evaluate(() => window.opener === null && document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
+      await shot(`${width}-overview`, { fullPage: false }, wall);
+      for (const name of ["needs-you", "coming-up"]) {
+        const panel = wall.locator(`[data-panel="${name}"]`);
+        assert.equal(await panel.locator("li").count(), 3);
+        await panel.locator("button").press("Enter");
+        assert.equal(await panel.locator("li").count(), 4);
       }
-      await capture("updated");
-      failed = true;
-      await wall.clock.fastForward(POLL_MS + 1000);
-      await wall.locator('[data-wall-source="studio"][data-state="unavailable"]').waitFor();
-      await wall.locator('.wall-panel-note[data-state="partial"]').waitFor();
-      await capture("studio-offline");
-      const hiddenReads = requests.length;
+      for (const selector of [".wall-attention", ".wall-next-list", ".wall-next-row:last-child", "[data-panel=now]"]) {
+        const panel = wall.locator(selector);
+        await panel.locator("summary").first().press("Enter");
+        await panel.locator("details[open] p").first().waitFor();
+      }
+      await wall.locator(".live-criteria-toggle").first().press("Enter");
+      await wall.locator(".live-criteria").waitFor();
+      await wall.locator(".wall-live header button").press("Enter");
+      await wall.locator(".live-inspect").first().press("Enter");
+      await wall.locator(".live-tree .btn").first().press("Enter");
+      await wall.locator(".live-pin").waitFor();
+      await shot(`${width}-explore`, { fullPage: false }, wall);
+      await wall.getByRole("button", { name: "Fullscreen", exact: true }).press("Enter");
+      const exit = wall.getByText("Exit fullscreen");
+      await exit.waitFor();
+      const previous = reads;
       await wall.keyboard.press("p");
-      await button("Reveal").waitFor();
-      await context.setOffline(true);
-      await wall.waitForFunction(() => !navigator.onLine);
-      await wall.clock.fastForward(POLL_MS + 1000);
-      if (await wall.locator(".wall-panel").count()) throw new Error("Wall exposed data while offline.");
-      failed = false;
-      sample = recovered;
-      await context.setOffline(false);
-      await wall.waitForFunction(() => navigator.onLine);
-      await wall.clock.fastForward(POLL_MS + 1000);
-      if (await wall.locator(".wall-panel").count()) throw new Error("Wall exposed data before Reveal.");
-      if (requests.length !== hiddenReads) throw new Error("Hidden Wall kept polling.");
-      await capture("hidden");
-      await button("Reveal").press("Enter");
-      await panels();
-      await capture("recovered");
-      if (await wall.evaluate(() => document.documentElement.dataset.alerted)) throw new Error("Wall fired an alert.");
-      const selectedDay = day.getByRole("group", { name: "View" }).getByRole("button", { name: "Day", exact: true });
-      if (await selectedDay.getAttribute("aria-pressed") !== "true" || day.url() !== url || await bar.inputValue() !== draft) throw new Error("Day moved or lost its draft.");
+      await wall.locator(".wall-curtain").waitFor();
+      assert.equal(await wall.locator("section, details").count(), 0);
+      assert(await wall.evaluate(() => document.fullscreenElement !== null && localStorage.length === 0));
+      await shot(`${width}-hidden`, { fullPage: false }, wall);
+      await wall.keyboard.press("Enter");
+      await live.waitFor();
+      assert(reads > previous);
+      assert.equal(await wall.locator("details[open], .live-pin, .live-criteria").count(), 0);
+      await exit.press("Enter");
+      snapshot.operational.coverage.studio = "unavailable";
+      snapshot.operational.liveWork = readyEmptySnapshot;
+      socket?.send("changed");
+      await wall.getByText("Studio unavailable").waitFor();
+      await wall.locator('.live-coverage [data-state="idle"]').nth(4).waitFor();
+      await shot(`${width}-source-loss`, { fullPage: false }, wall);
+      snapshot = sample(at);
+      await wall.clock.runFor(15100);
+      await wall.locator(".live-spotlight").getByText("Review layout", { exact: true }).waitFor();
+      revoked = true;
+      const rejected = wall.waitForResponse(response => response.status() === 401 && response.url() === origin + path + "capabilities");
+      await socket?.close({ code: 1008 });
+      await rejected;
+      await wall.locator('#status[data-state="denied"]').waitFor();
+      assert.equal(await wall.locator("section").count(), 0);
+      revoked = false;
+      unsupported = true;
+      const before = reads;
+      await wall.reload();
+      await wall.locator('#status[data-state="upgrade"]').waitFor();
+      assert.equal(reads, before);
+      await shot(`${width}-upgrade`, { fullPage: false }, wall);
+      assert.equal(await bar.inputValue(), "Synthetic draft");
+      assert.equal(violations, 0);
     } finally {
       await wall.close();
     }
   }
-  await shot("day-draft");
-  console.log("Wall requests", requests);
-  if (!requests.length || requests.some(request => !request.startsWith("GET "))) throw new Error("Expected read-only Wall requests.");
 };

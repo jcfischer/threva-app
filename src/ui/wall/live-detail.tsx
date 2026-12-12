@@ -1,7 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useLivePreferences } from "./live-preferences";
-import { safeHref } from "@desk/safe-link";
-import { sessionTarget } from "@desk/live-work";
 import type { LiveWorkRun } from "@desk/types";
 import { useI18n } from "../i18n";
 
@@ -11,16 +9,13 @@ export function useRunTitle() {
   return (run: LiveWorkRun) => (detail === "minimal" ? undefined : run.title) ?? run.project ?? run.worker ?? t(`wall.live.${run.source}`);
 }
 
-export function RunDetails({ run, observedAt, inspect = false }: { run: LiveWorkRun; observedAt: number; inspect?: boolean }) {
+export function RunDetails({ run, observedAt }: { run: LiveWorkRun; observedAt: number }) {
   const { t } = useI18n();
   const detail = useLivePreferences().detail.value;
   const end = run.state === "completed" ? run.endedAt : observedAt;
   const elapsed = run.startedAt === undefined ? null : t("wall.live.elapsed", { count: Math.floor((end - run.startedAt) / 60_000) });
   const fields = [t(`wall.live.${run.source}`), run.worker, run.project];
   if (detail !== "minimal") fields.push(run.phase, elapsed ?? undefined);
-  const target = inspect && detail !== "minimal" && run.openSession && sessionTarget(run.openSession)
-    ? safeHref(new URL(run.openSession, window.location.origin).href) : undefined;
-
   return <div className="live-details">
     <p>{fields.filter(Boolean).join(" · ")}</p>
     {detail !== "minimal" && run.activity && <p>{run.activity}</p>}
@@ -31,7 +26,6 @@ export function RunDetails({ run, observedAt, inspect = false }: { run: LiveWork
       {run.pullRequest && <><dt>{t("wall.live.pr")}</dt><dd>#{run.pullRequest}</dd></>}
       {run.milestones?.length ? <><dt>{t("wall.live.milestones")}</dt><dd>{run.milestones.join(" · ")}</dd></> : null}
     </dl>}
-    {target && <a className="wall-link" href={target} target="_blank" rel="noopener noreferrer">{t("wall.live.open")}</a>}
   </div>;
 }
 

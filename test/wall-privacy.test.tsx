@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
-import type { Startup } from "@desk/startup";
+import { createMemoryClient } from "@desk/memory-client";
 import { App } from "../src/ui/app";
 import { createI18n } from "../src/ui/i18n";
 import { Wall } from "../src/ui/wall/view";
@@ -27,8 +26,8 @@ const click = async (element: HTMLElement) => { await act(async () => element.cl
 const key = async (options: KeyboardEventInit = {}) => {
   await act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p", ...options })));
 };
-const open = async (client: MemoryClient) => {
-  await act(async () => dom.root.render(<App client={client} />));
+const open = async () => {
+  await act(async () => dom.root.render(<Wall />));
 };
 
 function expectCurtain() {
@@ -40,9 +39,7 @@ function expectCurtain() {
 }
 
 test("Wall's shortcut removes all content, moves focus, and keeps the fullscreen root", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  await open(client);
+  await open();
   const surface = dom.container.querySelector("main");
   const hide = button(t("wall.privacy.hide"));
   expect(hide.getAttribute("aria-keyshortcuts")).toBe("P");
@@ -72,41 +69,14 @@ test("Wall's shortcut removes all content, moves focus, and keeps the fullscreen
   expectCurtain();
 });
 
-test("a remounted Wall stays hidden through a failed startup and recovery", async () => {
-  const online = createMemoryClient();
-  seededApp(online);
-  await open(online);
-  await click(button(t("wall.privacy.hide")));
-  await act(async () => dom.root.render(null));
-
-  const offline = createMemoryClient();
-  offline.seed("contract", { ok: false, message: null, status: 0 });
-  await open(offline);
-  expectCurtain();
-  expect(document.activeElement).toBe(button(t("wall.privacy.reveal")));
-  await open(online);
-  expectCurtain();
-  await click(button(t("wall.privacy.reveal")));
-  expect(document.activeElement).toBe(button(t("wall.privacy.hide")));
-  expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
-  await act(async () => dom.root.render(null));
-  await open(online);
-  expect(dom.container.querySelector("header")).toBeTruthy();
-});
-
-test("Wall keeps the curtain up when startup refuses the API version", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  await open(client);
+test("a remounted Wall stays hidden until explicitly revealed", async () => {
+  await open();
   await key();
-  const incompatible = createMemoryClient();
-  incompatible.seed("contract", { ok: true, data: { version: "1.15.0" } });
-  await open(incompatible);
+  await act(async () => dom.root.render(null));
+  await open();
   expectCurtain();
   await click(button(t("wall.privacy.reveal")));
-  expect(dom.container.querySelector("[role=alert]")?.textContent).toBe(t("startup.version", { built: "2", found: "1.15.0" }));
-  expect(dom.container.querySelector("section")).toBeNull();
-  expect(document.activeElement).toBe(button(t("wall.privacy.hide")));
+  expect(dom.container.querySelector("header")).toBeTruthy();
 });
 
 test("Wall hides without storage and holds that state during startup changes", async () => {
@@ -114,29 +84,16 @@ test("Wall hides without storage and holds that state during startup changes", a
     configurable: true,
     get: () => { throw new Error("Storage denied"); },
   });
-  const client = createMemoryClient();
-  seededApp(client);
-  const render = async (startup: Startup) => {
-    await act(async () => dom.root.render(<Wall client={client} startup={startup} />));
-  };
-  await render({ state: "checking" });
+  await open();
   expectCurtain();
   await click(button(t("wall.privacy.reveal")));
-  expect(dom.container.querySelector("[role=status]")?.textContent).toBe(t("wall.connection.checking"));
+  expect(dom.container.textContent).toContain(t("wall.privacy.storage"));
   await key();
-  expect(dom.container.querySelector("[role=status]")?.textContent).toBe(t("wall.privacy.storage"));
-  await render({ state: "failed", message: "Synthetic connection failure" });
   expectCurtain();
-  await render({ state: "ready" });
-  expectCurtain();
-  await click(button(t("wall.privacy.reveal")));
-  expect(dom.container.querySelector('[data-wall-source="desk"]')?.getAttribute("data-state")).toBe("ready");
 });
 
 test("Reveal warns when the browser cannot forget the hidden preference", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  await open(client);
+  await open();
   await key();
   expectCurtain();
   Object.defineProperty(window, "sessionStorage", {
@@ -153,7 +110,7 @@ test("typing p in Day leaves its card and draft intact", async () => {
   browser.happyDOM.setURL("http://localhost:8790/");
   const client = createMemoryClient();
   seededApp(client, { desk: view({ items: [item({ kind: "sensor", key: "planning", title: originalTitle })] }) });
-  await open(client);
+  await act(async () => dom.root.render(<App client={client} />));
   const field = dom.container.querySelector<HTMLInputElement>(".bar1 input")!;
   await inputText(field, "A draft");
   field.focus();

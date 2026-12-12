@@ -1,42 +1,36 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createMemoryClient, type MemoryClient, type ReplyOf } from "@desk/memory-client";
-import type { LiveWorkSnapshot, LiveWorkRun } from "@desk/types";
-import { App } from "../src/ui/app";
+import type { LiveWorkSnapshot } from "@desk/types";
+import { Wall } from "../src/ui/wall/view";
+import { feed, operational } from "./fixtures/wall-snapshot";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
-import { item, seededApp, view } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
-import { fakeClock } from "./fixtures/wall-clock";
 import { decisionSnapshot, readyEmptySnapshot, uncoveredSnapshot } from "./fixtures/wall-live-work";
 
 let dom: MountedDom;
-let client: MemoryClient;
-let clock: ReturnType<typeof fakeClock>;
+let client: ReturnType<typeof feed>;
 const panel = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
 const spotlight = () => panel(".live-spotlight").textContent;
 const click = async (selector: string) => { await act(async () => panel(selector).click()); };
-const seed = (data: LiveWorkSnapshot) => { client.seed("liveWork", { ok: true, data }); };
+const seed = (data: LiveWorkSnapshot) => { client.seed({ state: "ready", snapshot: operational(data) }); };
 const refresh = async (data: LiveWorkSnapshot) => {
   seed(data);
-  await act(async () => clock.advance(15_000));
+  await act(async () => client.refresh());
 };
 const render = async (locale: Locale = "en") => {
-  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><App client={client} /></I18nProvider>));
+  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><Wall watch={client.watch} /></I18nProvider>));
 };
 const [lead, child, wait, dormant, completed] = decisionSnapshot.runs;
 
 beforeEach(() => {
   dom = mountDom();
-  (window as unknown as HappyWindow).happyDOM.setURL("http://localhost/?view=wall");
-  clock = fakeClock(Date.now());
-  client = createMemoryClient();
-  seededApp(client, { desk: view({ items: [item({ key: "sample", title: "Original card", kind: "decision" })] }) });
+  (window as unknown as HappyWindow).happyDOM.setURL("http://wall-8790.localhost:8790/");
+  client = feed();
   seed(decisionSnapshot);
 });
 
 afterEach(async () => {
-  clock.restore();
   await dom.cleanup();
 });
 
@@ -58,31 +52,11 @@ test("Cortex chooses the spotlight and lane order, Operational shows released ac
   expect(panel(".live-coverage").textContent).toContain("Codex · Ready");
 });
 
-test("Needs you keeps card links, deduplicates exact entry and item keys, and shows unmatched principal waits inline", async () => {
-  const waiting = (overrides: Partial<Extract<LiveWorkRun, { state: "waiting" }>>): LiveWorkRun => ({
-    ...wait, state: "waiting", waitingOn: "principal", ...overrides,
-  });
-  seed({ ...readyEmptySnapshot, runs: [
-    waiting({ id: "entry", attentionKey: "i:sample" }),
-    waiting({ id: "raw", attentionKey: "sample" }),
-    waiting({ id: "other", waitingOn: "other", attentionKey: undefined }),
-    waiting({ id: "near", attentionKey: "sample2", activity: "Review options" }),
-    waiting({ id: "duplicate", attentionKey: "sample2" }),
-    waiting({ id: "unkeyed", attentionKey: undefined }),
-  ] });
-  await render();
-  expect(panel(".wall-attention a").textContent).toBe("Original card");
-  expect(panel(".wall-attention a").getAttribute("href")).toContain("key=i%3Asample");
-  expect(dom.container.querySelectorAll(".wall-attention details")).toHaveLength(2);
-  expect(panel(".wall-attention details").textContent).toContain("Review options");
-  expect(panel(".wall-attention").querySelectorAll("a")).toHaveLength(1);
-});
-
-test("pin follows its opaque ID through dormancy, completion, disappearance, hide and reveal until unpinned", async () => {
+test("pin follows its opaque ID through dormancy, completion, disappearance and clears on hide", async () => {
   await render();
   await click('[aria-label="Pin Check sizing"]');
-  expect(window.localStorage.length).toBe(1);
-  expect(window.localStorage.getItem("threva.wall.pin")).toBe("beta");
+  expect(window.localStorage.length).toBe(0);
+  expect(window.localStorage.getItem("threva.wall.pin")).toBeNull();
   expect(spotlight()).toContain("Check sizing");
   await refresh({ ...decisionSnapshot, runs: [lead, { ...dormant, id: "beta" }] });
   expect(spotlight()).toContain("Dormant");
@@ -95,68 +69,17 @@ test("pin follows its opaque ID through dormancy, completion, disappearance, hid
   expect(dom.container.querySelector("section")).toBeNull();
   seed(decisionSnapshot);
   await click(".wall-curtain button");
-  expect(spotlight()).toContain("Check sizing");
-  await click(".live-spotlight button");
   expect(window.localStorage.length).toBe(0);
   expect(spotlight()).toContain("Review layout");
 });
 
-test("older stacks leave existing cards accessible, with idle distinct from missing coverage", async () => {
-  client.seed("liveWork", { ok: false, message: null, status: 404 });
+test("idle is distinct from missing live coverage", async () => {
+  client.seed({ state: "ready", snapshot: operational(null) });
   await render("de");
   expect(panel(".wall-live").textContent).toContain("Nicht verfügbar");
-  expect(panel(".wall-attention a").textContent).toBe("Original card");
   await refresh(readyEmptySnapshot);
   expect(dom.container.querySelectorAll('.live-coverage [data-state="idle"]')).toHaveLength(5);
   await refresh(uncoveredSnapshot);
   expect(dom.container.querySelectorAll('.live-coverage [data-state="unavailable"]')).toHaveLength(5);
   expect(panel(".wall-live").textContent).not.toContain("Inaktiv");
 });
-
-test("hiding aborts a pending snapshot and ignores late results", async () => {
-  const pending = Promise.withResolvers<ReplyOf<"liveWork">>();
-  let signal: AbortSignal | undefined;
-  client.seed("liveWork", current => { signal = current; return pending.promise; });
-  await render();
-  expect(panel(".wall-live").textContent).toContain("Checking");
-  await click(".wall-fullscreen button");
-  expect(signal?.aborted).toBe(true);
-  await act(async () => {
-    pending.resolve({ ok: true, data: decisionSnapshot });
-    clock.advance(30_000);
-  });
-  expect(client.calls.filter(call => call.name === "liveWork")).toHaveLength(1);
-  expect(dom.container.textContent).not.toContain("Review layout");
-});
-
-test("Needs you reports partial coverage when only a live principal wait is available", async () => {
-  const offline = { ok: false, status: 503, message: null } as const;
-  client.seed("desk", offline);
-  client.seed("studio", offline);
-  await render();
-  expect(panel(".wall-attention summary").textContent).toBe("Choose a layout");
-  expect(panel('[aria-labelledby="wall-needs"] .wall-panel-note').getAttribute("data-state")).toBe("partial");
-});
-
-for (const locale of ["en", "de"] as const) {
-  test(`Needs you limits its empty message to checked sources while Live work loads, fails and recovers (${locale})`, async () => {
-    const { t } = createI18n(locale);
-    const needs = () => panel('[aria-labelledby="wall-needs"]').textContent;
-    seededApp(client);
-    const pending = Promise.withResolvers<ReplyOf<"liveWork">>();
-    client.seed("liveWork", () => pending.promise);
-    await render(locale);
-    expect(needs()).toContain(t("wall.attention.checking"));
-    await act(async () => { pending.resolve({ ok: true, data: decisionSnapshot }); });
-    expect(needs()).toContain("Choose a layout");
-    client.seed("liveWork", { ok: false, message: null, status: 503 });
-    await act(async () => clock.advance(15_000));
-    expect(needs()).not.toContain("Choose a layout");
-    expect(needs()).not.toContain(t("wall.attention.empty"));
-    expect(needs()).toContain(t("wall.attention.deskEmpty"));
-    await refresh({ ...readyEmptySnapshot, sources: decisionSnapshot.sources });
-    expect(needs()).toContain(t("wall.attention.deskEmpty"));
-    await refresh(readyEmptySnapshot);
-    expect(needs()).toContain(t("wall.attention.empty"));
-  });
-}

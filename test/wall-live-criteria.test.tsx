@@ -1,25 +1,22 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { liveWorkResult } from "@desk/live-work";
 import type { LiveWorkSnapshot } from "@desk/types";
-import { App } from "../src/ui/app";
+import { Wall } from "../src/ui/wall/view";
+import { feed, operational } from "./fixtures/wall-snapshot";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
-import { seededApp } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
-import { fakeClock } from "./fixtures/wall-clock";
 import { criteriaSnapshot, decisionSnapshot } from "./fixtures/wall-live-work";
 
 let dom: MountedDom;
-let client: MemoryClient;
-let clock: ReturnType<typeof fakeClock>;
+let client: ReturnType<typeof feed>;
 const [parent, child, failed] = criteriaSnapshot.runs;
 const find = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
 const click = async (selector: string) => { await act(async () => find(selector).click()); };
-const seed = (data: LiveWorkSnapshot) => { client.seed("liveWork", { ok: true, data }); };
+const seed = (data: LiveWorkSnapshot) => { client.seed({ state: "ready", snapshot: operational(data) }); };
 const render = async (locale: Locale = "en") => {
-  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><App client={client} /></I18nProvider>));
+  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><Wall watch={client.watch} /></I18nProvider>));
 };
 const detail = async (value: string) => {
   const select = find(".wall-live header select") as HTMLSelectElement;
@@ -35,15 +32,12 @@ const privateContent = /Browser test passed|Legacy layout|Child fits|Fits both d
 
 beforeEach(() => {
   dom = mountDom();
-  (window as unknown as HappyWindow).happyDOM.setURL("http://localhost/?view=wall");
-  clock = fakeClock(Date.now());
-  client = createMemoryClient();
-  seededApp(client);
+  (window as unknown as HappyWindow).happyDOM.setURL("http://wall-8790.localhost:8790/");
+  client = feed();
   seed(criteriaSnapshot);
 });
 
 afterEach(async () => {
-  clock.restore();
   await dom.cleanup();
 });
 
@@ -127,12 +121,12 @@ test("source loss and hide remove released content and recovery requires another
   };
   await click('.live-spotlight .btn');
   seed(unavailable);
-  await act(async () => clock.advance(15_000));
+  await act(async () => client.refresh());
   expect(dom.container.innerHTML).not.toMatch(privateContent);
   expect(find(".live-spotlight > .live-progress button")).toBeNull();
   expect(find(parentBar).getAttribute("aria-valuemax")).toBe("4");
   seed(decisionSnapshot);
-  await act(async () => clock.advance(15_000));
+  await act(async () => client.refresh());
   expect(dom.container.innerHTML).not.toMatch(privateContent);
   await click(toggle);
   expect(find(".live-criteria").textContent).toContain("Browser test passed");

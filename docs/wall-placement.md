@@ -13,13 +13,15 @@ Choose **Explore live work** to inspect the decision. A named target was request
 
 Capacity age comes from the measurement. A reservation has a separate status. The budget covers the project period, so it cannot tell you the cost of a job. An expired sample cannot establish current availability or spend. Ranger can withhold machine aliases and resource details.
 
-Wall reads the [Desk placement resource](https://github.com/the-metafactory/cortex/blob/v6.48.0/docs/desk/placement.md) on the same origin as Live work. Cortex v6.48.0 publishes both under Desk API 2.4.0. Wall can still read Live work v1 when placement is unavailable, including on v6.46.0. On v6.38.0 the three upper panels remain available.
+Cortex includes authorized placement and Live work in one display snapshot. Placement can be unavailable while the other panels remain usable. An older server without Wall support requires an upgrade.
 
 Press **P** before sharing the screen. **Reveal** fetches current readings. Wall keeps work evidence out of browser storage and URLs.
 
 ## Browser evidence
 
-Run `bun run build` and then `bun scripts/verify-wall-placement.ts /path/to/output` with Playwright Chromium installed. The journey serves the candidate assets with synthetic Desk responses, checks visibility and storage, switches detail levels and exercises Hide and Reveal. The disconnected example includes an expired budget and an expired capacity decision. The [Live work compatibility journey](wall-live.md) checks older servers separately.
+Run `bun run build` and then `bun scripts/verify-wall-placement.ts /path/to/output` with Playwright Chromium installed. The journey serves the candidate assets with synthetic Wall snapshots, checks visibility and storage, switches detail levels and exercises Hide and Reveal. The disconnected example includes an expired budget and an expired capacity decision. The [Live work compatibility journey](wall-live.md) checks older servers separately.
+
+Historical placement examples before the migration to display snapshots
 
 | Scenario | English 1280 | English 1920 | German 1280 | German 1920 |
 | --- | --- | --- | --- | --- |

@@ -1,18 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
-import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { LiveWorkSnapshot } from "@desk/types";
 import { LivePreferences } from "../src/ui/wall/live-preferences";
 import { LiveExplorer } from "../src/ui/wall/live-explorer";
-import { App } from "../src/ui/app";
+import { Wall } from "../src/ui/wall/view";
+import { feed, operational } from "./fixtures/wall-snapshot";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
-import { seededApp } from "./fixtures/desk";
 import { mountDom, type MountedDom } from "./fixtures/dom";
-import { fakeClock } from "./fixtures/wall-clock";
 import { decisionSnapshot, uncoveredSnapshot } from "./fixtures/wall-live-work";
 
-const url = "http://localhost:8790/?view=wall";
+const url = "http://wall-8790.localhost:8790/";
 const target = "/mc/?desk=conversation&conversation=00000000-1111-2222-3333-444444444444";
 const [parent, child, wait] = decisionSnapshot.runs;
 const fixture: LiveWorkSnapshot = {
@@ -29,8 +27,7 @@ const fixture: LiveWorkSnapshot = {
 };
 
 let dom: MountedDom;
-let client: MemoryClient;
-let clock: ReturnType<typeof fakeClock>;
+let client: ReturnType<typeof feed>;
 const find = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
 const all = (selector: string) => [...dom.container.querySelectorAll<HTMLElement>(selector)];
 const click = async (selector: string) => { await act(async () => find(selector).click()); };
@@ -46,21 +43,18 @@ const detail = (value: string) => choose(".wall-live header select", value);
 const grouping = (value: string) => choose(".live-filters select", value);
 const filter = (value: string) => choose(".live-filters label:last-child select", value);
 const render = async (locale: Locale = "en") => {
-  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><App client={client} /></I18nProvider>));
+  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><Wall watch={client.watch} /></I18nProvider>));
 };
-const seed = (data: LiveWorkSnapshot) => { client.seed("liveWork", { ok: true, data }); };
+const seed = (data: LiveWorkSnapshot) => { client.seed({ state: "ready", snapshot: operational(data) }); };
 
 beforeEach(() => {
   dom = mountDom();
   (window as unknown as HappyWindow).happyDOM.setURL(url);
-  clock = fakeClock(Date.now());
-  client = createMemoryClient();
-  seededApp(client);
+  client = feed();
   seed(fixture);
 });
 
 afterEach(async () => {
-  clock.restore();
   await dom.cleanup();
 });
 
@@ -110,10 +104,7 @@ test("privacy levels apply to waits, aria labels, expanded runs and validated li
   await detail("operational");
   expect(find(".live-tree").textContent).toContain("Verify");
   expectNoRichFields();
-  const link = find(".live-tree a") as HTMLAnchorElement;
-  expect(link.href).toBe(window.location.origin + target);
-  expect(link.target).toBe("_blank");
-  expect(link.relList.contains("noopener")).toBe(true);
+  expect(find(".live-tree a")).toBeNull();
   await detail("rich");
   for (const label of richFields) {
     expect(find(".live-tree").textContent).toContain(label);
@@ -134,7 +125,7 @@ test("unsupported session destinations leave inline inspection usable", async ()
   expect(find(".live-explorer a")).toBeNull();
 });
 
-test("only detail, grouping and opaque pin persist across loss, P, reveal and return", async () => {
+test("only detail and grouping persist across loss, P, reveal and return", async () => {
   await render("de");
   await navigate();
   await grouping("session");
@@ -144,24 +135,24 @@ test("only detail, grouping and opaque pin persist across loss, P, reveal and re
   await click(".live-tree .live-tree .btn");
   expect(find(".live-pin").textContent).toContain("Check sizing");
   seed(uncoveredSnapshot);
-  await act(async () => clock.advance(15_000));
+  await act(async () => client.refresh());
   expect(find(".live-pin").textContent).toContain(createI18n("de").t("wall.live.missing"));
   expect(dom.container.innerHTML).not.toMatch(/Review layout|Check sizing|First child activity/);
   seed(fixture);
-  await act(async () => clock.advance(15_000));
+  await act(async () => client.refresh());
   await click(".live-inspect");
   await act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p" })));
   expect(find(".wall-live")).toBeNull();
   expect(dom.container.innerHTML).not.toMatch(/Review layout|Check sizing|conversation=/);
-  expect(window.localStorage.length).toBe(3);
-  expect(window.localStorage.getItem("threva.wall.pin")).toBe("beta");
+  expect(window.localStorage.length).toBe(2);
+  expect(window.localStorage.getItem("threva.wall.pin")).toBeNull();
   expect(window.localStorage.getItem("threva.wall.detail")).toBe("rich");
   expect(window.localStorage.getItem("threva.wall.group")).toBe("session");
   await click(".wall-curtain button");
   await navigate();
   expect(all(".live-group")).toHaveLength(3);
   expect(all(".live-inspect[aria-expanded=true]")).toHaveLength(0);
-  await click(".live-pin button");
+  expect(find(".live-pin")).toBeNull();
   expect(window.localStorage.getItem("threva.wall.pin")).toBeNull();
   expect(window.location.href).toBe(url);
 });
@@ -183,7 +174,7 @@ test("filtering uses every run's project ID and promotes children whose parent i
   expect(find(".live-tree .live-tree")).toBeNull();
 });
 
-test("blocked storage cannot restore Rich or discard the selected pin or grouping on reveal", async () => {
+test("blocked storage cannot restore Rich or retain the selected pin on reveal", async () => {
   Object.defineProperty(window, "localStorage", {
     configurable: true,
     value: {
@@ -202,7 +193,7 @@ test("blocked storage cannot restore Rich or discard the selected pin or groupin
   expect(dom.container.innerHTML).not.toMatch(/Review layout|Proofreader|Choose a layout|Private wait/);
   expect(find(".wall-live").textContent).toContain(createI18n("en").t("wall.privacy.storage"));
   await navigate();
-  expect(find(".live-pin").textContent).toContain("Demo");
+  expect(find(".live-pin")).toBeNull();
   expect(find(".live-group > summary").textContent).toContain("Session");
 });
 

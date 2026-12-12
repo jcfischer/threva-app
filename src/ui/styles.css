@@ -665,3 +665,5 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .portfolio details>*+*,.portfolio form{margin-top:12px}
 .portfolio select{max-width:100%}
 .portfolio .settings-add label{min-width:min(100%,160px)}
+span.open-wall { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--dim) }
+span.open-wall small { max-width:28ch }

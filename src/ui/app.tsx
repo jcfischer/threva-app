@@ -21,7 +21,8 @@ import { browserNotifier, interruptionWatcher, type Notifier } from "./queue/not
 import { NotifyControl } from "./day/notify-control";
 import { AttentionItem } from "./wall/attention-item";
 import { WallDetail } from "./wall/detail";
-import { Wall } from "./wall/view";
+import { readDisplays } from "@desk/displays";
+import { safeHref, type SafeHref } from "@desk/safe-link";
 
 const VIEWS = ["day", "week", "everything", "conversations"] as const;
 type View = typeof VIEWS[number];
@@ -34,26 +35,63 @@ export function ViewSwitch({ view, onChange }: { view: View; onChange: (view: Vi
   </div>;
 }
 
+function OpenWall() {
+  const { t } = useI18n();
+  const [href, setHref] = useState<SafeHref | null>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => {
+      request.abort();
+      setHref(null);
+    }, 10000);
+    void readDisplays(request.signal).then(directory => {
+      window.clearTimeout(timeout);
+      if (!request.signal.aborted) setHref(safeHref(directory?.origin) ?? null);
+    });
+    return () => {
+      request.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [attempt]);
+  return href ? <a className="btn quiet open-wall" href={href} target="_blank" rel="noopener noreferrer">{t("wall.open")}</a>
+    : <span className="open-wall"><button className="btn quiet" disabled>{t("wall.open")}</button>
+      {href === null && <>
+        <small role="status">{t("wall.directory.unavailable")}</small>
+        <button type="button" className="btn quiet" onClick={() => {
+          setHref(undefined);
+          retry(n => n + 1);
+        }}>{t("wall.directory.retry")}</button>
+      </>}</span>;
+}
+
 export function Header({ onSettings }: { onSettings: () => void }) {
   const { t } = useI18n();
   return (
     <header>
       <h1>{t("app.title")}</h1>
       <p className="faint">{t("app.tagline")}</p>
-      <a className="btn quiet open-wall" href="?view=wall" target="_blank" rel="noopener">{t("wall.open")}</a>
+      <OpenWall />
       <AccountMenu onSettings={onSettings} />
     </header>
   );
 }
 
-export function App({ client, notifier: givenNotifier }: { client?: DeskClient; notifier?: Notifier }) {
+interface AppProps { client?: DeskClient; notifier?: Notifier }
+
+export function App(props: AppProps) {
+  const { t } = useI18n();
+  const params = typeof window === "undefined" ? null : new URLSearchParams(window.location.search);
+  if (params?.getAll("view").includes("wall")) {
+    return <main className="wrap"><h1>{t("wall.title")}</h1><p role="alert">{t("wall.dedicated")}</p></main>;
+  }
+  return <DayApp {...props} view={params?.get("view")} />;
+}
+
+function DayApp({ client, notifier: givenNotifier, view }: AppProps & { view?: string | null }) {
   const { t } = useI18n();
   const api = useMemo(() => client ?? createClient(), [client]);
   const startup = useStartup(api);
-  const view = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("view");
-  if (view === "wall") {
-    return <Wall client={api} startup={startup} />;
-  }
   if (startup.state === "refused") {
     return <main className="wrap"><p className="faint" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p></main>;
   }

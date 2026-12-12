@@ -1,15 +1,9 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DeskClient } from "@desk/client";
-import type { Startup } from "@desk/startup";
-import { useI18n } from "../i18n";
+import { watchWall, type WallSelection, type WallSnapshot, type WallState } from "@desk/wall";
+import { useI18n, type TextKey } from "../i18n";
+import { PairDisplay } from "./pair";
 import { LivePreferences } from "./live-preferences";
-import { LiveOverview } from "./live-overview";
-import { useLiveWork, usePlacement } from "./use-live-work";
-import { WallAttention } from "./attention";
-import { WallNext } from "./next";
-import { WallNow } from "./now";
-import { WallData } from "./data";
-import { useWallData, type WallReadings } from "./use-wall-data";
+import { OperationalPanel } from "./operational";
 
 const PRIVACY_KEY = "threva.wall.hidden";
 
@@ -48,7 +42,7 @@ function WallClock() {
   </div>;
 }
 
-export function Wall({ client, startup }: { client: DeskClient; startup: Startup }) {
+export function Wall({ watch = watchWall }: { watch?: typeof watchWall }) {
   const { t } = useI18n();
   const surface = useRef<HTMLElement>(null);
   const privacyControl = useRef<HTMLButtonElement>(null);
@@ -91,6 +85,7 @@ export function Wall({ client, startup }: { client: DeskClient; startup: Startup
   useEffect(() => {
     function hideWithKey(event: KeyboardEvent) {
       if (hidden || event.defaultPrevented || event.repeat || event.isComposing ||
+          (event.target instanceof window.HTMLInputElement && event.target.type === "password") ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "p") return;
       event.preventDefault();
       changePrivacy(true);
@@ -128,53 +123,77 @@ export function Wall({ client, startup }: { client: DeskClient; startup: Startup
         onKeyDown={preventRepeatedActivation}
         onClick={() => { changePrivacy(false); }}>{t("wall.privacy.reveal")}</button>
       {storageNotice}
-    </div> : startup.state === "refused" ? <div>
-      <p className="wall-status" role="alert">{t("startup.version", { built: startup.built, found: startup.found })}</p>
-      {hide}
-      {storageNotice}
-    </div> : startup.state === "ready" ? <WallContent client={client} controls={controls} />
-      : <WallLayout controls={controls} status={<p className="wall-status" data-state={startup.state} role="status">{t(`wall.connection.${startup.state}`)}</p>} />}
+    </div> : <WallContent watch={watch} controls={controls} />}
   </main></LivePreferences>;
 }
 
-function WallContent({ client, controls }: { client: DeskClient; controls: ReactNode }) {
-  const data = useWallData(client);
-  const live = useLiveWork(client);
-  const placement = usePlacement(client);
-  return <WallLayout placement={placement} live={live} controls={controls} status={<WallData data={data} />} data={data} />;
-}
+const messages = {
+  checking: "wall.connection.checking",
+  upgrade: "wall.connection.upgrade",
+  ready: "wall.connection.ready",
+  denied: "wall.connection.denied",
+  hidden: "wall.privacy.hidden",
+  unavailable: "wall.connection.failed",
+} satisfies Record<WallState["state"], TextKey>;
 
-function WallLayout({ controls, status, data, live, placement }: { placement?: ReturnType<typeof usePlacement>; live?: ReturnType<typeof useLiveWork>; controls: ReactNode; status: ReactNode; data?: WallReadings }) {
+function WallContent({ watch, controls }: { watch: typeof watchWall; controls: ReactNode }) {
   const { t } = useI18n();
-  const [exploring, setExploring] = useState(false);
+  const [selection, setSelection] = useState<WallSelection>({});
+  const [result, publish] = useState<WallState>({ state: "checking" });
+  const restart = () => { setSelection(current => ({ ...current })); };
+
+  useLayoutEffect(() => {
+    let stop: (() => void) | undefined;
+    function hide() {
+      stop?.();
+      stop = undefined;
+    }
+    function reveal() {
+      if (!document.hidden && !stop) stop = watch(selection, publish);
+    }
+    function visibility() {
+      if (document.hidden) hide();
+      else reveal();
+    }
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", reveal);
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", reveal);
+      document.removeEventListener("visibilitychange", visibility);
+      hide();
+    };
+  }, [selection, watch]);
+
+  const { state } = result;
+  const snapshot = result.state === "ready" ? result.snapshot : null;
   return <>
     <header className="wall-header">
       <div>
-        <h1>{t("wall.title")}</h1>
-        {!exploring && status}
+        <h1>{t("wall.title")}{snapshot && <small>{t(`display.${snapshot.audience}`)}</small>}</h1>
+        <p className="wall-status" id="status" role="status" data-state={state}>{t(messages[state])}</p>
       </div>
       <WallClock />
       {controls}
+      {(state === "ready" || state === "denied" || state === "unavailable") && <PairDisplay onPaired={restart} />}
     </header>
-    {!exploring && <WallPanels data={data} live={live} />}
-    {data && <LiveOverview placement={placement} snapshot={live} exploring={exploring} navigate={setExploring} />}
+    {snapshot && <WallPresentation key={snapshot.audience} snapshot={snapshot} />}
   </>;
 }
 
-function WallPanels({ data, live }: { data?: WallReadings; live?: ReturnType<typeof useLiveWork> }) {
+export function WallPresentation({ snapshot }: { snapshot: WallSnapshot }) {
   const { t } = useI18n();
-  return <div className="wall-panels">
-    <section className="wall-panel" aria-labelledby="wall-needs">
-      <h2 id="wall-needs">{t("wall.panel.needs")}</h2>
-      {data && <WallAttention data={data} live={live} />}
-    </section>
-    <section className="wall-panel" aria-labelledby="wall-now">
-      <h2 id="wall-now">{t("wall.panel.now")}</h2>
-      {data && <WallNow myDay={data.myDay} />}
-    </section>
-    <section className="wall-panel" aria-labelledby="wall-next">
-      <h2 id="wall-next">{t("wall.panel.next")}</h2>
-      {data && <WallNext desk={data.desk} />}
-    </section>
+  const [exploring, setExploring] = useState(false);
+  const expanded = exploring && snapshot.panels.some(panel => panel.id === "live-work");
+  const panels = snapshot.panels.filter(({ id }) =>
+    id === "live-work" || (!expanded && (id === "needs-you" || id === "now" || id === "coming-up")));
+  return <div className="wall-grid" data-exploring={expanded}>
+    {panels.map(({ id, x, y, w, h }) => <div className="wall-slot" key={id} data-panel={id}
+      style={expanded ? undefined : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}>
+      <OperationalPanel id={id} snapshot={snapshot} exploring={expanded} navigate={setExploring} />
+    </div>)}
+    {!panels.length && <p className="wall-neutral">{t("wall.neutral")}</p>}
   </div>;
 }

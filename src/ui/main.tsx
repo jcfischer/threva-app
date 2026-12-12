@@ -1,7 +1,9 @@
 import { createRoot } from "react-dom/client";
+import { retirePin } from "./wall/live-preferences";
 import { App } from "./app";
 import { createI18n, I18nProvider, pickLocale } from "./i18n";
 
+retirePin();
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element in index.html.");
 
