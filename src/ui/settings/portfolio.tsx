@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Hierarchy } from "../portfolio/hierarchy";
 import { newRequestId } from "@desk/request-id";
 import { portfolioClient, type Catalog, type Change, type Entry, type Observation, type ReviewSchedule } from "@desk/portfolio";
 import { useI18n, type TextKey } from "../i18n";
@@ -234,6 +235,8 @@ type Selection = { mode: "first" } | { mode: "create" } | { mode: "record"; id: 
 export function Portfolio({ client = live, workspace = false }: { client?: typeof live; workspace?: boolean }) {
   const l = useLabel();
   const [data, setData] = useState<Catalog>();
+  const { t } = useI18n();
+  const [showTree, setTree] = useState(false);
   const initial: Selection = workspace ? { mode: "first" } : { mode: "create" };
   const [selection, choose] = useState<Selection>(initial);
   const select = (id: string) => { choose({ mode: "record", id }); };
@@ -263,9 +266,18 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
       setStatus(result.status === 409 ? "conflict" : result.status === 400 ? "invalid" : "error");
       return false;
     }
+    if (change && data?.portfolio) {
+      const fresh = await client.read();
+      if (!fresh.ok) {
+        setData(undefined);
+        choose(initial);
+        setStatus("error");
+        return false;
+      }
+      setData(fresh.data);
+    } else setData(result.data);
     if (!change) reload(n => n + 1);
     if (change?.op === "project") select(change.project.id);
-    setData(result.data);
     setStatus(change ? "saved" : undefined);
     return true;
   }
@@ -273,20 +285,50 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
   const records = data?.records.filter(row => projectsReady || row.kind !== "project") ?? [];
   const entry = selection.mode === "record" ? records.find(row => row.id === selection.id) :
     selection.mode === "first" ? records[0] : undefined;
-  const creating = projectsReady && (selection.mode === "create" || (!workspace && !entry));
+  const portfolio = data?.portfolio;
+  const tree = workspace && showTree && portfolio?.status === "ready";
+  const canCreate = projectsReady && !portfolio?.editor;
+  const creating = canCreate && (selection.mode === "create" || (!workspace && !entry));
   return <section className="settings-section portfolio">
     <div className="portfolio-head"><h2>{l("title")}</h2>
-    {workspace && projectsReady && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
+    {workspace && portfolio?.status === "ready" && <div className="seg">
+      <button type="button" disabled={busy} aria-pressed={!tree} onClick={() => { setTree(false); }}>{t("hierarchy.record")}</button>
+      <button type="button" disabled={busy} aria-pressed={tree} onClick={() => { setTree(true); }}>{t("hierarchy.hierarchy")}</button>
+    </div>}
+    {workspace && canCreate && !tree && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
     <button className="btn quiet" type="button" disabled={busy} onClick={() => { void run(); }}>{l(data || status ? "reload" : "load")}</button></div>
     {status && <p role={busy || status === "saved" ? "status" : "alert"}>{l(status)}</p>}
     {data && <fieldset disabled={busy} key={load}>
       {!projectsReady && <p role="alert">{l("project")} · {l("unavailable")}</p>}
       {data.coverage.goals === "unavailable" && <p role="alert">{l("goal")} · {l("unavailable")}</p>}
       {data.coverage.missions === "unavailable" && <p role="alert">{l("mission")} · {l("unavailable")}</p>}
+      {workspace && portfolio?.status === "unavailable" && <p role="status">{t("hierarchy.unavailable")}</p>}
+      {tree ? <Hierarchy projects={portfolio.projects}
+        editor={portfolio.editor} records={records} saving={busy}
+        inspect={id => { select(id); setTree(false); }} submit={async project => {
+          if (busy || !portfolio.editor) return false;
+          setStatus("busy");
+          const result = await client.submitProject({
+            confirmed: true, expectedRevision: portfolio.editor.revision, project,
+            ...(portfolio.editor.requiresUpgrade === 1 ? { upgradeFrom: 1 as const } : {}),
+          }, newRequestId());
+          if (!result.ok) {
+            if (result.status === 400) { setStatus("invalid"); return false; }
+            setData(undefined);
+            choose(initial);
+            setStatus(result.status === 409 ? "conflict" : "error");
+            return false;
+          }
+          const fresh = await client.read();
+          const valid = fresh.ok && fresh.data.portfolio?.status === "ready";
+          setData(valid ? fresh.data : undefined);
+          setStatus(valid ? "saved" : "error");
+          return valid;
+        }} /> : <>
       <div className={workspace ? "portfolio-grid" : undefined}>
       {workspace ? <Navigator records={records} selected={entry?.id ?? ""} select={select} projectsReady={projectsReady} /> :
       <label>{l("record")}<select name="record" value={entry?.id ?? ""} onChange={e => { if (e.target.value) select(e.target.value); else choose({ mode: "create" }); }}>
-        <option value="" disabled={!projectsReady}>{l(projectsReady ? "create" : "choose")}</option>
+        <option value="" disabled={!canCreate}>{l(canCreate ? "create" : "choose")}</option>
         {records.map(row => <option key={row.id} value={row.id}>{row.id} · {row.title}</option>)}
       </select></label>}
       <div className="portfolio-inspector">
@@ -304,6 +346,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
         <button className="btn quiet" key={row.id} type="button" onClick={() => { void save({ op: "publish", id: row.id, share: [] }); }}>{l("revokeShare")} · {row.id}</button>)}
       {data.memberships.filter(row => !row.active).map(row =>
         <button className="btn quiet" key={row.id} type="button" onClick={() => { void save({ op: "publish-metric", id: row.id, goal: row.goal, share: [] }); }}>{l("revokeShare")} · {row.goal} · {row.id}</button>)}
+      </>}
     </fieldset>}
   </section>;
 }

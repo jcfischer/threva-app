@@ -13,6 +13,10 @@ export type Observation = Catalog["history"][number]["input"];
 export type Entry = Catalog["records"][number];
 export type ReviewSchedule = NonNullable<Catalog["reviewSchedules"]>[number];
 
+const projectPath = "/api/desk/portfolio/projects";
+type ProjectRoute = DeskApiRouteTypes[`POST ${typeof projectPath}`];
+export type ProjectSubmission = ProjectRoute["request"];
+export type HierarchyData = NonNullable<Catalog["portfolio"]>;
 const reviewHeaders = { "X-Desk-Wall-Reviews": "1" };
 const cadence = oneOf({ weekly: true, monthly: true, quarterly: true });
 
@@ -45,7 +49,33 @@ const ready = oneOf({ ready: true, unavailable: true });
 const review = shape<ReviewSchedule>({
   id, cadence, lastReview: optional(instant), nextReview: optional(date), once: optional(date), overdue: bool,
 });
+const revision = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const projectId = (value: unknown) => typeof value === "string" && /^P[A-Za-z0-9_-]{1,127}$/.test(value);
+const goalIds = arrayOf(value => typeof value === "string" && /^G[0-9]{1,127}$/.test(value));
+const weight = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+const strategicProject = shape<HierarchyData["projects"][number]>({
+  id: projectId, title: text, lifecycle: oneOf({ ...states, completed: true, archived: true }),
+  parent: v => v === null || projectId(v), contributesTo: arrayOf(projectId),
+  addGoals: goalIds, excludeGoals: goalIds, effectiveGoals: goalIds,
+  mode: optional(oneOf({ activity: true, equal: true, weighted: true })),
+  directWeight: optional(weight), weights: optional(v => object(v) && Object.entries(v).every(([key, n]) => projectId(key) && weight(n))),
+});
+const hierarchy = shape<HierarchyData>({
+  status: ready, projects: arrayOf(strategicProject),
+  editor: optional(shape({ revision, requiresUpgrade: optional(v => v === 1) })),
+});
+const receipt = shape<ProjectRoute["response"]>({
+  status: oneOf({ applied: true, replayed: true }),
+  receipt: shape({ requestId: id, projectId, previousRevision: revision, revision, appliedAt: instant }),
+});
+function validProjects(data: HierarchyData) {
+  if (data.status === "unavailable") return !data.editor && data.projects.length === 0;
+  const ids = new Set(data.projects.map(row => row.id));
+  return data.projects.length <= 1024 && ids.size === data.projects.length &&
+    data.projects.every(row => row.parent === null || ids.has(row.parent));
+}
 const catalog = shape<Catalog>({
+  portfolio: optional(v => hierarchy(v) && validProjects(v)),
   reviewSchedules: optional(arrayOf(review)),
   version: v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v),
   revision: time,
@@ -85,7 +115,22 @@ export function portfolioClient(send: Fetch) {
     return { ok: false, status: 0, message: null };
   }
   return {
-    read: () => request({ method: "GET", headers: reviewHeaders }),
+    read: () => request({ method: "GET", headers: { ...reviewHeaders, "X-Desk-Portfolio": "1" } }),
+    async submitProject(input: ProjectSubmission, requestId: RequestId): Promise<Result<ProjectRoute["response"]>> {
+      try {
+        const response = await send(projectPath, {
+          method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
+          headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
+        });
+        if (!response.ok) return { ok: false, status: response.status, message: null };
+        const data: unknown = await response.json();
+        if (receipt(data) && data.receipt.requestId === requestId && data.receipt.projectId === input.project.id &&
+          data.receipt.previousRevision === input.expectedRevision) return { ok: true, data };
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+      }
+      return { ok: false, status: 0, message: null };
+    },
     write: (edit: Edit, requestId: RequestId) => request({
       method: "POST", headers: { ...reviewHeaders, "content-type": "application/json", "X-Request-Id": requestId },
       body: JSON.stringify(edit),

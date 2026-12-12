@@ -387,3 +387,36 @@ test("an empty workspace offers explicit creation without a selection prompt", a
   expect(field("id")).toBeTruthy();
   expect(changes).toEqual([]);
 });
+
+test("the workspace rejects stale structural writes and clears the inspector before reloading", async () => {
+  let attempts = 0;
+  const browser = portfolioClient(async (path, init) => {
+    const headers = new Headers(init?.headers);
+    if (init?.method === "POST") {
+      expect(path).toBe("/api/desk/portfolio/projects");
+      if (typeof init.body !== "string") throw Error("Expected JSON");
+      const change = JSON.parse(init.body) as { expectedRevision: string; confirmed: boolean };
+      expect(change.expectedRevision).toBe("c".repeat(64));
+      expect(change.confirmed).toBe(true);
+      expect(headers.has("X-Request-Id")).toBe(true);
+      attempts++;
+      return new Response(null, { status: 409 });
+    }
+    expect(headers.get("X-Desk-Portfolio")).toBe("1");
+    return Response.json({ ...catalog, portfolio: { status: "ready", editor: { revision: "c".repeat(64) },
+      projects: [{ id: "P1", title: "Greenhouse", lifecycle: "active", parent: null,
+        contributesTo: [], addGoals: [], excludeGoals: [], effectiveGoals: [] }] } });
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Project tree");
+  await click("Edit project");
+  await click("Review changes");
+  expect(attempts).toBe(0);
+  await click("Confirm changes");
+  expect(attempts).toBe(1);
+  expect(dom.container.textContent).not.toContain("Greenhouse");
+  expect(dom.container.textContent).toContain("The catalog changed");
+  await click("Reload");
+  expect(dom.container.textContent).toContain("Greenhouse");
+  expect(attempts).toBe(1);
+});
