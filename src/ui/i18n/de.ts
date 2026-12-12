@@ -249,6 +249,7 @@ export const de: Messages = {
   "time.due": "Fällig {date}",
   "time.noDue": "Kein Fälligkeitsdatum",
   "source.open": "In {source} öffnen",
+  "source.openUnnamed": "Quelle öffnen",
   "source.dueSetIn": "Das Fälligkeitsdatum kommt aus {source}.",
   "source.noteSetIn": "Titel und Notiz kommen aus {source}. Ändere sie dort.",
 
