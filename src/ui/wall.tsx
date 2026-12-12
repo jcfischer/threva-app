@@ -1,7 +1,13 @@
 import { watchWall, type WallState } from "@desk/wall";
-import { createI18n, pickLocale, type TextKey } from "./i18n";
+import { createRoot } from "react-dom/client";
+import { PairDisplay } from "./wall/pair";
+import { I18nProvider, createI18n, pickLocale, type TextKey } from "./i18n";
 
-const { locale, t } = createI18n(pickLocale(navigator.language));
+const i18n = createI18n(pickLocale(navigator.language));
+const { locale, t } = i18n;
+const pair = document.getElementById("pair");
+if (!pair) throw new Error("Missing pairing area");
+const root = createRoot(pair);
 document.documentElement.lang = locale;
 const title = document.getElementById("title");
 const status = document.getElementById("status");
@@ -24,7 +30,12 @@ function hide() {
 }
 function reveal() {
   if (document.hidden || stop || !status) return;
-  stop = watchWall({}, result => { status.textContent = t(messages[result.state]); });
+  stop = watchWall({}, result => {
+    status.textContent = t(messages[result.state]);
+    root.render(["ready", "denied", "unavailable"].includes(result.state)
+      ? <I18nProvider value={i18n}><PairDisplay onPaired={() => { hide(); reveal(); }} /></I18nProvider>
+      : null);
+  });
 }
 window.addEventListener("pagehide", hide);
 window.addEventListener("pageshow", reveal);

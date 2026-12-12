@@ -1,3 +1,4 @@
+import { DisplaySettings } from "./displays";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DeskClient, Result } from "@desk/client";
 import type { CalendarChange, DeskCalendar, SenderRow } from "@desk/types";
@@ -165,6 +166,7 @@ export function SettingsView({ client, onChange }: { client: DeskClient; onChang
       <SenderSection list="unimportant" calls={{ read: () => s.unimportant(), add: (address, label) => s.addUnimportant(address, label), remove: (address) => s.removeUnimportant(address) }} onChange={onChange} />
       <CalendarSection client={client} onChange={onChange} />
       <InterruptionsSection key={vipEdits} client={client} onChange={onChange} />
+      <DisplaySettings />
     </div>
   );
 }

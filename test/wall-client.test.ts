@@ -169,14 +169,15 @@ test("abort-ignoring reads cannot restore content after cancellation, expiry, do
     change();
     if (event === "hide") stop();
     if (event === "expiry") d.advance(30000);
+    if (event === "policy") d.responses.push(async () => new Response(null, { status: 401 }));
     if (event === "policy" || event === "downgrade") socket.onclose?.({ code: 1008 } as CloseEvent);
-    if (event === "downgrade") d.advance(15000);
+    if (event === "policy" || event === "downgrade") expect(d.states.at(-1)).toEqual({ state: "denied" });
     await settle();
     expect(pending.aborted).toBe(true);
     deferred.resolve(json(personal()));
     await settle();
     expect(d.states.at(-1)).toEqual(event === "hide" ? { state: "hidden" } :
-      event === "downgrade" ? { state: "ready", snapshot: empty(start + 15000) } :
+      event === "downgrade" ? { state: "ready", snapshot: empty() } :
       { state: event === "expiry" ? "unavailable" : "denied" });
     stop();
   }
@@ -442,5 +443,30 @@ test("queued changes do not postpone the timeout of a stalled read", async () =>
   await settle();
   expect(d.states.at(-1)).toEqual({ state: "ready", snapshot: empty(start + 15000) });
   expect(d.calls).toHaveLength(4);
+  stop();
+});
+
+test("audience changes revalidate immediately and a denied handshake backs off", async () => {
+  const d = display(false);
+  const stop = watchWall({}, d.publish, d.env);
+  await settle();
+  d.sockets[0].socket.onopen?.(new Event("open"));
+  await settle();
+  d.sockets[0].socket.onclose?.({ code: 1008 } as CloseEvent);
+  expect(d.states.at(-1)).toEqual({ state: "denied" });
+  await settle();
+  d.responses.push(async () => json({ ...empty(), audience: "office" }));
+  d.sockets[1].socket.onopen?.(new Event("open"));
+  await settle();
+  expect(d.states.at(-1)).toEqual({ state: "ready", snapshot: { ...empty(), audience: "office" } });
+  d.sockets[1].socket.onclose?.({ code: 1008 } as CloseEvent);
+  await settle();
+  d.sockets[2].socket.onerror?.(new Event("error"));
+  await settle();
+  expect(d.states.at(-1)).toEqual({ state: "denied" });
+  expect(d.sockets).toHaveLength(3);
+  d.advance(15000);
+  await settle();
+  expect(d.sockets).toHaveLength(4);
   stop();
 });

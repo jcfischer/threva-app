@@ -10,3 +10,5 @@ body {
 }
 h1 { font-size: 2rem; }
 main { padding: 2rem; }
+.wall-pair summary { cursor: pointer; }
+.wall-pair input, .wall-pair button { margin: .5rem; padding: .5rem; font-size: 1rem; }
