@@ -72,7 +72,10 @@ function validProjects(data: HierarchyData) {
   if (data.status === "unavailable") return !data.editor && data.projects.length === 0;
   const ids = new Set(data.projects.map(row => row.id));
   return data.projects.length <= 1024 && ids.size === data.projects.length &&
-    data.projects.every(row => row.parent === null || ids.has(row.parent));
+    data.projects.every(row => {
+      const targets = row.parent === null ? row.contributesTo : [row.parent, ...row.contributesTo];
+      return targets.every(id => id !== row.id && ids.has(id)) && new Set(targets).size === targets.length;
+    });
 }
 const catalog = shape<Catalog>({
   portfolio: optional(v => hierarchy(v) && validProjects(v)),
@@ -88,6 +91,15 @@ const catalog = shape<Catalog>({
   history: arrayOf(shape({ id, input: v => object(v) && typeof v.type === "string" &&
     Object.hasOwn(inputs, v.type) && inputs[v.type as Observation["type"]](v) })),
 });
+
+function validProjectReferences({ portfolio, coverage, records }: Catalog) {
+  if (portfolio?.status !== "ready") return true;
+  if (coverage.goals !== "ready" || coverage.projects !== "ready") return false;
+  const goals = new Set(records.filter(row => row.kind === "goal").map(row => row.id));
+  const existing = new Set(records.map(row => row.id));
+  return portfolio.projects.every(row => !existing.has(row.id) &&
+    [...row.addGoals, ...row.excludeGoals, ...row.effectiveGoals].every(id => goals.has(id)));
+}
 
 function validSchedules({ reviewSchedules, records }: Catalog): boolean {
   if (!reviewSchedules) return true;
@@ -108,7 +120,7 @@ export function portfolioClient(send: Fetch) {
       const response = await send(path, { ...init, cache: "no-store", mode: "same-origin", redirect: "error" });
       if (!response.ok) return { ok: false, status: response.status, message: null };
       const data: unknown = await response.json();
-      if (catalog(data) && validSchedules(data)) return { ok: true, data };
+      if (catalog(data) && validSchedules(data) && validProjectReferences(data)) return { ok: true, data };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
     }

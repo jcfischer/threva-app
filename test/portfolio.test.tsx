@@ -420,3 +420,39 @@ test("the workspace rejects stale structural writes and clears the inspector bef
   expect(dom.container.textContent).toContain("Greenhouse");
   expect(attempts).toBe(1);
 });
+
+test("an unavailable strategic source offers setup guidance without falling back to a separate new project", async () => {
+  catalog.portfolio = { status: "unavailable", projects: [] };
+  catalog.records.unshift({ id: "P1", kind: "project", source: "threva", title: "Existing project", share: [], lifecycle: "draft" });
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).toContain("mc.desk.soma.projectEdits");
+  expect(dom.container.textContent).not.toContain("New project");
+  expect(dom.container.textContent).toContain("Save project");
+  expect(changes).toEqual([]);
+});
+
+test("a read-only strategic tree cannot create a parallel Desk project", async () => {
+  catalog.portfolio = { status: "ready", projects: [] };
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).not.toContain("New project");
+  await click("Project tree");
+  expect(dom.container.textContent).toContain("mc.desk.soma.projectEdits");
+  expect(changes).toEqual([]);
+});
+
+test("a malformed project response cannot present an editor with missing goals or dangling connections", async () => {
+  const project = { id: "P1", title: "Garden", lifecycle: "active", parent: null, contributesTo: [],
+    addGoals: [], excludeGoals: [], effectiveGoals: [] };
+  async function available(patch: object, coverage = catalog.coverage) {
+    const client = portfolioClient(async () => Response.json({
+      ...catalog, coverage, portfolio: { status: "ready", editor: { revision: "c".repeat(64) },
+        projects: [{ ...project, ...patch }] },
+    }));
+    return (await client.read()).ok;
+  }
+  expect(await available({})).toBe(true);
+  expect(await available({ excludeGoals: ["G3"] })).toBe(false);
+  expect(await available({ contributesTo: ["P2"] })).toBe(false);
+  expect(await available({ parent: "P1" })).toBe(false);
+  expect(await available({}, { ...catalog.coverage, goals: "unavailable" })).toBe(false);
+});

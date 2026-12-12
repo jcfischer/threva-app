@@ -63,6 +63,14 @@ To prove a UI change in a real browser, start a second stack with its own `THREV
 
 The sample budget topic includes a relation note to the offsite topic. Cortex leaves relation notes out of a thread's served notes, so no surface shows it; the desk's relation-follow machinery belonged to the note shape Cortex no longer serves and needs a new node against `GET /api/desk/studio/relations`. The `notes` journey reads the served open and kept notes and checks the margin, the page and the desk's notes rail against them. For a dev stack seeded before the served notes landed, use a fresh `THREVA_DEV_DIR` for verification.
 
+### Browse and edit strategic projects
+
+In **Day → Portfolio**, choose **Project tree**. Each project appears beneath its primary parent. The inspector also links to other projects it contributes to, projects contributing to it, effective goals and excluded goals. **Records** keeps existing Desk projects and goals available.
+
+The tree is private and read-only by default. Editing needs Soma 0.34.0 or later, a trusted catalog home and an absolute Soma binary in Cortex. Enable `mc.desk.soma.projectEdits` only on the personal stack that should accept confirmed changes. When no project file exists, confirm a first project from the tree to create one.
+
+To move a project, drag it onto a parent or choose **Edit project** and select its primary parent. Review the proposed change. Cancelling discards it. Upgrading a version 1 file requires separate consent. After a conflict or a lost response, reload the catalog and verify the current state before trying again. Structural edits leave Wall sharing and scheduling unchanged.
+
 ### Check a review schedule in Day
 
 Open **Account → Settings → Portfolio → Open portfolio**. Choose a record and open **Review schedule**. Cortex supplies the current cadence, UTC due date and overdue status. **Replace schedule** saves the selected cadence and optional one-off date. Clear the date to remove an override. **Record completed review now** consumes the one-off. Recording a measurement or personal assessment leaves it in place.

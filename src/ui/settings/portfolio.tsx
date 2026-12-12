@@ -287,7 +287,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
     selection.mode === "first" ? records[0] : undefined;
   const portfolio = data?.portfolio;
   const tree = workspace && showTree && portfolio?.status === "ready";
-  const canCreate = projectsReady && !portfolio?.editor;
+  const canCreate = projectsReady && !portfolio;
   const creating = canCreate && (selection.mode === "create" || (!workspace && !entry));
   return <section className="settings-section portfolio">
     <div className="portfolio-head"><h2>{l("title")}</h2>

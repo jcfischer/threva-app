@@ -83,7 +83,9 @@ function Connections({ row, projects, records, choose, inspect }: Pick<Props, "p
     ["parent", row.parent ? [row.parent] : []],
     ["more", row.contributesTo],
     ["sub", projects.filter(p => p.parent === row.id).map(p => p.id)],
+    ["contributors", projects.filter(p => p.contributesTo.includes(row.id)).map(p => p.id)],
     ["effective", row.effectiveGoals],
+    ["excluded", row.excludeGoals],
   ] as const;
   return <section aria-label={t("hierarchy.graph")} className="project-graph">
     <strong>{row.title}</strong>

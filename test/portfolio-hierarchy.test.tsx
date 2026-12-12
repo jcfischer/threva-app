@@ -73,3 +73,24 @@ test("a read-only hierarchy cannot start a move or edit", async () => {
   expect(dom.container.textContent).not.toContain("New strategic project");
   expect(dom.container.textContent).not.toContain("Edit project");
 });
+
+test("a shared project is reachable from its secondary target without duplicating the tree", async () => {
+  expect(dom.container.querySelectorAll(".project-row")).toHaveLength(3);
+  await click("P3 · Seeds");
+  expect(dom.container.querySelector(".project-graph strong")?.textContent).toBe("Seeds");
+  expect(dom.container.querySelector(".project-graph")?.textContent).toContain("Additional contributionsP1 · Garden");
+  expect(dom.container.querySelector(".project-graph")?.textContent).toContain("Excluded goals");
+  expect(writes).toEqual([]);
+});
+
+test("an excluded goal remains inspectable without appearing as effective", async () => {
+  const inspected: string[] = [];
+  const child = { ...projects[1], excludeGoals: ["G1"], effectiveGoals: [] };
+  await act(async () => { dom.root.render(<Hierarchy key="excluded" projects={[root, child]} records={records}
+    saving={false} inspect={id => { inspected.push(id); }} submit={async row => { writes.push(row); return true; }} />); });
+  await click("P2Trees");
+  expect(dom.container.querySelector(".project-graph")?.textContent).toContain("Effective goalsNoneExcluded goalsG1 · Harvest");
+  await click("G1 · Harvest");
+  expect(inspected).toEqual(["G1"]);
+  expect(writes).toEqual([]);
+});
