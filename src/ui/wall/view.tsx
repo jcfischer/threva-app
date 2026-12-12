@@ -5,6 +5,8 @@ import { PairDisplay } from "./pair";
 import { LivePreferences } from "./live-preferences";
 import { StrategyFilters } from "./strategy-filters";
 import { isStrategyPanel, StrategyPanel } from "./strategy";
+import { portfolio } from "./portfolio";
+import { modes, type Mode, PortfolioView, RelatedSessions } from "./portfolio-views";
 import { OperationalPanel } from "./operational";
 
 const PRIVACY_KEY = "threva.wall.hidden";
@@ -192,10 +194,56 @@ export function WallPresentation({ snapshot }: { snapshot: WallSnapshot }) {
   const [exploring, setExploring] = useState(false);
   const expanded = exploring && snapshot.panels.some(panel => panel.id === "live-work");
   const panels = snapshot.panels.filter(panel => !expanded || panel.id === "live-work");
-  return <div className="wall-grid" data-exploring={expanded}>
-    {panels.map(({ id, x, y, w, h }) => <div className="wall-slot" key={id} data-panel={id}
+  const [mode, setMode] = useState<Mode>("panels");
+  const [selection, select] = useState<string>();
+  const data = portfolio(snapshot, selection);
+  const { strategy } = snapshot;
+  const control = useRef<HTMLSelectElement>(null);
+  const refocus = useRef(false);
+  const focused = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const removed = focused.current && !focused.current.isConnected;
+    if (removed) focused.current = null;
+    if (refocus.current || (removed && document.activeElement === document.body)) control.current?.focus();
+    refocus.current = false;
+  });
+  if (selection && !data?.selected) select(undefined);
+  if (!data && mode !== "panels") setMode("panels");
+  function switchView(next: Mode) {
+    refocus.current = true;
+    setMode(next);
+  }
+  function choose(id?: string) {
+    if (!id) refocus.current = true;
+    select(id === selection ? undefined : id);
+  }
+  const interaction = data && { data, choose };
+  const tools = <div className="portfolio-tools">
+    <select ref={control} aria-label={t("wall.portfolio.view")} value={mode} onChange={event => {
+      const next = modes.find(item => item === event.currentTarget.value);
+      if (next) switchView(next);
+    }}>
+      {modes.map(item => <option key={item} value={item}>{t(`wall.portfolio.${item}`)}</option>)}
+    </select>
+    {data?.selected && <button className="btn" type="button" onClick={() => { choose(); }}>{t("wall.portfolio.clear")}</button>}
+  </div>;
+  const filtered = strategy && data?.selected
+    ? { ...strategy, records: data.records, work: data.work, exceptions: data.exceptions } : strategy;
+  const mapped = interaction && filtered && mode !== "panels"
+    ? <PortfolioView interaction={interaction} strategy={filtered} tools={tools} mode={mode} /> : null;
+  return <div className="wall-grid" data-exploring={expanded} onFocus={event => {
+    focused.current = event.target.closest(".strategy-panel") ? event.target : null;
+  }} onKeyDown={event => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (selection) choose();
+    else if (mapped) switchView("panels");
+  }}>
+    {mapped ?? panels.map(({ id, x, y, w, h }) => <div className="wall-slot" key={id} data-panel={id}
       style={expanded ? undefined : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}>
-      {isStrategyPanel(id) ? <StrategyPanel id={id} strategy={snapshot.strategy} />
+      {isStrategyPanel(id) ? <StrategyPanel id={id} strategy={filtered} interaction={interaction} tools={data?.first === id && tools}>
+        {id === "projects" && data?.selected && !panels.some(panel => panel.id === "live-work") && <RelatedSessions data={data} />}
+      </StrategyPanel>
+        : id === "live-work" && data?.selected && data.live !== undefined ? <section className="wall-panel strategy-panel"><RelatedSessions data={data} /></section>
         : <OperationalPanel id={id} snapshot={snapshot} exploring={expanded} navigate={setExploring} />}
     </div>)}
     {!panels.length && <p className="wall-neutral">{t("wall.neutral")}</p>}
