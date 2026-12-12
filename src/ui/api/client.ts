@@ -3,6 +3,7 @@ import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
 import { liveWorkResult } from "./live-work";
+import { subscribeLiveWork } from "./live-work-socket";
 export type { DeskSearchHit } from "@the-metafactory/cortex/desk-api";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; message: string | null; status: number; body?: unknown };
@@ -202,6 +203,7 @@ export interface DeskClient {
   search(query: string): Call<DeskSearchResponse>;
   desk(signal?: AbortSignal): Call<DeskView>;
   liveWork(signal?: AbortSignal): Call<LiveWorkSnapshot>;
+  subscribeLiveWork: typeof subscribeLiveWork;
   rules(): Call<MailRules>;
   queue: QueueCalls;
   mail: MailCalls;
@@ -232,6 +234,7 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
   return {
     search: (query) => read(`${PATHS.search}?${new URLSearchParams({ q: query, kinds: "desk-note,desk-item,studio-capture,studio-thread" })}`),
     desk,
+    subscribeLiveWork,
     liveWork: async (signal) => liveWorkResult(
       signal?.aborted ? { ok: false, message: null, status: 0 } : await call<unknown>(fetchImpl, PATHS.liveWork, { cache: "no-store", signal }),
       signal,
