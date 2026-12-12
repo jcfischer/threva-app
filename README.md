@@ -85,6 +85,16 @@ Open **Account → Settings → Portfolio → Open portfolio**. Choose a record 
 
 Day requests [effective schedules](https://github.com/the-metafactory/cortex/blob/v6.59.0/docs/desk-wall-catalog.md) with `X-Desk-Wall-Reviews: 1` on personal catalog reads and writes. Older responses show history only. A historical one-off never fills the replacement date. Display requests are unchanged.
 
+### Compare capacity with Balance
+
+Open **Portfolio → Balance & planning** on a stack with strategic editing enabled. The weekly area shares still use Balance completions. Draft a plan, choose a currency, and adjust targets, warnings, hard limits and protected time before previewing it. You can nest periods from mission through live work.
+
+A preview leaves the saved plan and scheduling unchanged. Review the comparison and confirm separately to save a private plan. Cost uses minor currency units. Attention is the latest outstanding demand for each work item. Unmeasured effort stays unknown.
+
+**How Ranger uses a plan** shows the time limit on the approved snapshot, the period setting each project's priority and any additional limits. Saving a plan does not activate enforcement.
+
+Run `bun scripts/verify-portfolio-planning.ts` with Chromium installed for a synthetic preview, cancellation, malformed response and saved-plan walkthrough.
+
 ### Check the isolated Wall connection
 
 The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.59.0/docs/wall-displays.md). The standalone display checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. The Wall listener is off by default. Enable it explicitly before pairing a display.

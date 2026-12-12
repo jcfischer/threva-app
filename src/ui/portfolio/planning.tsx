@@ -182,6 +182,14 @@ export function PortfolioPlanning({ portfolio }: Props) {
       {view.approved && view.actuals ? <AssessmentView balance={view.balance} portfolio={portfolio} plan={view.approved} facts={view.actuals} /> : <p>{t("planning.empty")}</p>}
       <details><summary>{t("planning.ranger")}</summary>
         <p>{t("planning.explain")}</p>
+        {view.handoff?.entries.map(({ preview, priority }) => {
+          const period = view.approved?.periods.find(row => row.id === preview.periodId);
+          const project = portfolio.projects.find(row => row.id === preview.projectId);
+          return period && <p key={JSON.stringify([preview.periodId, preview.projectId])}>
+            <b>{project?.title ?? preview.projectId}</b> · {t(`planning.${period.horizon}`)} · {t(priority ? "planning.priority" : "planning.limitOnly")}
+            {preview.protectedTime && <> · {t("planning.protected")}</>}
+          </p>;
+        })}
         <p>{view.handoff ? t("planning.evidence") + " " + new Date(view.handoff.expiresAt).toLocaleString(locale) : t("planning.noPreview")}</p>
       </details>
     </fieldset>}

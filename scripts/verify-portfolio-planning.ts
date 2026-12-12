@@ -26,6 +26,8 @@ try {
   const unexpected: string[] = [];
   let compares = 0;
   let invalid = false;
+  let savedFixture: PlanningView | undefined;
+  let showSaved = false;
   page.on("pageerror", error => unexpected.push(error.message));
   await page.route("**/*", async route => {
     const req = route.request();
@@ -37,7 +39,7 @@ try {
           case "/style": return route.fulfill({ contentType: "text/css", body: await Bun.file("src/ui/styles.css").text() });
           case "/app": return route.fulfill({ contentType: "text/javascript", body: await built.outputs[0].text() });
           case "/api/desk/wall/v1/catalog": return route.fulfill({ json: catalog });
-          case "/api/desk/portfolio/plan": return route.fulfill({ json: invalid ? { ...snapshot, enforcement: true } : snapshot });
+          case "/api/desk/portfolio/plan": return route.fulfill({ json: invalid ? { ...snapshot, enforcement: true } : showSaved ? savedFixture : snapshot });
         }
       }
       if (req.method() === "POST" && url.pathname === "/api/desk/portfolio/plan") {
@@ -55,6 +57,18 @@ try {
             rows: [{ periodId: period.id, projectId: "P1", actualBps: 10000, targetBps: 6000, driftBps: 4000, driftAlert: true, used,
               pressures: { humanMinutes: "hard", agentMinutes: "unknown", costMinor: "unknown", attentionMinutes: "unknown" } }],
           } };
+          const limit = { used: null, soft: 15, hard: 30 };
+          const approvalId = crypto.randomUUID();
+          const startAt = Date.now();
+          const endAt = startAt + 60000;
+          savedFixture = { ...snapshot, approved: scenario, actuals: preview.comparison,
+            approvals: [{ kind: "approve", requestId: approvalId, subject: scenario.policyId, at: startAt }],
+            handoff: { version: 1, observedAt: startAt, expiresAt: endAt, currency: "CHF",
+              entries: [{ startAt, endAt, priority: true, approvalId, workIds: [version], preview: {
+                version: 1, policyId: scenario.policyId, periodId: period.id, projectId: "P1",
+                targetBps: 6000, actualBps: 10000, protectedTime: false,
+                budgets: { humanMinutes: { ...limit, used: 20 }, agentMinutes: limit, attentionMinutes: limit, costMinor: limit },
+              } }] } };
           return route.fulfill({ json: preview });
         }
       }
@@ -89,6 +103,11 @@ try {
   await button("Balance & planning").click();
   await page.getByText("Completed 7").waitFor();
   await page.getByText("No plan approved yet.").waitFor();
+  showSaved = true;
+  await page.reload();
+  await button("Balance & planning").click();
+  await page.getByText("How Ranger uses a plan").click();
+  await page.getByText(/Sets priority/).waitFor();
   invalid = true;
   await page.reload();
   await button("Balance & planning").click();
