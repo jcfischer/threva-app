@@ -259,7 +259,7 @@ test("Wall renders localized status for pending, ready and unavailable sources",
     expect(status("studio")?.textContent).toBe("Studio wird geladen…");
     expect(status("myDay")?.getAttribute("data-state")).toBe("ready");
     expect(status("myDay")?.textContent).toBe("Mein Tag · Aktualisiert um 12:00");
-    expect(client.calls.map(call => call.name)).toEqual(["contract", "desk", "studio", "myDay"]);
+    expect(client.calls.map(call => call.name)).toEqual(["contract", "desk", "studio", "myDay", "liveWork"]);
     await act(async () => clock.advance(10_000));
     expect(status("studio")?.textContent).toBe("Studio nicht verfügbar");
   } finally {

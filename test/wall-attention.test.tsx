@@ -1,3 +1,4 @@
+import { readyEmptySnapshot } from "./fixtures/wall-live-work";
 import { expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import type { Window as HappyWindow } from "happy-dom";
@@ -18,6 +19,7 @@ function mountWall(desk = view(), topics = studio()) {
   browser.happyDOM.setURL("http://localhost/?view=wall");
   const client = createMemoryClient();
   seededApp(client, { desk });
+  client.seed("liveWork", { ok: true, data: readyEmptySnapshot });
   client.seed("studio", { ok: true, data: topics });
   const panel = () => dom.container.querySelector('section[aria-labelledby="wall-needs"]')!;
   return {

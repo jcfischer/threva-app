@@ -7,13 +7,13 @@ import { POLL_MS } from "../queue/use-desk";
 const READ_TIMEOUT_MS = 10_000;
 const CLOCK_MS = 1000;
 
-type Source<T> =
+export type Source<T> =
   | { status: "checking" | "unavailable"; data: null; lastSuccess: number | null }
   | { status: "ready"; data: T; lastSuccess: number };
 
 const CHECKING = { status: "checking", data: null, lastSuccess: null } as const;
 
-function pollSource<T>(
+export function pollSource<T>(
   read: (signal: AbortSignal) => Promise<Result<T>>,
   set: Dispatch<SetStateAction<Source<T>>>,
   current: (data: T) => boolean = () => true,

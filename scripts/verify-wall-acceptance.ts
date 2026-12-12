@@ -1,6 +1,7 @@
 import type { Journey } from "./verify-ui-lib";
 import { POLL_MS } from "../src/ui/queue/use-desk";
 import { item, studio, thread, view } from "../test/fixtures/desk";
+import { decisionSnapshot } from "../test/fixtures/wall-live-work";
 import { FIRST_CHOICE, LONG_CHOICE, wallDay } from "../test/fixtures/wall-now";
 
 const initial = { id: "invite", choice: FIRST_CHOICE, question: "Which room?", meeting: "Planning" };
@@ -42,6 +43,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
   await context.route("**/api/desk/studio", route => failed && route.request().frame().page() !== day
     ? route.abort("failed")
     : route.fulfill({ json: studio({ ...thread("workshop", true), question: sample.question }) }));
+  await context.route("**/api/desk/live-work", route => route.fulfill({ json: decisionSnapshot }));
   await context.route("**/api/desk/my-day", route => route.fulfill({
     json: wallDay(at, { kind: "manual", id: sample.id }, sample === initial ? 1 : sample === updated ? 2 : 3),
   }));
@@ -72,6 +74,7 @@ export const wallAcceptance: Journey = async (day, shot) => {
     const capture = (name: string) => shot(`${width}-${name}`, { fullPage: false }, wall);
     const button = (name: string) => wall.getByRole("button", { name, exact: true });
     const panels = async () => {
+      await wall.getByRole("region", { name: "Live work" }).getByText("Review layout", { exact: true }).waitFor({ timeout: 5000 });
       for (const [name, text] of [["Needs you", sample.question], ["Now", sample.choice], ["Coming up", sample.meeting]]) {
         const title = wall.getByRole("region", { name, exact: true }).getByText(text, { exact: true });
         await title.waitFor({ timeout: 5000 });
