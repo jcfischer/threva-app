@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { WallLink } from "./item-link";
-import { RunDetails } from "./live-overview";
+import { RunDetails, useRunTitle } from "./live-detail";
 import type { DeskView, LiveWorkSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
 import { entryTitle } from "../queue/around";
@@ -29,6 +29,7 @@ function attentionRows(entries: ReturnType<typeof attentionEntries>, live?: Live
 
 export function WallAttention({ data: { desk, studio }, live }: { data: WallReadings; live?: LiveWorkSnapshot | null }) {
   const { t } = useI18n();
+  const title = useRunTitle();
   const [expanded, setExpanded] = useState(false);
   const entries = attentionEntries(desk.data ?? EMPTY_DESK, studio.data, desk.lastSuccess ?? 0);
   const rows = attentionRows(entries, live);
@@ -46,7 +47,7 @@ export function WallAttention({ data: { desk, studio }, live }: { data: WallRead
         const { run, observedAt } = row;
         return <li key={`live:${run.id}`}>
           <details>
-            <summary>{run.title ?? run.project ?? run.worker ?? t(`wall.live.${run.source}`)}</summary>
+            <summary>{title(run)}</summary>
             <RunDetails run={run} observedAt={observedAt} />
           </details>
         </li>;
