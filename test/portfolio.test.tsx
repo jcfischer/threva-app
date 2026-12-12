@@ -358,3 +358,32 @@ test("UTC timestamps include the epoch but reject earlier observations", async (
   expect((await read("1970-01-01T00:00:00Z")).ok).toBe(true);
   expect((await read("1969-12-31T23:59:59Z")).ok).toBe(false);
 });
+
+test("workspace loads records, searches locally and opens the inspector before any write", async () => {
+  catalog.records[0].title = "Summer garden";
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.querySelectorAll(".portfolio-nav button")).toHaveLength(2);
+  expect(field("id")).toBeNull();
+  const search = field("filter");
+  await act(async () => {
+    search.value = "G2";
+    search.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  expect(dom.container.querySelectorAll(".portfolio-nav button")).toHaveLength(1);
+  await act(async () => { dom.container.querySelector<HTMLButtonElement>(".portfolio-nav button")!.click(); });
+  expect(dom.container.querySelector(".portfolio-inspector h3")?.textContent).toContain("G2");
+  await click("New project");
+  expect(field("id")).toBeTruthy();
+  expect(changes).toEqual([]);
+});
+
+test("an empty workspace offers explicit creation without a selection prompt", async () => {
+  catalog.records = [];
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).toContain("No projects yet");
+  expect(dom.container.textContent).not.toContain("Select a record");
+  expect(field("id")).toBeNull();
+  await click("New project");
+  expect(field("id")).toBeTruthy();
+  expect(changes).toEqual([]);
+});

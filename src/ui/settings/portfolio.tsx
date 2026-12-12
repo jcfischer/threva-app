@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { newRequestId } from "@desk/request-id";
 import { portfolioClient, type Catalog, type Change, type Entry, type Observation, type ReviewSchedule } from "@desk/portfolio";
 import { useI18n, type TextKey } from "../i18n";
@@ -203,11 +203,51 @@ function Editor({ entry, data, save }: Section) {
   </>;
 }
 
-export function Portfolio({ client = live }: { client?: typeof live }) {
+function Navigator({ records, selected, select, projectsReady }: {
+  records: Entry[]; selected: string; select: (id: string) => void; projectsReady: boolean;
+}) {
+  const l = useLabel();
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLocaleLowerCase();
+  const matches = records.filter(row => (row.id + " " + row.title).toLocaleLowerCase().includes(term));
+  return <nav className="portfolio-nav" aria-label={l("record")}>
+    <input name="filter" type="search" aria-label={l("filter")} placeholder={l("filter")} value={query}
+      onInput={e => { setQuery(e.currentTarget.value); }} />
+    {!matches.length && term && <p role="status">{l("empty")}</p>}
+    {(["mission", "goal", "project"] as const).map(kind => {
+      const rows = matches.filter(row => row.kind === kind);
+      if (!rows.length && (kind !== "project" || term || !projectsReady)) return null;
+      return <div key={kind}>
+        <h3>{l(`${kind}s`)} <span>{rows.length}</span></h3>
+        {!rows.length && <p className="faint">{l("noProjects")}</p>}
+        {rows.map(row => <button type="button" key={row.id} aria-current={row.id === selected}
+          onClick={() => { select(row.id); }}>
+          <span>{row.id}</span><span>{row.title}<small>{l(row.lifecycle)}</small></span>
+        </button>)}
+      </div>;
+    })}
+  </nav>;
+}
+
+type Selection = { mode: "first" } | { mode: "create" } | { mode: "record"; id: string };
+
+export function Portfolio({ client = live, workspace = false }: { client?: typeof live; workspace?: boolean }) {
   const l = useLabel();
   const [data, setData] = useState<Catalog>();
-  const [selected, select] = useState("");
-  const [status, setStatus] = useState<Label>();
+  const initial: Selection = workspace ? { mode: "first" } : { mode: "create" };
+  const [selection, choose] = useState<Selection>(initial);
+  const select = (id: string) => { choose({ mode: "record", id }); };
+  const [status, setStatus] = useState<Label | undefined>(workspace ? "busy" : undefined);
+  useEffect(() => {
+    if (!workspace) return;
+    let current = true;
+    void client.read().then(result => {
+      if (!current) return;
+      if (result.ok) setData(result.data);
+      setStatus(result.ok ? undefined : "error");
+    });
+    return () => { current = false; };
+  }, [client, workspace]);
   const [load, reload] = useState(0);
   const recordIds = useMemo(() => new Set(data?.records.map(row => row.id)), [data?.records]);
   const projectsReady = data?.coverage.projects === "ready";
@@ -219,7 +259,7 @@ export function Portfolio({ client = live }: { client?: typeof live }) {
       ? await client.write({ expectedVersion: data.version, change }, newRequestId())
       : await client.read();
     if (!result.ok) {
-      if (result.status !== 400) { setData(undefined); select(""); }
+      if (result.status !== 400) { setData(undefined); choose(initial); }
       setStatus(result.status === 409 ? "conflict" : result.status === 400 ? "invalid" : "error");
       return false;
     }
@@ -231,20 +271,31 @@ export function Portfolio({ client = live }: { client?: typeof live }) {
   }
   const save: Save = change => run(change);
   const records = data?.records.filter(row => projectsReady || row.kind !== "project") ?? [];
-  const entry = records.find(row => row.id === selected);
+  const entry = selection.mode === "record" ? records.find(row => row.id === selection.id) :
+    selection.mode === "first" ? records[0] : undefined;
+  const creating = projectsReady && (selection.mode === "create" || (!workspace && !entry));
   return <section className="settings-section portfolio">
-    <h2>{l("title")}</h2>
-    <button className="btn quiet" type="button" disabled={busy} onClick={() => { void run(); }}>{l(data || status ? "reload" : "load")}</button>
+    <div className="portfolio-head"><h2>{l("title")}</h2>
+    {workspace && projectsReady && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
+    <button className="btn quiet" type="button" disabled={busy} onClick={() => { void run(); }}>{l(data || status ? "reload" : "load")}</button></div>
     {status && <p role={busy || status === "saved" ? "status" : "alert"}>{l(status)}</p>}
     {data && <fieldset disabled={busy} key={load}>
       {!projectsReady && <p role="alert">{l("project")} · {l("unavailable")}</p>}
       {data.coverage.goals === "unavailable" && <p role="alert">{l("goal")} · {l("unavailable")}</p>}
       {data.coverage.missions === "unavailable" && <p role="alert">{l("mission")} · {l("unavailable")}</p>}
-      <label>{l("record")}<select name="record" value={entry?.id ?? ""} onChange={e => { select(e.target.value); }}>
+      <div className={workspace ? "portfolio-grid" : undefined}>
+      {workspace ? <Navigator records={records} selected={entry?.id ?? ""} select={select} projectsReady={projectsReady} /> :
+      <label>{l("record")}<select name="record" value={entry?.id ?? ""} onChange={e => { if (e.target.value) select(e.target.value); else choose({ mode: "create" }); }}>
         <option value="" disabled={!projectsReady}>{l(projectsReady ? "create" : "choose")}</option>
         {records.map(row => <option key={row.id} value={row.id}>{row.id} · {row.title}</option>)}
-      </select></label>
-      {entry ? <Editor key={entry.id} entry={entry} data={data} save={save} /> : projectsReady && <Projects save={save} entries={data.records} />}
+      </select></label>}
+      <div className="portfolio-inspector">
+      {workspace && entry && <h2>{entry.title}</h2>}
+      {workspace && creating && <h3>{l("create")}</h3>}
+      {entry ? <Editor key={entry.id} entry={entry} data={data} save={save} /> : creating ?
+        <Projects save={save} entries={data.records} /> : workspace && records.length > 0 && <p className="faint">{l("inspect")}</p>}
+      </div>
+      </div>
       {data.assignments.filter(edge => (!edge.from.startsWith("P") || projectsReady) && !recordIds.has(edge.from)).map(({ from, to }) =>
         <button className="btn quiet" key={from + "/" + to} type="button" onClick={() => { void save({ op: "remove", from, to }); }}>
           {l("remove")} · {from} → {to}
