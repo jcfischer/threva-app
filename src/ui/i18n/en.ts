@@ -70,6 +70,7 @@ export const en = {
   "wall.attention.checking": "Checking what needs you…",
   "wall.attention.partial": "Some items may be missing.",
   "wall.attention.unavailable": "Could not check what needs you.",
+  "wall.attention.deskEmpty": "No requests from Desk or Studio.",
   "wall.attention.empty": "Nothing needs you right now.",
   "wall.attention.more": "Show {count} more",
   "wall.panel.next": "Coming up",

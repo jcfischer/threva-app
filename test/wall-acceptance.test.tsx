@@ -150,8 +150,8 @@ test("Wall refreshes beside Day, stays private during an outage, and reveals cur
     expect(dayNotify).toHaveBeenCalledTimes(1);
     expect(wallNotify).not.toHaveBeenCalled();
     const reads = ["desk", "studio", "myDay"];
-    const wallReads = [...reads, "liveWork"];
-    expect(wallCalls()).toEqual(["contract", ...wallReads, ...wallReads, ...wallReads, ...wallReads]);
+    expect(wallCalls().filter(name => name !== "liveWork")).toEqual(["contract", ...reads, ...reads, ...reads, ...reads]);
+    expect(wallCalls().filter(name => name === "liveWork")).toHaveLength(4);
     expect(dayClient.calls.every(call => call.name === "contract" || reads.includes(call.name))).toBe(true);
   } finally {
     try {

@@ -73,6 +73,7 @@ export const de: Messages = {
   "wall.attention.checking": "Wird geprüft, was dich braucht…",
   "wall.attention.partial": "Einige Einträge fehlen möglicherweise.",
   "wall.attention.unavailable": "Was dich braucht, konnte nicht geprüft werden.",
+  "wall.attention.deskEmpty": "Keine Anfragen von Schreibtisch oder Studio.",
   "wall.attention.empty": "Im Moment braucht dich nichts.",
   "wall.attention.more": "{count} weitere anzeigen",
   "wall.next.checking": "Kalender wird geladen…",

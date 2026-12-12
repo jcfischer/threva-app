@@ -1,3 +1,4 @@
+import { readyEmptySnapshot } from "../test/fixtures/wall-live-work";
 import { wallAcceptance } from "./verify-wall-acceptance";
 import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
@@ -143,6 +144,7 @@ export const journeys = {
     let blockStudio = false;
 
     await page.context().route("**/api/desk", route => route.fulfill({ json: view({ items }) }));
+    await page.context().route("**/api/desk/live-work", route => route.fulfill({ json: readyEmptySnapshot }));
     await page.context().route("**/api/desk/studio", route => blockStudio ? route.abort("failed") : route.fulfill({ json: topics }));
     await page.reload();
     await showsThreva(page);

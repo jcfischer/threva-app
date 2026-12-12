@@ -137,3 +137,26 @@ test("Needs you reports partial coverage when only a live principal wait is avai
   expect(panel(".wall-attention summary").textContent).toBe("Choose a layout");
   expect(panel('[aria-labelledby="wall-needs"] .wall-panel-note').getAttribute("data-state")).toBe("partial");
 });
+
+for (const locale of ["en", "de"] as const) {
+  test(`Needs you limits its empty message to checked sources while Live work loads, fails and recovers (${locale})`, async () => {
+    const { t } = createI18n(locale);
+    const needs = () => panel('[aria-labelledby="wall-needs"]').textContent;
+    seededApp(client);
+    const pending = Promise.withResolvers<ReplyOf<"liveWork">>();
+    client.seed("liveWork", () => pending.promise);
+    await render(locale);
+    expect(needs()).toContain(t("wall.attention.checking"));
+    await act(async () => { pending.resolve({ ok: true, data: decisionSnapshot }); });
+    expect(needs()).toContain("Choose a layout");
+    client.seed("liveWork", { ok: false, message: null, status: 503 });
+    await act(async () => clock.advance(15_000));
+    expect(needs()).not.toContain("Choose a layout");
+    expect(needs()).not.toContain(t("wall.attention.empty"));
+    expect(needs()).toContain(t("wall.attention.deskEmpty"));
+    await refresh({ ...readyEmptySnapshot, sources: decisionSnapshot.sources });
+    expect(needs()).toContain(t("wall.attention.deskEmpty"));
+    await refresh(readyEmptySnapshot);
+    expect(needs()).toContain(t("wall.attention.empty"));
+  });
+}
