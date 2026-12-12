@@ -53,3 +53,21 @@ export const uncoveredSnapshot: LiveWorkSnapshot = {
   ...readyEmptySnapshot,
   sources: decisionSnapshot.sources.map(({ source }) => ({ source, state: "unavailable" })),
 };
+
+export const criteriaSnapshot: LiveWorkSnapshot = {
+  ...decisionSnapshot,
+  runs: [
+    decisionSnapshot.runs[0],
+    {
+      ...decisionSnapshot.runs[1], phase: "Check",
+      criteria: [{ id: "a", label: "Child fits", state: "passed", evidence: { summary: "Fits both displays" } }],
+    },
+    {
+      ...decisionSnapshot.runs[2],
+      criteria: [{
+        id: "a", label: "Readable", state: "failed",
+        evidence: { summary: "Contrast too low", href: "https://github.com/example/demo/issues/1" },
+      }],
+    },
+  ],
+};
