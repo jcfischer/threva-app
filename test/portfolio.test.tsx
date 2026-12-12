@@ -376,3 +376,14 @@ test("workspace loads records, searches locally and opens the inspector before a
   expect(field("id")).toBeTruthy();
   expect(changes).toEqual([]);
 });
+
+test("an empty workspace offers explicit creation without a selection prompt", async () => {
+  catalog.records = [];
+  await act(async () => { dom.root.render(<Portfolio workspace client={client} />); });
+  expect(dom.container.textContent).toContain("No projects yet");
+  expect(dom.container.textContent).not.toContain("Select a record");
+  expect(field("id")).toBeNull();
+  await click("New project");
+  expect(field("id")).toBeTruthy();
+  expect(changes).toEqual([]);
+});
