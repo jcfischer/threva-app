@@ -53,16 +53,18 @@ async function click(name: string) {
   if (!target) throw Error(name);
   await act(async () => { target.click(); });
 }
-async function choose(index: number, value: string) {
-  const select = dom.container.querySelectorAll("select")[index];
+async function choose(key: string, value: string) {
+  const select = dom.container.querySelector<HTMLSelectElement>(`select[name="${key}"]`)!;
   await act(async () => {
     select.value = value;
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
 }
-function fill(key: string, value: string, index = 0) {
-  const input = dom.container.querySelectorAll<HTMLInputElement>(`input[name="${key}"]`)[index];
-  input.value = value;
+function field(key: string) {
+  return dom.container.querySelector<HTMLInputElement>(`input[name="${key}"]`)!;
+}
+function fill(key: string, value: string) {
+  field(key).value = value;
 }
 async function render(locale: "en" | "de" = "en") {
   await act(async () => {
@@ -80,7 +82,7 @@ test("an orphan persists and two confirmed links retain zero weight and change p
   await click("Save project");
   expect(changes).toEqual([{ op: "project", project: { id: "P1", title: "Service desk", lifecycle: "draft", share: [] } }]);
   const link = async (to: string, primary: boolean) => {
-    await choose(2, to);
+    await choose("parent", to);
     dom.container.querySelector<HTMLInputElement>('[name="primary"]')!.checked = primary;
     fill("weight", "0");
     await click("Confirm assignment");
@@ -95,28 +97,28 @@ test("an orphan persists and two confirmed links retain zero weight and change p
 
 test("a schedule, metric, approval, reading and assessment never record a review", async () => {
   await render();
-  await choose(0, "G1");
+  await choose("record", "G1");
   expect(dom.container.textContent).toContain("Open Soma separately");
   expect(dom.container.querySelector("a")).toBeNull();
-  await choose(1, "weekly");
+  await choose("cadence", "weekly");
   fill("once", "2031-02-05");
   await click("Replace schedule");
   fill("measurement", "delay");
   await click("Save measurement settings");
-  await choose(3, "delay");
+  await choose("metric", "delay");
   fill("ruleId", "slow");
-  fill("unit", "min", 1);
+  fill("ruleUnit", "min");
   fill("threshold", "10");
   fill("tolerance", "1.25");
   fill("grace", "2");
   await click("Approve rule");
   expect(changes[2]).toEqual({ op: "observe", id: "G1", input: { type: "rule", measurement: "delay", confirmed: true,
     rule: { id: "slow", threshold: 10, tolerance: 1.25, graceHours: 2, unit: "min", signal: "at-risk" } } });
-  await choose(3, "delay");
+  await choose("metric", "delay");
   fill("value", "11");
   fill("unit", "min");
   await click("Record sample now");
-  await choose(2, "on-track");
+  await choose("rating", "on-track");
   await click("Save assessment");
   expect(catalog.history.map(e => e.input.type)).toEqual(["schedule", "metric", "rule", "sample", "assessment"]);
   expect(catalog.history[0]?.input).toEqual({ type: "schedule", cadence: "weekly", once: "2031-02-05" });
@@ -128,7 +130,7 @@ test("a schedule, metric, approval, reading and assessment never record a review
 
 test("a stale edit clears the forms and requires a fresh read in German", async () => {
   await render("de");
-  await choose(0, "G2");
+  await choose("record", "G2");
   failure = 409;
   await click("Abgeschlossene Prüfung jetzt eintragen");
   expect(dom.container.textContent).toContain("Katalog");
@@ -147,13 +149,13 @@ test("a sensor override and outage stay separate from review history", async () 
   catalog.history.push({ id: "G1", input: { type: "metric", measurement: "latency", direction: "lower",
     sensor: { name: "service", freshHours: 24, overrideHours: 3 } } });
   await render();
-  await choose(0, "G1");
-  await choose(3, "latency");
+  await choose("record", "G1");
+  await choose("metric", "latency");
   fill("override", "6");
   await click("Save measurement settings");
   expect(changes[0]).toEqual({ op: "observe", id: "G1", input: { type: "metric", measurement: "latency", direction: "lower",
     sensor: { name: "service", freshHours: 24, overrideHours: 6 } } });
-  await choose(3, "latency");
+  await choose("metric", "latency");
   await click("Report sensor outage");
   expect(catalog.history.at(-1)?.input).toMatchObject({ type: "availability", available: false, measurement: "latency" });
   expect(dom.container.textContent).not.toContain("Last review");
@@ -178,8 +180,8 @@ test("baseline choices preserve exact timestamps and include only matching goal 
     { id: "G2", input: { type: "sample", measurement: "other", at, value: 33, unit: "min" } },
   );
   await render();
-  await choose(0, "G1");
-  await choose(3, "delay");
+  await choose("record", "G1");
+  await choose("metric", "delay");
   const baseline = dom.container.querySelector<HTMLSelectElement>("select[name=baseline]")!;
   expect(Array.from(baseline.options, o => o.textContent)).toEqual(["No baseline", at + " · 12 min"]);
   baseline.value = at;
@@ -190,7 +192,7 @@ test("baseline choices preserve exact timestamps and include only matching goal 
 test("a metric ID already assigned to another goal cannot be used", async () => {
   catalog.history.push({ id: "G2", input: { type: "metric", measurement: "delay", direction: "lower" } });
   await render();
-  await choose(0, "G1");
+  await choose("record", "G1");
   fill("measurement", "delay");
   await click("Save measurement settings");
   expect(changes).toEqual([]);
@@ -209,7 +211,80 @@ test("project IDs accept a hyphen and projects with history offer archiving inst
   await render();
   const pattern = dom.container.querySelector<HTMLInputElement>("input[name=id]")!.pattern;
   expect(new RegExp("^" + pattern + "$", "v").test("P1-2")).toBe(true);
-  await choose(0, "P1");
+  await choose("record", "P1");
   expect(dom.container.textContent).toContain("Archive this project");
   expect(dom.container.textContent).not.toContain("Delete unlinked project");
+});
+
+test("saving a review keeps the edited title, lifecycle and other pending forms", async () => {
+  await render();
+  fill("id", "P1");
+  fill("name", "Original");
+  await click("Save project");
+  fill("name", "Pending title");
+  await choose("life", "paused");
+  fill("weight", "0.7");
+  fill("once", "2031-07-04");
+  await click("Record completed review now");
+  expect(field("name").value).toBe("Pending title");
+  expect(dom.container.querySelector<HTMLSelectElement>('select[name="life"]')!.value).toBe("paused");
+  expect(field("weight").value).toBe("0.7");
+  expect(field("once").value).toBe("2031-07-04");
+  await click("Replace schedule");
+  expect(field("once").value).toBe("");
+  expect(field("name").value).toBe("Pending title");
+  expect(changes.at(-1)).toMatchObject({ input: { type: "schedule", once: "2031-07-04" } });
+});
+
+test("only successful submissions reset the submitted form, and loss of access clears every draft", async () => {
+  catalog.history.push({ id: "G1", input: { type: "metric", measurement: "delay", direction: "lower" } });
+  await render();
+  await choose("record", "G1");
+  await choose("metric", "delay");
+  fill("ruleId", "pending-rule");
+  fill("value", "10");
+  fill("unit", "min");
+  failure = 400;
+  await click("Record sample now");
+  expect(field("value").value).toBe("10");
+  failure = 0;
+  await click("Record sample now");
+  expect(field("value").value).toBe("");
+  expect(field("ruleId").value).toBe("pending-rule");
+  failure = 403;
+  await click("Record completed review now");
+  expect(dom.container.querySelector("form")).toBeNull();
+  failure = 0;
+  await click("Reload");
+  await choose("record", "G1");
+  await choose("metric", "delay");
+  expect(field("ruleId").value).toBe("");
+});
+
+test("a historical one-off is never sent again unless entered in the replacement schedule", async () => {
+  catalog.history.push({ id: "G1", input: { type: "schedule", cadence: "weekly", once: "2032-07-01" } });
+  await render();
+  await choose("record", "G1");
+  expect(dom.container.textContent).toContain("Last schedule submitted (history only) · Weekly 2032-07-01");
+  expect(field("once").value).toBe("");
+  await click("Record completed review now");
+  expect(dom.container.textContent).toContain("Last schedule submitted (history only) · Weekly 2032-07-01");
+  await choose("cadence", "monthly");
+  await click("Replace schedule");
+  expect(changes.at(-1)).toEqual({ op: "observe", id: "G1", input: { type: "schedule", cadence: "monthly" } });
+});
+
+test("project outages suppress creation, editing and orphan project actions while goals remain available", async () => {
+  catalog.coverage.projects = "unavailable";
+  catalog.records.push({ id: "P1", kind: "project", source: "threva", title: "Old project", share: [], lifecycle: "draft" });
+  catalog.assignments.push({ from: "P2", to: "G1", primary: false, share: [] });
+  await render();
+  expect(dom.container.textContent).toContain("Project · Source unavailable");
+  expect(dom.container.textContent).not.toContain("Old project");
+  expect(dom.container.textContent).not.toContain("New project");
+  expect(dom.container.textContent).not.toContain("Remove assignment");
+  expect(dom.container.querySelector("form")).toBeNull();
+  await choose("record", "G1");
+  await click("Record completed review now");
+  expect(changes[0]).toMatchObject({ id: "G1", input: { type: "review" } });
 });
