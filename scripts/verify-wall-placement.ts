@@ -13,7 +13,12 @@ mkdirSync(output, { recursive: true });
 const at = Date.UTC(2026, 11, 12, 10);
 const url = new URL("http://wall.invalid/?view=wall");
 const identifiers = /request-(?:none|first|second)|\b(?:alpha|beta|s0|s1|p1)\b|\/private|github\.com/i;
-const aliases = /Atlas|Birch|Cedar/;
+const aliases = new Set(scenarios.flatMap(name => placementScenario(name, at).placement.observations
+  .flatMap(row => row.targets.flatMap(target => target.alias ? [target.alias] : []))));
+
+function containsAlias(text: string) {
+  return Array.from(aliases).some(alias => text.includes(alias));
+}
 
 type Scenario = (typeof scenarios)[number];
 type Sample = ReturnType<typeof placementScenario>;
@@ -34,7 +39,7 @@ async function install(page: Page, locale: Locale, { live, placement }: Sample) 
   let reads = 0;
   const context = page.context();
   context.on("weberror", () => { violations++; });
-  context.on("console", message => { if (identifiers.test(message.text()) || aliases.test(message.text())) violations++; });
+  context.on("console", message => { if (identifiers.test(message.text()) || containsAlias(message.text())) violations++; });
   context.on("dialog", dialog => { violations++; void dialog.dismiss(); });
   await context.routeWebSocket("**/*", socket => {
     if (socket.url() !== "ws://wall.invalid/ws/desk/live-work") violations++;
@@ -109,15 +114,15 @@ async function verifyPrivacy(page: Page, locale: Locale, reads: () => number) {
   await page.keyboard.press("p");
   const reveal = page.getByRole("button", { name: t("wall.privacy.reveal"), exact: true });
   await reveal.waitFor();
-  assert.doesNotMatch(await page.locator("body").ariaSnapshot(), aliases);
+  assert(!containsAlias(await page.locator("body").ariaSnapshot()));
   assert.equal(await page.locator(".live-placement").count(), 0);
   assert(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 1 &&
     sessionStorage.getItem("threva.wall.hidden") === "true"));
   await reveal.click();
-  await page.locator(".live-placement").last().waitFor();
+  await page.locator('.live-placement[data-placement="assigned"]').nth(1).waitFor();
   assert(reads() > before);
   await page.locator(".wall-live header select").selectOption("minimal");
-  assert.doesNotMatch(await page.locator("body").innerText(), aliases);
+  assert(!containsAlias(await page.locator("body").innerText()));
   assert.equal(await page.locator(".live-placement-details").count(), 0);
   assert(await page.evaluate(() => sessionStorage.length === 0 && localStorage.length === 1 &&
     localStorage.getItem("threva.wall.detail") === "minimal"));
