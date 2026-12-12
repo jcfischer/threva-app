@@ -43,6 +43,7 @@ export const de: Messages = {
   "wall.live.filter": "Projektfilter",
   "wall.live.all": "Alle Projekte",
   "wall.live.ungrouped": "Ohne Projekt",
+  "wall.live.numbered": "{name} ({number})",
   "wall.live.unnamed": "Projekt {number}",
   "wall.live.sessionName": "Sitzung {number}",
   "wall.live.open": "Sitzung öffnen",

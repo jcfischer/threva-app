@@ -41,6 +41,7 @@ export const en = {
   "wall.live.filter": "Project filter",
   "wall.live.all": "All projects",
   "wall.live.ungrouped": "No project",
+  "wall.live.numbered": "{name} ({number})",
   "wall.live.unnamed": "Project {number}",
   "wall.live.sessionName": "Session {number}",
   "wall.live.open": "Open session",

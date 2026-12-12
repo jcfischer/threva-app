@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
-import { useI18n } from "../i18n";
+import { type I18n, useI18n } from "../i18n";
 import { groupings, useLivePreferences } from "./live-preferences";
 import { RunDetails, State, useRunTitle } from "./live-detail";
 
@@ -55,6 +55,27 @@ const NO_PROJECT = "-";
 const projectOf = ({ run }: RunNode) => run.projectId ?? NO_PROJECT;
 const sessionOf = ({ run }: RunNode) => run.sessionId;
 
+function projectNames(projects: Map<string, LiveWorkRun[]>, t: I18n["t"]) {
+  const names = new Map(Array.from(projects, ([key, runs], index) => [
+    key, key === NO_PROJECT ? t("wall.live.ungrouped") :
+      runs.find(run => run.project)?.project ?? t("wall.live.unnamed", { number: index + 1 }),
+  ]));
+  const reserved = new Set([t("wall.live.all")]);
+  for (const name of names.values()) reserved.add(name);
+  for (const [name, entries] of Map.groupBy(names, ([, label]) => label)) {
+    if (entries.length === 1 && name !== t("wall.live.all")) continue;
+    let number = 1;
+    for (const [key] of entries) {
+      let label = t("wall.live.numbered", { name, number });
+      while (reserved.has(label)) label = t("wall.live.numbered", { name, number: ++number });
+      reserved.add(label);
+      names.set(key, label);
+      number++;
+    }
+  }
+  return names;
+}
+
 export function LiveExplorer({ snapshot, pinButton }: {
   snapshot: LiveWorkSnapshot;
   pinButton: Inspection["pinButton"];
@@ -63,10 +84,7 @@ export function LiveExplorer({ snapshot, pinButton }: {
   const { value: group, choose: setGroup } = useLivePreferences().group;
   const [filter, setFilter] = useState("");
   const projects = Map.groupBy(snapshot.runs, run => run.projectId ?? NO_PROJECT);
-  const names = new Map(Array.from(projects, ([key, nodes], index) => [
-    key, key === NO_PROJECT ? t("wall.live.ungrouped") :
-      nodes.find(run => run.project)?.project ?? t("wall.live.unnamed", { number: index + 1 }),
-  ]));
+  const names = projectNames(projects, t);
   const selected = projects.has(filter) ? filter : "";
   const visible = runTrees(projects.get(selected) ?? snapshot.runs);
   const sessions = Map.groupBy(snapshot.runs, run => run.sessionId);

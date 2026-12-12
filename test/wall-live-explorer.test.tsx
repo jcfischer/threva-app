@@ -94,28 +94,36 @@ test("project and session groups follow IDs, retaining both cross-session childr
 test("privacy levels apply to waits, aria labels, expanded runs and validated links", async () => {
   await render();
   await detail("minimal");
-  const privateFields = /Review layout|Private wait|Choose a layout|Verify|Proofreader|List.ts|feature-new|Draft ready|conversation=|child activity/;
+  const richFields = ["Proofreader", "List.ts", "feature-new", "#423", "Draft ready"];
+  const expectNoRichFields = () => {
+    for (const field of richFields) expect(dom.container.innerHTML).not.toContain(field);
+  };
+  const privateFields = /Review layout|Private wait|Choose a layout|Verify|conversation=|child activity/;
   expect(dom.container.innerHTML).not.toMatch(privateFields);
+  expectNoRichFields();
   expect(find(".wall-attention").textContent).toContain("Demo");
   await navigate();
   await click(".live-inspect");
   expect(dom.container.innerHTML).not.toMatch(privateFields);
+  expectNoRichFields();
   expect(find(".live-tree").textContent).toContain("Ari");
   await detail("operational");
   expect(find(".live-tree").textContent).toContain("Verify");
-  expect(dom.container.innerHTML).not.toMatch(/Proofreader|List.ts|feature-new|Draft ready/);
+  expectNoRichFields();
   const link = find(".live-tree a") as HTMLAnchorElement;
   expect(link.href).toBe(window.location.origin + target);
   expect(link.target).toBe("_blank");
   expect(link.relList.contains("noopener")).toBe(true);
   await detail("rich");
-  for (const label of ["Proofreader", "List.ts", "feature-new", "#423", "Draft ready"]) {
+  for (const label of richFields) {
     expect(find(".live-tree").textContent).toContain(label);
   }
   await detail("minimal");
   expect(dom.container.innerHTML).not.toMatch(privateFields);
+  expectNoRichFields();
   await navigate();
   expect(dom.container.innerHTML).not.toMatch(privateFields);
+  expectNoRichFields();
 });
 
 test("unsupported session destinations leave inline inspection usable", async () => {
@@ -162,11 +170,14 @@ test("filtering uses every run's project ID and promotes children whose parent i
   seed({ ...fixture, runs: [parent, { ...child, projectId: "p2", project: "Demo" }] });
   await render();
   await navigate();
+  expect(all(".live-filters label:last-child option").map(option => option.textContent)).toEqual(["All projects", "Demo (1)", "Demo (2)"]);
   await click(".live-inspect");
   expect(find(".live-tree .live-tree").textContent).toContain("Check sizing");
   await filter("p1");
   expect(find(".live-tree").textContent).not.toContain("Check sizing");
+  expect(find(".live-group > summary").textContent).toBe("Demo (1)");
   await filter("p2");
+  expect(find(".live-group > summary").textContent).toBe("Demo (2)");
   expect(find(".live-tree").textContent).toContain("Check sizing");
   expect(find(".live-tree").textContent).not.toContain("Review layout");
   expect(find(".live-tree .live-tree")).toBeNull();
@@ -194,3 +205,20 @@ test("blocked storage cannot restore Rich or discard the selected pin or groupin
   expect(find(".live-pin").textContent).toContain("Demo");
   expect(find(".live-group > summary").textContent).toContain("Session");
 });
+
+for (const locale of ["en", "de"] as const) {
+  test(`project headings and options distinguish fallback names and literal numbered labels (${locale})`, async () => {
+    const { t } = createI18n(locale);
+    const names = [undefined, t("wall.live.unnamed", { number: 1 }), t("wall.live.ungrouped"), undefined,
+      t("wall.live.all"), "Demo", "Demo", "Demo (1)"];
+    seed({ ...fixture, spotlightRunId: null, runs: names.map((project, index) => ({
+      ...parent, id: `r${index}`, projectId: index === 3 ? undefined : `p${index}`, project,
+    })) });
+    await render(locale);
+    await navigate();
+    const options = all(".live-filters label:last-child option").map(option => option.textContent);
+    expect(new Set(options).size).toBe(names.length + 1);
+    expect(all(".live-group > summary").map(summary => summary.textContent)).toEqual(options.slice(1));
+    expect(options.slice(-3)).toEqual(["Demo (2)", "Demo (3)", "Demo (1)"]);
+  });
+}
