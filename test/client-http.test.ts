@@ -254,9 +254,11 @@ test("UI and test API paths stay in their respective clients and HTTP contract t
       .map(file => join(dir, file)),
   );
   const catalog = ["/api/desk/wall/v1/catalog", "/api/desk/portfolio/projects"];
+  const discovery = "/api/desk/portfolio/discovery";
   const portfolio = {
     "src/ui/api/portfolio.ts": catalog,
-    "test/portfolio.test.tsx": catalog,
+    "src/ui/api/discovery.ts": [discovery],
+    "test/portfolio.test.tsx": [...catalog, discovery],
   };
   const wall = ["src/ui/api/wall.ts", "src/ui/api/displays.ts", "src/ui/api/wall-layout.ts", "test/layout-editor.test.tsx", "src/ui/api/wall-pair.ts", "test/displays.test.tsx", "test/wall-client.test.ts"];
   expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall, ...Object.keys(portfolio)].sort());

@@ -1,3 +1,4 @@
+import { discoveryFields, discoveryPath, discoveryResult, type DiscoveryAction } from "./discovery";
 import type { DeskApiRouteTypes } from "@the-metafactory/cortex/desk-api";
 import type { Fetch, Result } from "./client";
 import type { RequestId } from "./request-id";
@@ -61,7 +62,7 @@ const strategicProject = shape<HierarchyData["projects"][number]>({
   directWeight: optional(weight), weights: optional(v => object(v) && Object.entries(v).every(([key, n]) => projectId(key) && weight(n))),
 });
 const hierarchy = shape<HierarchyData>({
-  status: ready, projects: arrayOf(strategicProject),
+  ...discoveryFields, status: ready, projects: arrayOf(strategicProject),
   editor: optional(shape({ revision, requiresUpgrade: optional(v => v === 1) })),
 });
 const receipt = shape<ProjectRoute["response"]>({
@@ -69,6 +70,7 @@ const receipt = shape<ProjectRoute["response"]>({
   receipt: shape({ requestId: id, projectId, previousRevision: revision, revision, appliedAt: instant }),
 });
 function validProjects(data: HierarchyData) {
+  if ((data.discovery && !data.editor) || ((data.health || data.work !== undefined) && !data.discovery)) return false;
   if (data.status === "unavailable") return !data.editor && data.projects.length === 0;
   const parents = new Map(data.projects.map(row => [row.id, row.parent]));
   if (data.projects.length > 1024 || parents.size !== data.projects.length) return false;
@@ -138,8 +140,20 @@ export function portfolioClient(send: Fetch) {
   }
   const readCatalog = (init: RequestInit) => request(path, init, (data): data is Catalog =>
     catalog(data) && validSchedules(data) && validProjectReferences(data));
+  const discoveryHeaders = (days: number) => ({
+    "X-Desk-Portfolio": "1", "X-Desk-Discovery": "1", "X-Desk-Health": String(days),
+  });
   return {
-    read: () => readCatalog({ method: "GET", headers: { ...reviewHeaders, "X-Desk-Portfolio": "1" } }),
+    read: (days = 7) => readCatalog({ method: "GET", headers: { ...reviewHeaders, ...discoveryHeaders(days) } }),
+    async discover(action: DiscoveryAction, expectedVersion: string, days: number, requestId: RequestId) {
+      const result = await request(discoveryPath, {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Request-Id": requestId, ...discoveryHeaders(days) },
+        body: JSON.stringify({ action, expectedVersion, approved: true }),
+      }, discoveryResult);
+      if (!result.ok) return result.status;
+      return result.data.receipt.requestId === requestId ? 200 : 0;
+    },
     submitProject: (input: ProjectSubmission, requestId: RequestId) => request(projectPath, {
       method: "POST", headers: { "content-type": "application/json", "X-Request-Id": requestId },
       body: JSON.stringify(input),

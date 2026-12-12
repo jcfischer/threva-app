@@ -737,3 +737,11 @@ span.open-wall small { max-width:28ch }
   .project-graph>div{padding:8px;margin-inline:2px}
   .project-fields fieldset>div,.project-fields fieldset>label{grid-template-columns:minmax(0,1fr)}
 }
+
+.work-review { overflow-wrap:anywhere; }
+.work-review details, .work-review article { padding: 0.8rem 0; border-top: 1px solid var(--line); }
+.work-review > label, .work-review summary { display: block; padding: 0.5rem 0; font-weight: 600; }
+.work-review summary { cursor: pointer; display: list-item; }
+.work-review :is(select, textarea, input) { max-width: 100%; min-width: 0; }
+.work-review .portfolio-grid > div { min-width: 0; }
+.work-review .btn { margin: 0.2rem; white-space: normal; }

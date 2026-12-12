@@ -1,3 +1,4 @@
+import { WorkReview } from "../portfolio/review";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Hierarchy } from "../portfolio/hierarchy";
 import { newRequestId } from "@desk/request-id";
@@ -236,7 +237,8 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
   const l = useLabel();
   const [data, setData] = useState<Catalog>();
   const { t } = useI18n();
-  const [showTree, setTree] = useState(false);
+  const [tab, setTab] = useState<"tree" | "records" | "work">("records");
+  const [days, setDays] = useState(7);
   const initial: Selection = workspace ? { mode: "first" } : { mode: "create" };
   const [selection, choose] = useState<Selection>(initial);
   const select = (id: string) => { choose({ mode: "record", id }); };
@@ -255,19 +257,19 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
   const recordIds = useMemo(() => new Set(data?.records.map(row => row.id)), [data?.records]);
   const projectsReady = data?.coverage.projects === "ready";
   const busy = status === "busy";
-  async function run(change?: Change) {
+  async function run(change?: Change, interval = days) {
     if (busy) return false;
     setStatus("busy");
     const result = data && change
       ? await client.write({ expectedVersion: data.version, change }, newRequestId())
-      : await client.read();
+      : await client.read(interval);
     if (!result.ok) {
       if (result.status !== 400) { setData(undefined); choose(initial); }
       setStatus(result.status === 409 ? "conflict" : result.status === 400 ? "invalid" : "error");
       return false;
     }
     if (change && data?.portfolio) {
-      const fresh = await client.read();
+      const fresh = await client.read(interval);
       if (!fresh.ok) {
         setData(undefined);
         choose(initial);
@@ -276,7 +278,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
       }
       setData(fresh.data);
     } else setData(result.data);
-    if (!change) reload(n => n + 1);
+    if (!change) { if (interval === days) reload(n => n + 1); setDays(interval); }
     if (change?.op === "project") select(change.project.id);
     setStatus(change ? "saved" : undefined);
     return true;
@@ -286,16 +288,20 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
   const entry = selection.mode === "record" ? records.find(row => row.id === selection.id) :
     selection.mode === "first" ? records[0] : undefined;
   const portfolio = data?.portfolio;
-  const tree = workspace && showTree && portfolio?.status === "ready";
+  const work = workspace && tab === "work" && portfolio?.discovery;
+  const tree = workspace && tab === "tree" && portfolio?.status === "ready";
   const canCreate = projectsReady && !portfolio;
   const creating = canCreate && (selection.mode === "create" || (!workspace && !entry));
   return <section className="settings-section portfolio">
     <div className="portfolio-head"><h2>{l("title")}</h2>
     {workspace && portfolio?.status === "ready" && <div className="seg">
-      <button type="button" disabled={busy} aria-pressed={!tree} onClick={() => { setTree(false); }}>{t("hierarchy.record")}</button>
-      <button type="button" disabled={busy} aria-pressed={tree} onClick={() => { setTree(true); }}>{t("hierarchy.hierarchy")}</button>
+      <button type="button" disabled={busy} aria-pressed={!tree && !work} onClick={() => { setTab("records"); }}>{t("hierarchy.record")}</button>
+      <button type="button" disabled={busy} aria-pressed={tree} onClick={() => { setTab("tree"); }}>{t("hierarchy.hierarchy")}</button>
+      {portfolio.discovery && <button type="button" disabled={busy} aria-pressed={!!work} onClick={() => { setTab("work"); }}>
+        {t("discovery.review")} · {portfolio.discovery.inbox.length}
+      </button>}
     </div>}
-    {workspace && canCreate && !tree && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
+    {workspace && canCreate && !tree && !work && <button className="btn" type="button" disabled={busy} onClick={() => { choose({ mode: "create" }); }}>{l("create")}</button>}
     <button className="btn quiet" type="button" disabled={busy} onClick={() => { void run(); }}>{l(data || status ? "reload" : "load")}</button></div>
     {status && <p role={busy || status === "saved" ? "status" : "alert"}>{l(status)}</p>}
     {data && <fieldset disabled={busy} key={load}>
@@ -303,9 +309,29 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
       {data.coverage.goals === "unavailable" && <p role="alert">{l("goal")} · {l("unavailable")}</p>}
       {data.coverage.missions === "unavailable" && <p role="alert">{l("mission")} · {l("unavailable")}</p>}
       {workspace && portfolio?.status === "unavailable" && <p role="status">{t("hierarchy.unavailable")}</p>}
-      {tree ? <Hierarchy projects={portfolio.projects}
+      {work ? <WorkReview portfolio={portfolio} discovery={work} days={days}
+        change={interval => { void run(undefined, interval); }} submit={async action => {
+          if (busy) return false;
+          setStatus("busy");
+          const code = await client.discover(action, work.version, days, newRequestId());
+          if (code !== 200) {
+            if (code === 400) { setStatus("invalid"); return false; }
+            setData(undefined);
+            setStatus(code === 409 ? "conflict" : "error");
+            return false;
+          }
+          const fresh = await client.read(days);
+          if (!fresh.ok || !fresh.data.portfolio?.discovery) {
+            setData(undefined);
+            setStatus("error");
+            return false;
+          }
+          setData(fresh.data);
+          setStatus("saved");
+          return true;
+        }} /> : tree ? <Hierarchy projects={portfolio.projects}
         editor={portfolio.editor} records={records} saving={busy}
-        inspect={id => { select(id); setTree(false); }} submit={async project => {
+        inspect={id => { select(id); setTab("records"); }} submit={async project => {
           if (busy || !portfolio.editor) return false;
           setStatus("busy");
           const result = await client.submitProject({
@@ -319,7 +345,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
             setStatus(result.status === 409 ? "conflict" : "error");
             return false;
           }
-          const fresh = await client.read();
+          const fresh = await client.read(days);
           const valid = fresh.ok && fresh.data.portfolio?.status === "ready";
           setData(valid ? fresh.data : undefined);
           setStatus(valid ? "saved" : "error");
