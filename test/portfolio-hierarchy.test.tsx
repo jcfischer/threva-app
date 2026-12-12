@@ -122,3 +122,26 @@ test("contribution search mounts weights only for connected projects", async () 
   await click("Cancel");
   expect(writes).toEqual([]);
 });
+
+test("switching away from a parent and back keeps an edited weight in its own preview row", async () => {
+  await click("P3Seeds");
+  await click("Edit project");
+  const parent = dom.container.querySelector<HTMLSelectElement>('select[name="parent"]')!;
+  const field = () => dom.container.querySelector<HTMLInputElement>('input[name="weight-P2"]');
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    set.call(field(), "7.5");
+    field()!.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  for (const id of ["", "P2"]) await act(async () => {
+    parent.value = id;
+    parent.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  expect(field()?.value).toBe("7.5");
+  await click("Review changes");
+  const weight = Array.from(dom.container.querySelectorAll("tbody tr")).find(row => row.querySelector("th")?.textContent === "Weight");
+  expect(weight?.querySelector("td")?.textContent).toContain("P2 · 3");
+  expect(weight?.querySelector("td:last-child")?.textContent).toContain("P2 · 7.5");
+  await click("Confirm changes");
+  expect(writes[0].weights?.P2).toBe(7.5);
+});

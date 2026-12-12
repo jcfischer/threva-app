@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Entry, HierarchyData, ProjectSubmission } from "@desk/portfolio";
-import { useI18n } from "../i18n";
+import { useI18n, type TextKey } from "../i18n";
 
 type Project = HierarchyData["projects"][number];
 type Edit = ProjectSubmission["project"];
@@ -111,6 +111,7 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
   const [parent, setParent] = useState(initial.parent ?? "");
   const creating = !projects.some(p => p.id === initial.id);
   const targets = projects.filter(p => p.id !== initial.id);
+  const [entered, setEntered] = useState<Partial<Record<string, string>>>({});
   const [additional, setAdditional] = useState(initial.contributesTo);
   const [query, search] = useState("");
   const term = query.trim().toLocaleLowerCase();
@@ -174,7 +175,8 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
       {targets.filter(p => connected.has(p.id)).map(p => <div key={p.id}>
         {p.id === parent ? <span>{p.id} · {p.title}</span> :
           <label><input name={"also-" + p.id} type="checkbox" checked onChange={() => { setAdditional(additional.filter(id => id !== p.id)); }} /> {p.id} · {p.title}</label>}
-        <label>{t("hierarchy.weight")} · {p.id}<input type="number" min="0" step="any" name={"weight-" + p.id} defaultValue={initial.weights?.[p.id]} /></label>
+        <label>{t("hierarchy.weight")} · {p.id}<input type="number" min="0" step="any" name={"weight-" + p.id} value={entered[p.id] ?? initial.weights?.[p.id] ?? ""}
+          onInput={e => { setEntered({ ...entered, [p.id]: e.currentTarget.value }); }} /></label>
       </div>)}
     </fieldset>}
     {!!goals.length && <fieldset><legend>{t("portfolio.goals")}</legend>
@@ -193,21 +195,24 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
 function Preview({ value, original, cancel, apply, upgrade }: { upgrade: boolean; value: Edit; original?: Project; cancel: () => void; apply: () => void }) {
   const { t } = useI18n();
   const [consent, setConsent] = useState(false);
-  const fields = (p: Edit) => [
-    p.id, p.title, t(`portfolio.${p.lifecycle}`), p.parent ?? t("hierarchy.top"), p.contributesTo.join(", "),
-    p.addGoals.join(", "), p.excludeGoals.join(", "), t(`hierarchy.${p.mode ?? "activity"}`), p.directWeight,
-    Object.entries(p.weights ?? {}).map(([id, n]) => id + " · " + String(n)).join(", "),
+  const rows: [TextKey, (p: Edit) => string | number | undefined][] = [
+    ["portfolio.id", p => p.id],
+    ["portfolio.name", p => p.title],
+    ["portfolio.life", p => t(`portfolio.${p.lifecycle}`)],
+    ["hierarchy.parent", p => p.parent ?? t("hierarchy.top")],
+    ["hierarchy.more", p => p.contributesTo.join(", ")],
+    ["hierarchy.add", p => p.addGoals.join(", ")],
+    ["hierarchy.exclude", p => p.excludeGoals.join(", ")],
+    ["hierarchy.mode", p => t(`hierarchy.${p.mode ?? "activity"}`)],
+    ["hierarchy.own", p => p.directWeight],
+    ["hierarchy.weight", p => Object.entries(p.weights ?? {}).map(([id, n]) => id + " · " + String(n)).join(", ")],
   ];
   const display = (v: string | number | undefined) => v === undefined || v === "" ? "—" : v;
-  const before = original && fields(original);
-  const after = fields(value);
-  const labels = ["portfolio.id", "portfolio.name", "portfolio.life", "hierarchy.parent", "hierarchy.more", "hierarchy.add",
-    "hierarchy.exclude", "hierarchy.mode", "hierarchy.own", "hierarchy.weight"] as const;
   return <section className="project-preview">
     <h3>{t("hierarchy.review")}</h3>
     <table><thead><tr><th>{t("hierarchy.change")}</th><th>{t("hierarchy.before")}</th><th>{t("hierarchy.after")}</th></tr></thead>
-      <tbody>{labels.map((label, i) => <tr key={label}>
-        <th scope="row">{t(label)}</th><td>{display(before?.[i])}</td><td>{display(after[i])}</td>
+      <tbody>{rows.map(([label, read]) => <tr key={label}>
+        <th scope="row">{t(label)}</th><td>{display(original && read(original))}</td><td>{display(read(value))}</td>
       </tr>)}</tbody></table>
     <p>{t("hierarchy.affects")}</p><p>{t("hierarchy.private")}</p>
     {upgrade && <label><input type="checkbox" checked={consent} onChange={e => { setConsent(e.currentTarget.checked); }} /> {t("hierarchy.upgrade")}</label>}
