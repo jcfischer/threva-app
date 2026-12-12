@@ -36,6 +36,7 @@ const reads: Case[] = [
   ["search", (c) => c.search("word & phrase"), "GET", "/api/desk/search?q=word+%26+phrase&kinds=desk-note%2Cdesk-item%2Cstudio-capture%2Cstudio-thread", undefined],
   ["desk", (c) => c.desk(), "GET", "/api/desk", undefined],
   ["liveWork", (c) => c.liveWork(), "GET", "/api/desk/live-work", undefined],
+  ["placement", (c) => c.placement(), "GET", "/api/desk/placement", undefined],
   ["queue.desk", (c) => c.queue.desk(), "GET", "/api/desk", undefined],
   ["mail.rules", (c) => c.mail.rules(), "GET", "/api/desk/mail/rules", undefined],
   ["rules", (c) => c.rules(), "GET", "/api/desk/mail/rules", undefined],

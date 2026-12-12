@@ -43,6 +43,7 @@ export type {
   OverviewRow,
   SubmissionView,
 } from "@the-metafactory/cortex/desk-api";
+export type { PlacementSnapshot, PlacementObservation, PlacementTarget, PlacementBudget, PlacementState, PlacementMode, PlacementReason } from "@the-metafactory/cortex/desk-api";
 export type { LiveWorkCriterion, LiveWorkEvidence, LiveWorkRun, LiveWorkSnapshot, LiveWorkSource, LiveWorkSourceReading } from "@the-metafactory/cortex/desk-api";
 export type { DeskAction, DeskItemKind, DeskMention, RulingChoice, RulingExplanation, StudioResponse } from "@the-metafactory/cortex/desk-api";
 export type {

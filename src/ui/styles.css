@@ -639,3 +639,18 @@ header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .wall-live .live-criteria>li{margin:0;padding:6px 0;border-radius:0;border-top:1px solid var(--line);background:none}
 .live-criteria p{color:var(--dim);margin:2px 0}
 .live-criteria .wall-link{width:fit-content}
+.live-placement{display:inline-block;font-weight:600;font-size:.94em;color:var(--accent)}
+.live-placement:is([data-placement="disconnected"],[data-placement="refused"],[data-placement="failed"],[data-placement="unknown"]){color:var(--wait)}
+.live-placement[data-placement="verified"]{color:var(--ok)}
+.live-others summary .live-placement{margin-inline-start:.65em}
+.live-placement-details{border-inline-start:3px solid var(--line);padding:2px 12px;margin:2px 0 10px 20px;color:var(--dim);font-size:.96em;line-height:1.55}
+.live-placement-details .live-placement,.live-standalone h3{font-size:1em}
+.live-targets{display:flex;gap:0 24px;flex-wrap:wrap}
+.live-targets b{color:var(--fg)}
+.live-capacity,.live-budget{font-variant-numeric:tabular-nums}
+.live-standalone{margin-bottom:8px}
+.live-standalone>div{padding-block:5px}
+.live-standalone .live-placement-details{margin:0}
+.live-others .live-standalone{display:flex;flex-wrap:wrap;gap:4px 16px;margin-block:6px 0}
+.live-others .live-standalone h3{width:100%}
+.live-others .live-standalone>div{padding:0}

@@ -8,13 +8,15 @@ Under **Operational** or **Rich**, choose **Criteria** for individual results an
 
 **Minimal** still shows project or worker names and counts. Before sharing a screen press **P** to hide the whole Wall, including expanded details. Close any separate tabs and hide Day independently. **Reveal** reads fresh data. If a pinned run disappears, Wall keeps only its ID and shows a placeholder.
 
+See [Placement on Wall](wall-placement.md) for the separate Desk resource that supplies Ranger assignments, refusals and recovery.
+
 ## Repeat the browser check
 
 Use fresh development stacks with sample data only. Run from the candidate Threva checkout in Bash with Bun, Git and access to the tagged repositories. Use two free loopback ports. The opt-in journey runs alone and requires the expected capability and an explicit URL. Never point it at an installed stack.
 
 The journey first makes direct HTTP requests to each Cortex server. It checks the Desk contract, the three panel feeds (`/api/desk`, `/api/desk/studio` and `/api/desk/my-day`) and the Live work route. Expect a v1 snapshot on the newer server and HTTP 404 on the older one.
 
-Chromium loads the candidate build from each server. For reproducible screenshots, Playwright supplies synthetic Desk, Studio and My Day responses on both versions and simulates the WebSocket. On v6.46.0 it replays [synthetic Live work snapshots](../test/fixtures/wall-live-work.ts), including the five- and ten-minute transitions. On v6.38.0 each Live work read reaches the actual server and must return HTTP 404.
+Chromium loads the candidate build from each server. For reproducible screenshots, Playwright supplies synthetic Desk, Studio and My Day responses on both versions and simulates the WebSocket. On v6.48.0 it replays [synthetic Live work snapshots](../test/fixtures/wall-live-work.ts), including the five- and ten-minute transitions. On v6.38.0 each Live work read reaches the actual server and must return HTTP 404.
 
 To check the panels without Playwright fixtures, open the sample URL in a separate browser before stopping each stack. Type a draft in Day, choose **Open Wall** and confirm the three panels load alongside the expected Live work status. Return to Day and confirm the draft is still there.
 
@@ -28,7 +30,7 @@ export CORTEX_ADAPTERS_DIR=/path/to/cortex-desk-adapters
 unset THREVA_DEV_LANES THREVA_DEV_PARSER_ROUTING THREVA_DEV_STUDIO_FILER
 unset THREVA_SOURCE_DIR THREVA_TAG CORTEX_TAG
 lab=$(mktemp -d)
-git -C "$CORTEX_DIR" worktree add --detach "$lab/current" v6.46.0
+git -C "$CORTEX_DIR" worktree add --detach "$lab/current" v6.48.0
 git -C "$CORTEX_DIR" worktree add --detach "$lab/legacy" v6.38.0
 git -C "$CORTEX_ADAPTERS_DIR" worktree add --detach "$lab/adapters" v0.3.0
 git worktree add --detach "$lab/old-app" 8ccd758
@@ -42,7 +44,7 @@ git -C "$lab/current" describe --tags --exact-match
 git -C "$lab/legacy" describe --tags --exact-match
 ```
 
-### Cortex v6.46.0
+### Cortex v6.48.0
 
 ```bash
 export CORTEX_DIR="$lab/current" THREVA_DEV_DIR="$lab/state-v1" THREVA_DEV_PORT=8791
@@ -53,7 +55,7 @@ bun run dev:stack stop
 
 ### Cortex v6.38.0
 
-The current launcher requires v6.46.0. Start the older stack with its contemporary Threva launcher, then replace only that temporary checkout’s static files with the build from the first run. Cortex reads them on each request. Run verification from the candidate checkout.
+The current launcher requires v6.48.0. Start the older stack with its contemporary Threva launcher, then replace only that temporary checkout’s static files with the build from the first run. Cortex reads them on each request. Run verification from the candidate checkout.
 
 ```bash
 export CORTEX_DIR="$lab/legacy" THREVA_DEV_DIR="$lab/state-legacy" THREVA_DEV_PORT=8792

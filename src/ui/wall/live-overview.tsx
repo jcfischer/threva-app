@@ -1,9 +1,10 @@
+import { arrangePlacements, Placement, StandalonePlacements } from "./live-placement";
 import { LiveExplorer } from "./live-explorer";
 import { useLivePreferences } from "./live-preferences";
 import { RunProgress } from "./live-progress";
 import { RunDisclosure, RunDetails, State, useRunTitle } from "./live-detail";
 import { useRef } from "react";
-import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
+import type { LiveWorkRun, LiveWorkSnapshot, PlacementSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
 
 function Coverage({ snapshot }: { snapshot: LiveWorkSnapshot }) {
@@ -17,13 +18,17 @@ function Coverage({ snapshot }: { snapshot: LiveWorkSnapshot }) {
   </ul>;
 }
 
-export function LiveOverview({ snapshot, exploring, navigate }: {
+export function LiveOverview({ snapshot, placement, exploring, navigate }: {
+  placement?: PlacementSnapshot | null;
   snapshot: LiveWorkSnapshot | null | undefined;
   exploring: boolean;
   navigate: (exploring: boolean) => void;
 }) {
   const { detail, pin: selection, saved } = useLivePreferences();
   const { t } = useI18n();
+  const placements = arrangePlacements(snapshot, placement);
+  const hasRequests = placements.standalone.length > 0;
+  const hasContent = !!snapshot || hasRequests;
   const pin = selection.value;
   const focus = useRef<HTMLHeadingElement>(null);
   const selected = pin ?? snapshot?.spotlightRunId;
@@ -67,10 +72,11 @@ export function LiveOverview({ snapshot, exploring, navigate }: {
           <option value="rich">{t("wall.live.rich")}</option>
         </select>
       </label>
-      {(snapshot ?? exploring) && <button className="btn" type="button" onClick={() => { navigate(!exploring); }}>
+      {(hasContent || exploring) && <button className="btn" type="button" onClick={() => { navigate(!exploring); }}>
         {t(exploring ? "wall.live.back" : "wall.live.explore")}
       </button>}
       {!saved && <p role="status">{t("wall.privacy.storage")}</p>}
+      {(placement === null || placement?.coverage === "unavailable") && <span data-state="unavailable">{t("wall.placement.unavailable")}</span>}
       {snapshot ? <Coverage snapshot={snapshot} /> : <p data-state={snapshot === null ? "unavailable" : "checking"}>
         {t(snapshot === null ? "wall.live.unavailable" : "wall.live.checking")}
       </p>}
@@ -81,8 +87,9 @@ export function LiveOverview({ snapshot, exploring, navigate }: {
         {spotlight ? <><State run={spotlight} /> {title(spotlight)}</> : t("wall.live.missing")}
         <button className="btn" type="button" onClick={() => { changePin(null); }}>{t("wall.live.unpin")}</button>
       </div>}
-      {snapshot && <LiveExplorer snapshot={snapshot} pinButton={run => pin === run.id ? <span>{t("wall.live.pinned")}</span> : pinButton(run)} />}
-    </> : (snapshot ?? pin) && <div className="live-lanes">
+      {snapshot ? <LiveExplorer snapshot={snapshot} placements={placements} pinButton={run => pin === run.id ? <span>{t("wall.live.pinned")}</span> : pinButton(run)} />
+        : <div className="live-explorer"><StandalonePlacements items={placements.standalone} inspect /></div>}
+    </> : (hasContent || pin) && <div className="live-lanes">
       <div className="live-spotlight">
         <div className="live-row">
           <h3>{t(pin ? "wall.live.pinned" : "wall.live.spotlight")}</h3>
@@ -92,18 +99,20 @@ export function LiveOverview({ snapshot, exploring, navigate }: {
         </div>
         {spotlight && snapshot ? <>
           <strong>{title(spotlight)}</strong>
+          <Placement item={placements.matched.get(spotlight.id)} />
           {breakdown(spotlight, snapshot.observedAt)}
         </> : <p>{t(pin ? snapshot === undefined ? "wall.live.checking" : "wall.live.missing" : "wall.live.none")}</p>}
       </div>
-      {snapshot && <div className="live-others">
-        <h3>{t("wall.live.others")}</h3>
-        {others.length === 0 && <p>{t("wall.live.empty")}</p>}
-        {others.map(run => <div key={run.id} className="live-row">
-          <RunDisclosure summary={<><State run={run} /> {title(run)}</>}>
+      {hasContent && <div className="live-others">
+        {(!hasRequests || others.length > 0) && <h3>{t("wall.live.others")}</h3>}
+        {!hasRequests && others.length === 0 && <p>{t("wall.live.empty")}</p>}
+        {snapshot && others.map(run => <div key={run.id} className="live-row">
+          <RunDisclosure summary={<><State run={run} /> {title(run)}<Placement item={placements.matched.get(run.id)} /></>}>
             {breakdown(run, snapshot.observedAt)}
           </RunDisclosure>
           {pinButton(run)}
         </div>)}
+        <StandalonePlacements items={placements.standalone} />
       </div>}
     </div>}
   </section>;

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
 import { type I18n, useI18n } from "../i18n";
 import { groupings, useLivePreferences } from "./live-preferences";
+import { Placement, StandalonePlacements, type Placements } from "./live-placement";
 import { RunProgress } from "./live-progress";
 import { RunDisclosure, RunDetails, State, useRunTitle } from "./live-detail";
 
@@ -22,6 +23,7 @@ function runTrees(runs: LiveWorkSnapshot["runs"]) {
 }
 
 interface Inspection {
+  placements?: Placements;
   snapshot: LiveWorkSnapshot;
   pinButton: (run: LiveWorkRun) => ReactNode;
 }
@@ -48,6 +50,7 @@ function RunBranch({ node: { run, children }, inspection }: { node: RunNode; ins
       </button>
       {inspection.pinButton(run)}
     </div>
+    <Placement inspect item={inspection.placements?.matched.get(run.id)} />
     {expanded && <RunDetails inspect run={run} observedAt={snapshot.observedAt} />}
     <RunProgress run={run} ready={snapshot.sources.some(row => row.source === run.source && row.state === "ready")} />
     {expanded && children.length > 0 && <RunTree nodes={children} inspection={inspection} />}
@@ -79,10 +82,7 @@ function projectNames(projects: Map<string, LiveWorkRun[]>, t: I18n["t"]) {
   return names;
 }
 
-export function LiveExplorer({ snapshot, pinButton }: {
-  snapshot: LiveWorkSnapshot;
-  pinButton: Inspection["pinButton"];
-}) {
+export function LiveExplorer({ snapshot, pinButton, placements }: Inspection) {
   const { t } = useI18n();
   const { value: group, choose: setGroup } = useLivePreferences().group;
   const [filter, setFilter] = useState("");
@@ -93,7 +93,7 @@ export function LiveExplorer({ snapshot, pinButton }: {
   const sessions = Map.groupBy(snapshot.runs, run => run.sessionId);
   const labels = new Map(Array.from(sessions.keys(), (key, index) => [key, t("wall.live.sessionName", { number: index + 1 })]));
   const groups = Map.groupBy(visible, group === "project" ? projectOf : sessionOf);
-  const inspection = { snapshot, pinButton };
+  const inspection = { snapshot, pinButton, placements };
 
   return <div className="live-explorer">
     <div className="live-filters">
@@ -109,7 +109,7 @@ export function LiveExplorer({ snapshot, pinButton }: {
         </select>
       </label>
     </div>
-    {groups.size === 0 && <p>{t("wall.live.noRuns")}</p>}
+    {groups.size === 0 && !placements?.standalone.length && <p>{t("wall.live.noRuns")}</p>}
     {Array.from(groups, ([key, nodes]) => <RunDisclosure initiallyOpen key={`${group}:${key}`} className="live-group"
       summary={group === "project" ? names.get(key) : labels.get(key)}>
       {group === "session" ? <RunTree nodes={nodes} inspection={inspection} /> :
@@ -119,5 +119,6 @@ export function LiveExplorer({ snapshot, pinButton }: {
             <RunTree nodes={trees} inspection={inspection} />
           </RunDisclosure>)}
     </RunDisclosure>)}
+    {!selected && placements && <StandalonePlacements items={placements.standalone} inspect />}
   </div>;
 }

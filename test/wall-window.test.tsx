@@ -86,7 +86,7 @@ test("direct navigation and another mount at the same URL stay in a read-only Wa
     await act(async () => dom.root.render(null));
   }
   expect(client.calls.map(call => call.name)).toEqual([
-    "contract", "desk", "studio", "myDay", "liveWork", "contract", "desk", "studio", "myDay", "liveWork",
+    "contract", "desk", "studio", "myDay", "liveWork", "placement", "contract", "desk", "studio", "myDay", "liveWork", "placement",
   ]);
   for (const method of Object.values(notifier)) expect(method).not.toHaveBeenCalled();
   expect(window.localStorage.length).toBe(0);
