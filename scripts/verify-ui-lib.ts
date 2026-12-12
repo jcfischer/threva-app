@@ -1,4 +1,5 @@
 import { readyEmptySnapshot } from "../test/fixtures/wall-live-work";
+import { wallLive } from "./verify-wall-live";
 import { wallAcceptance } from "./verify-wall-acceptance";
 import { join } from "node:path";
 import type { DeskView, MyDayOutline, OutlineRow, StudioList } from "../src/ui/api/types";
@@ -36,6 +37,7 @@ async function loaded(page: Page, loadingText: string): Promise<void> {
 
 export const journeys = {
   "wall-acceptance": wallAcceptance,
+  "wall-live": wallLive,
   wall: async (page, shot) => {
     await showsThreva(page);
     await loaded(page, "Loading your cards…");
@@ -1534,7 +1536,7 @@ export const journeys = {
 
 export type JourneyName = keyof typeof journeys;
 
-const OPT_IN = new Set<JourneyName>(["wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "wall-next", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
+const OPT_IN = new Set<JourneyName>(["wall-live", "wall", "wall-refresh", "wall-privacy", "wall-attention", "wall-now", "wall-next", "after-meeting", "conversation", "conversation-stream", "conversations-list", "conversations-markdown", "interruptions", "keep-in-mind", "mail-handoff", "mail-moves", "mail-round", "ranking", "settings"]);
 
 export interface VerifyArgs {
   url: string;
@@ -1545,7 +1547,7 @@ export interface VerifyArgs {
 const isJourney = (name: string): name is JourneyName => Object.hasOwn(journeys, name);
 
 export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): { ok: true; value: VerifyArgs } | { ok: false; error: string } {
-  let url = `http://127.0.0.1:${env.THREVA_DEV_PORT ?? "8790"}/`;
+  let url: string | undefined;
   let out = env.THREVA_VERIFY_OUT ?? join(".verify", new Date().toISOString().replace(/[:.]/g, "-"));
   const names: JourneyName[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -1559,5 +1561,16 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
     } else if (isJourney(arg)) names.push(arg);
     else return { ok: false, error: `Unknown journey "${arg}". Journeys: ${Object.keys(journeys).join(", ")}.` };
   }
+  if (names.includes("wall-live")) {
+    if (names.length !== 1 || !url || !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/?$/.test(url) ||
+        !URL.canParse(url) || ["", "8767"].includes(new URL(url).port)) {
+      return { ok: false, error: "Run wall-live alone with --url http://127.0.0.1:<isolated sample port>/ (excluding 8767)." };
+    }
+    if (env.THREVA_WALL_LIVE !== "legacy" && env.THREVA_WALL_LIVE !== "v1") {
+      return { ok: false, error: "Set THREVA_WALL_LIVE to the expected sample stack capability (v1 or legacy)." };
+    }
+    url = new URL(url).href;
+  }
+  url ??= `http://127.0.0.1:${env.THREVA_DEV_PORT ?? "8790"}/`;
   return { ok: true, value: { url, out, names: names.length > 0 ? names : Object.keys(journeys).filter(isJourney).filter(name => !OPT_IN.has(name)) } };
 }

@@ -68,3 +68,26 @@ describe("explore:ui arguments", () => {
     expect(parseExploreArgs(["--headed", "x"], {}).ok).toBe(false);
   });
 });
+
+describe("wall-live sample stack", () => {
+  const env = { THREVA_WALL_LIVE: "v1" };
+  const args = ["wall-live", "--url", "http://127.0.0.1:18790/"];
+
+  test("requires explicit isolated loopback and expected capability", () => {
+    expect(parseArgs(["wall-live"], env).ok).toBe(false);
+    expect(parseArgs(args, {}).ok).toBe(false);
+    expect(parseArgs(args, { THREVA_WALL_LIVE: "unknown" }).ok).toBe(false);
+    expect(parseArgs([...args, "day"], env).ok).toBe(false);
+    for (const target of ["http://127.0.0.1:8767/", "http://localhost:8767/", "http://127.0.0.1:8790/?data", "https://example.org/"]) {
+      expect(parseArgs(["wall-live", "--url", target], env).ok).toBe(false);
+    }
+  });
+
+  test("runs only when named on either sample stack", () => {
+    for (const mode of ["legacy", "v1"]) {
+      const settings = { THREVA_WALL_LIVE: mode };
+      expect(parseArgs(args, settings)).toMatchObject({ ok: true, value: { names: ["wall-live"] } });
+      expect(parseArgs([], settings)).toMatchObject({ ok: true, value: { names: expect.not.arrayContaining(["wall-live"]) } });
+    }
+  });
+});

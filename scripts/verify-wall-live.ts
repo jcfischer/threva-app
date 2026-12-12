@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import type { APIResponse, Page, WebSocketRoute } from "playwright-core";
+import { liveWorkResult } from "../src/ui/api/live-work";
+import type { LiveWorkSnapshot } from "../src/ui/api/types";
+import { item, studio, view } from "../test/fixtures/desk";
+import { criteriaSnapshot, decisionSnapshot, readyEmptySnapshot, uncoveredSnapshot } from "../test/fixtures/wall-live-work";
+import { FIRST_CHOICE, wallDay } from "../test/fixtures/wall-now";
+import type { Shot } from "./verify-ui-lib";
+
+const livePath = "/api/desk/live-work";
+const socketPath = "/ws/desk/live-work";
+const evidence = "https://github.com/demo/layout/pull/23";
+const privateText = /Review layout|Check sizing|Choose a layout|Checking both display sizes|Prepare preview|Verify sample|\/private|Browser test passed|Fits both displays|example\.ts|github\.com|Keep this unsent|restricted-sentinel/i;
+const [parent, child, wait, dormant, finished] = decisionSnapshot.runs;
+const sample: LiveWorkSnapshot = {
+  ...decisionSnapshot,
+  runs: [{
+    ...parent, fileBasenames: ["example.ts"],
+    criteria: parent.criteria?.map(row => row.evidence ? { ...row, evidence: { ...row.evidence, href: evidence } } : row),
+  }, { ...criteriaSnapshot.runs[1], lastEvidenceAt: 9_995_000 }, wait, dormant, { ...finished, state: "completed", endedAt: 9_520_000, outcome: "failed" }],
+};
+
+async function readJson(response: APIResponse): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("Sample endpoint did not return JSON");
+  }
+}
+
+async function probe(day: Page, url: string, legacy: boolean) {
+  const get = (path: string) => day.request.get(new URL(path, url).href, { maxRedirects: 0 });
+  const response = await get(livePath);
+  assert.equal(response.status(), legacy ? 404 : 200, "Unexpected live-work capability");
+  if (!legacy) {
+    const data = await readJson(response);
+    const result = liveWorkResult({ ok: true, data });
+    assert(result.ok, "Expected a valid v1 snapshot");
+    console.log("Stack coverage", result.data.sources.map(row => row.source + "=" + row.state).join(" "));
+  }
+  const contract = await get("/api/desk/contract");
+  const data = await readJson(contract);
+  const version = data && typeof data === "object" && "version" in data ? data.version : null;
+  assert(contract.ok() && typeof version === "string" && /^2\.\d+\.\d+$/.test(version), "Expected Desk major 2");
+  console.log("Desk", version, "GET", livePath, response.status(), legacy ? "legacy" : "v1");
+  return version;
+}
+
+export async function wallLive(day: Page, shot: Shot, url = day.url()) {
+  const legacy = process.env.THREVA_WALL_LIVE === "legacy";
+  const version = await probe(day, url, legacy);
+  const context = day.context();
+  const at = new Date().setHours(10, 0, 0, 0);
+  await day.clock.install({ time: at });
+  const wallUrl = new URL("?view=wall", url).href;
+  let snapshot: unknown = sample;
+  let socket: WebSocketRoute | undefined;
+  let violations = 0;
+  let reads = 0;
+  const requests = new Map<string, number>();
+  function record(key: string) {
+    requests.set(key, (requests.get(key) ?? 0) + 1);
+  }
+  context.on("weberror", () => { violations++; });
+  context.on("console", message => { if (privateText.test(message.text())) violations++; });
+  await context.exposeFunction("unexpectedAlert", () => { violations++; });
+  await context.routeWebSocket("**/*", ws => {
+    if (ws.url() !== url.replace("http:", "ws:") + socketPath.slice(1)) violations++;
+    record("WS " + socketPath);
+    socket = ws;
+    ws.onMessage(() => { violations++; });
+  });
+  await context.addInitScript(() => {
+    if (location.search !== "?view=wall") return;
+    const notify = () => { void (window as unknown as Window & { unexpectedAlert(): Promise<void> }).unexpectedAlert(); };
+    Object.defineProperty(window, "Notification", { value: Object.assign(function Notification() { notify(); }, { permission: "granted" }) });
+    window.alert = notify;
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL) {
+        if (document.documentElement.hasAttribute("data-block-socket")) throw new Error("Disconnected");
+        super(url);
+        this.addEventListener("open", () => { document.documentElement.dataset.connected = "yes"; });
+        this.addEventListener("close", () => { delete document.documentElement.dataset.connected; });
+      }
+    };
+  });
+  const fixtures = new Map<string, unknown>([
+    ["/api/desk/contract", { version }],
+    ["/api/desk", view({
+      items: [item({ key: "sample", kind: "decision", title: "Confirm the venue" }),
+        item({ key: "urgent", kind: "mail", title: "Workshop update", interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } } })],
+      today: [{ key: "session", kind: "meeting", title: "Planning", at: at + 300_000, end: at + 2_100_000 }],
+    })],
+    ["/api/desk/studio", studio()],
+    ["/api/desk/my-day", wallDay(at, { kind: "manual", id: "invite" })],
+  ]);
+  await context.route("**/*", async route => {
+    const request = route.request();
+    const { href, pathname, origin, search } = new URL(request.url());
+    if (request.method() === "GET" && origin === new URL(url).origin) {
+      if (href === url || href === wallUrl || /^\/chunk-[\w-]+\.(js|css)$/.test(pathname) && !search) {
+        const file = Bun.file("dist/ui" + (pathname === "/" ? "/index.html" : pathname));
+        const response = await route.fetch({ maxRedirects: 0 });
+        if (response.ok() && await file.exists() && (await response.body()).equals(await file.bytes())) {
+          return route.fulfill({ response });
+        }
+      } else if (!search && (fixtures.has(pathname) || pathname === livePath)) {
+        record("GET " + pathname);
+        if (pathname !== livePath) return route.fulfill({ json: fixtures.get(pathname) });
+        reads++;
+        if (!legacy) return route.fulfill({ json: snapshot });
+        const response = await route.fetch({ maxRedirects: 0 });
+        if (response.status() === 404) return route.fulfill({ status: response.status(), body: "" });
+      }
+    }
+    violations++;
+    return route.abort();
+  });
+  await day.goto(url);
+  const bar = day.getByRole("textbox", { name: "Capture, or ask", exact: true });
+  const draft = "Keep this unsent";
+  await bar.fill(draft);
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    snapshot = sample;
+    const before = reads;
+    const [wall] = await Promise.all([
+      day.waitForEvent("popup"),
+      day.getByRole("link", { name: "Open Wall" }).press("Enter"),
+    ]);
+    wall.setDefaultTimeout(5000);
+    const button = (name: string) => wall.getByRole("button", { name, exact: true });
+    const press = (name: string) => button(name).press("Enter");
+    const region = (name: string) => wall.getByRole("region", { name, exact: true });
+    const needs = region("Needs you");
+    const live = region("Live work");
+    const spotlight = wall.locator(".live-spotlight > strong");
+    const detail = wall.getByRole("combobox", { name: "Detail" });
+    const capture = async (name: string) => {
+      await privacy();
+      assert.equal(violations, 0, "Unexpected request, alert, error or log");
+      assert(await wall.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await shot(String(width) + "-" + name, { fullPage: false }, wall);
+    };
+    const privacy = async (hidden = false) => {
+      assert(wall.url() === wallUrl && day.url() === url);
+      for (const page of [day, wall]) {
+        const allowed = await page.evaluate(concealed => {
+          const preferences = Object.keys(localStorage).every(key => {
+            const value = localStorage.getItem(key);
+            if (value === null) return false;
+            if (key === "threva.wall.detail") return ["operational", "rich", "minimal"].includes(value);
+            if (key === "threva.wall.group") return ["project", "session"].includes(value);
+            return key === "threva.wall.pin" && value === "beta";
+          });
+          const session = concealed
+            ? sessionStorage.length === 1 && sessionStorage.getItem("threva.wall.hidden") === "true"
+            : sessionStorage.length === 0;
+          return preferences && session;
+        }, page === wall && hidden);
+        assert(allowed, "Unexpected browser storage");
+      }
+      assert(await bar.inputValue() === draft, "Day draft changed");
+    };
+    const hide = async () => {
+      await wall.keyboard.press("p");
+      await button("Reveal").waitFor();
+      const hidden = reads;
+      await wall.clock.fastForward(15_000);
+      assert.equal(reads, hidden);
+      assert.equal(await wall.locator(".wall-live,.wall-panel").count(), 0);
+      assert(!privateText.test(await wall.locator("body").ariaSnapshot()));
+      await privacy(true);
+      await press("Reveal");
+      await live.locator(".live-coverage").waitFor();
+      await privacy();
+    };
+    try {
+      await wall.setViewportSize({ width, height });
+      await needs.getByText("Confirm the venue").waitFor();
+      await region("Now").getByText(FIRST_CHOICE).waitFor();
+      await region("Coming up").getByText("Planning").waitFor();
+      await press("Fullscreen");
+      await button("Exit fullscreen").waitFor();
+      assert(await wall.evaluate(() => document.fullscreenElement === document.querySelector("main")));
+      await press("Exit fullscreen");
+      await button("Fullscreen").waitFor();
+      if (legacy) {
+        await live.getByText("Unavailable", { exact: true }).waitFor();
+        assert(reads > before);
+        await capture("legacy");
+        continue;
+      }
+      await spotlight.getByText("Review layout").waitFor();
+      assert.equal(await needs.getByRole("listitem").count(), 1);
+      await live.getByText("Claude · Unavailable").waitFor();
+      await live.getByText("Completed · Failed").waitFor();
+      const progress = (name: string) => live.getByRole("progressbar", { name: "Criteria for " + name });
+      assert.equal(await progress("Review layout").getAttribute("aria-valuetext"), "1 of 4 passed, 1 pending, 1 deferred, 1 dropped");
+      assert.equal(await progress("Check sizing").getAttribute("aria-valuetext"), "1 of 1 passed");
+      assert(await wall.locator(".live-spotlight > .live-progress .live-counts span").last().evaluate(label => {
+        const bounds = label.closest(".live-spotlight")?.getBoundingClientRect();
+        return bounds && label.getBoundingClientRect().bottom <= bounds.bottom;
+      }), "Spotlight clips the parent progress counts");
+      await capture("overview");
+      await press("Explore live work");
+      await wall.locator(".live-group > summary").filter({ hasText: "Demo" }).waitFor();
+      await wall.locator(".live-inspect").filter({ hasText: "Review layout" }).press("Enter");
+      await wall.locator(".live-tree .live-tree .live-inspect").filter({ hasText: "Check sizing" }).press("Enter");
+      await press("Criteria for Review layout");
+      await live.getByText("Browser test passed").waitFor();
+      const link = live.getByRole("link", { name: "Open evidence" });
+      assert.equal(await link.getAttribute("href"), evidence);
+      assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+      assert.equal(await link.getAttribute("target"), "_blank");
+      await capture("evidence");
+      const grouping = wall.getByRole("combobox", { name: "Group by" });
+      await grouping.selectOption("session");
+      await wall.locator(".live-group > summary").filter({ hasText: "Session 1" }).waitFor();
+      await grouping.selectOption("project");
+      await press("Criteria for Review layout");
+      await hide();
+      await detail.selectOption("rich");
+      await live.getByText("example.ts").waitFor();
+      await press("Criteria for Review layout");
+      await hide();
+      await detail.selectOption("minimal");
+      assert(!privateText.test(await live.innerHTML()));
+      await hide();
+      await detail.selectOption("operational");
+      await press("Pin Check sizing");
+      await wall.reload();
+      await spotlight.getByText("Check sizing").waitFor();
+      await privacy();
+      await wall.clock.fastForward(300);
+      assert(socket);
+      await wall.evaluate(() => { document.documentElement.setAttribute("data-block-socket", ""); });
+      const connected = wall.locator("html[data-connected]");
+      await connected.waitFor();
+      await socket.close();
+      await connected.waitFor({ state: "detached" });
+      snapshot = uncoveredSnapshot;
+      await wall.clock.fastForward(15_000);
+      await live.getByText("Pinned session unavailable").waitFor();
+      await press("Unpin");
+      snapshot = readyEmptySnapshot;
+      await wall.clock.fastForward(15_000);
+      await live.locator('[data-state="idle"]').nth(4).waitFor();
+      snapshot = decisionSnapshot;
+      await wall.evaluate(() => { document.documentElement.removeAttribute("data-block-socket"); });
+      await wall.clock.fastForward(5000);
+      await connected.waitFor();
+      await wall.clock.fastForward(200);
+      await spotlight.getByText("Review layout").waitFor();
+      assert.equal(await wall.locator(".live-breakdown [role=progressbar]").count(), 0);
+      const change = async (next: unknown) => {
+        snapshot = next;
+        assert(socket);
+        socket.send(JSON.stringify({ type: "desk.live-work.changed", version: 1 }));
+        await wall.clock.fastForward(200);
+      };
+      await live.getByText(/Verify sample/).waitFor();
+      await change({ ...decisionSnapshot, observedAt: 10_120_000, runs: [parent, child, wait, dormant] });
+      await live.getByText(/Verify sample/).waitFor({ state: "hidden" });
+      await change({ ...decisionSnapshot, observedAt: 10_290_000, spotlightRunId: null, runs: [
+        { ...parent, interacting: undefined, state: "dormant" }, { ...child, state: "dormant" }, wait, dormant,
+      ] });
+      await live.getByText("No session in the spotlight").waitFor();
+      const others = live.locator(".live-others summary");
+      assert.equal(await others.count(), 4);
+      for (const title of ["Review layout", "Check sizing", "Prepare preview"]) {
+        await others.filter({ hasText: title }).locator('[data-state="dormant"]').waitFor();
+      }
+      await others.filter({ hasText: "Choose a layout" }).locator('[data-state="waiting"]').waitFor();
+      await change({ ...sample, runs: [{ ...parent, criteria: [{ id: "a", label: "Opens", state: "passed",
+        evidence: { summary: "restricted-sentinel", href: "https://example.invalid/private" } }] }] });
+      await live.locator('header > [data-state="unavailable"]').waitFor();
+      assert(!(await wall.locator("body").innerHTML()).includes("restricted-sentinel"));
+      await privacy();
+    } finally {
+      await wall.close();
+    }
+  }
+  assert.equal(violations, 0, "Unexpected request, alert, error or log");
+  console.log("Sample request counts", Object.fromEntries(requests));
+}
