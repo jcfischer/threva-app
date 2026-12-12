@@ -34,6 +34,8 @@ const suggestion = shape<Discovery["inbox"][number]>({
   kind: oneOf({ assignment: true, project: true, stale: true }),
 });
 const discovery = shape<Discovery>({
+  releases: optional(arrayOf(shape({ project: text, audience: oneOf({ public: true, office: true, personal: true }),
+    fields: arrayOf(oneOf({ title: true, health: true, progress: true, trend: true, attention: true })), work: arrayOf(text) }))),
   version: text,
   sources: arrayOf(shape({ source: text, status: oneOf({ ready: true, partial: true }), canContinue: bool, observedAt: time })),
   rules: arrayOf(shape({ source: text, project: text, map: optional(time), label: optional(text), pathPrefix: optional(text) })),

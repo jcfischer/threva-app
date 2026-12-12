@@ -470,3 +470,29 @@ test("audience changes revalidate immediately and a denied handshake backs off",
   expect(d.sockets).toHaveLength(4);
   stop();
 });
+
+test("portfolio reads use the display listener and negotiate both streams without private lookups", async () => {
+  const d = display();
+  const get = d.env.get;
+  d.env.get = async (path, init) => {
+    const response = await get(path, init);
+    response.headers.set("X-Desk-Api-Version", "2.13.0");
+    return response;
+  };
+  const stop = watchWall({ view: "portfolio" }, d.publish, d.env);
+  await settle();
+  expect(d.calls.map(c => c.path)).toEqual([base + "capabilities", base + "snapshot?view=portfolio"]);
+  expect(new Headers(d.calls[1].init.headers).get("X-Desk-Portfolio")).toBe("1");
+  expect(d.sockets[0].url).toEndWith("changes?view=portfolio&portfolio=1");
+  stop();
+});
+
+test("a display rejects dangling links, cycles and extra private fields", () => {
+  const row = { id: "P1", title: "Library", parent: null, contributesTo: [], attentionMinutes: 7 };
+  const valid = (projects: unknown[]) => validWall({ ...empty(), portfolio: { version: 1, projects } }, {}, start);
+  expect(valid([row])).toBe(true);
+  expect(valid([{ ...row, parent: "P2" }])).toBe(false);
+  expect(valid([{ ...row, parent: "P1" }])).toBe(false);
+  expect(valid([{ ...row, costMinor: 77 }])).toBe(false);
+  expect(valid([{ ...row, contributesTo: ["P2"] }])).toBe(false);
+});

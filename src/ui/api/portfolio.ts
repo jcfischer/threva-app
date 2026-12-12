@@ -141,7 +141,7 @@ export function portfolioClient(send: Fetch) {
   const readCatalog = (init: RequestInit) => request(path, init, (data): data is Catalog =>
     catalog(data) && validSchedules(data) && validProjectReferences(data));
   const discoveryHeaders = (days: number) => ({
-    "X-Desk-Portfolio": "1", "X-Desk-Discovery": "1", "X-Desk-Health": String(days),
+    "X-Desk-Portfolio": "1", "X-Desk-Discovery": "1", "X-Desk-Releases": "1", "X-Desk-Health": String(days),
   });
   return {
     read: (days = 7) => readCatalog({ method: "GET", headers: { ...reviewHeaders, ...discoveryHeaders(days) } }),

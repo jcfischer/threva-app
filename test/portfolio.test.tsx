@@ -580,3 +580,31 @@ test("discovery requires an editor and validates nested signals and the returned
     receipt: { requestId: "other", at: 123, replayed: false } }));
   expect(await browser.discover({ kind: "refresh", repositories: [], desk: true }, "a".repeat(64), 1, newRequestId())).toBe(0);
 });
+
+test("Wall sharing starts private, requires review and revokes only the selected audience", async () => {
+  const sample = reviewCatalog();
+  const hierarchy = sample.portfolio!;
+  const discovery = hierarchy.discovery!;
+  discovery.releases = [{ project: "P1", audience: "office", fields: ["title"], work: [] }];
+  const writes: unknown[] = [];
+  const browser = portfolioClient(async (_path, init) => {
+    expect(new Headers(init?.headers).get("X-Desk-Releases")).toBe("1");
+    if (init?.method !== "POST") return Response.json(sample);
+    if (typeof init.body !== "string") throw Error("Expected JSON");
+    writes.push(JSON.parse(init.body));
+    return new Response(null, { status: 409 });
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  expect(dom.container.textContent).toContain("No fields released");
+  expect(dom.container.querySelector<HTMLInputElement>('input[name="title"]')?.checked).toBe(false);
+  const target = dom.container.querySelector<HTMLSelectElement>(".work-review details select")!;
+  await act(async () => { target.value = "office"; target.dispatchEvent(new window.Event("change", { bubbles: true })); });
+  await click("Revoke this release");
+  await click("Cancel");
+  expect(writes).toEqual([]);
+  await click("Revoke this release");
+  await click("Confirm changes");
+  expect(writes).toEqual([{ approved: true, expectedVersion: discovery.version,
+    action: { kind: "release", audience: "office", project: "P1", fields: [], work: [] } }]);
+});

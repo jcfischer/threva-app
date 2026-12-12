@@ -1,3 +1,4 @@
+import { wallProjects } from "./wall-projects";
 import type { WallOperational, WallSelection, WallSnapshot } from "@the-metafactory/cortex/desk-api";
 import { fitsSnapshotAudience, gridError, rectangle } from "./wall-grid";
 import { evidenceTarget, liveWorkResult } from "./live-work";
@@ -30,7 +31,7 @@ const snapshot = shape<WallSnapshot>({
   version: value => value === 1,
   observedAt: time, expiresAt: time, audience: oneOf({ public: true, office: true, personal: true }),
   panels: arrayOf(rectangle),
-  operational, strategy: value => value === null || isStrategy(value),
+  portfolio: optional(wallProjects), operational, strategy: value => value === null || isStrategy(value),
 });
 
 function validPanels({ panels, audience }: WallSnapshot) {

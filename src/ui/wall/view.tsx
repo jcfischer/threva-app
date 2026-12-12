@@ -1,3 +1,4 @@
+import { ReleasedProjects } from "./released-projects";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { watchWall, type WallSelection, type WallSnapshot, type WallState } from "@desk/wall";
 import { useI18n, type TextKey } from "../i18n";
@@ -242,6 +243,8 @@ export function WallPresentation({ snapshot }: { snapshot: WallSnapshot }) {
     {mapped ?? panels.map(({ id, x, y, w, h }) => <div className="wall-slot" key={id} data-panel={id}
       style={expanded ? undefined : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}>
       {isStrategyPanel(id) ? <StrategyPanel id={id} strategy={filtered} interaction={interaction} tools={first?.id === id && tools}>
+        {id === "projects" && !!snapshot.portfolio?.projects.length && !data?.selected &&
+          <ReleasedProjects key={snapshot.audience} release={snapshot.portfolio} />}
         {id === "projects" && data?.selected && !panels.some(panel => panel.id === "live-work") && <RelatedSessions data={data} />}
       </StrategyPanel>
         : id === "live-work" && data?.selected ? <section className="wall-panel strategy-panel"><RelatedSessions data={data} /></section>

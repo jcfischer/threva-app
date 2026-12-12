@@ -57,6 +57,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
   const query = { ...selection };
   const checked = wallQuery(query);
   const suffix = checked ?? "";
+  let projects = false;
   let stopped = false;
   let pendingChange = false;
   let reauthorizing = false;
@@ -88,7 +89,7 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
     const previous = socket;
     socket = undefined;
     previous?.close();
-    const current = env.connect(env.origin.replace(/^http:/, "ws:") + paths.changes + suffix);
+    const current = env.connect(env.origin.replace(/^http:/, "ws:") + paths.changes + suffix + (projects ? (suffix ? "&" : "?") + "portfolio=1" : ""));
     socket = current;
     current.onmessage = event => {
       if (socket !== current || event.data !== changed) return;
@@ -131,10 +132,11 @@ export function watchWall(selection: WallSelection, publish: (state: WallState) 
     const body: unknown = support.status === 200 && compatible(support) ? await support.json() : null;
     signal.throwIfAborted();
     if (!object(body) || !hasFields(body, { version: v => v === version })) { clear("upgrade"); return; }
+    projects = Number(support.headers.get("X-Desk-Api-Version")?.split(".")[1]) >= 13;
     await listen(signal);
     signal.throwIfAborted();
     const started = env.now();
-    const response = await env.get(paths.snapshot + suffix, init);
+    const response = await env.get(paths.snapshot + suffix, projects ? { ...init, headers: { "X-Desk-Portfolio": "1" } } : init);
     signal.throwIfAborted();
     if (response.status === 401 || response.status === 403) { retry("denied"); return; }
     if (response.status !== 200 || !compatible(response)) { retry("unavailable"); return; }
