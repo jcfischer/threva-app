@@ -70,12 +70,22 @@ const receipt = shape<ProjectRoute["response"]>({
 });
 function validProjects(data: HierarchyData) {
   if (data.status === "unavailable") return !data.editor && data.projects.length === 0;
-  const ids = new Set(data.projects.map(row => row.id));
-  return data.projects.length <= 1024 && ids.size === data.projects.length &&
-    data.projects.every(row => {
-      const targets = row.parent === null ? row.contributesTo : [row.parent, ...row.contributesTo];
-      return targets.every(id => id !== row.id && ids.has(id)) && new Set(targets).size === targets.length;
-    });
+  const parents = new Map(data.projects.map(row => [row.id, row.parent]));
+  if (data.projects.length > 1024 || parents.size !== data.projects.length) return false;
+  const rooted = new Set<string>();
+  for (const row of data.projects) {
+    const targets = row.parent === null ? row.contributesTo : [row.parent, ...row.contributesTo];
+    if (targets.some(id => id === row.id || !parents.has(id)) || new Set(targets).size !== targets.length) return false;
+    const branch = new Set<string>();
+    let current: string | null = row.id;
+    while (current !== null && !rooted.has(current)) {
+      if (branch.has(current)) return false;
+      branch.add(current);
+      current = parents.get(current) ?? null;
+    }
+    for (const id of branch) rooted.add(id);
+  }
+  return true;
 }
 const catalog = shape<Catalog>({
   portfolio: optional(v => hierarchy(v) && validProjects(v)),
@@ -115,35 +125,27 @@ function validSchedules({ reviewSchedules, records }: Catalog): boolean {
 }
 
 export function portfolioClient(send: Fetch) {
-  async function request(init: RequestInit): Promise<Result<Catalog>> {
+  async function request<T>(url: string, init: RequestInit, valid: (data: unknown) => data is T): Promise<Result<T>> {
     try {
-      const response = await send(path, { ...init, cache: "no-store", mode: "same-origin", redirect: "error" });
+      const response = await send(url, { ...init, cache: "no-store", mode: "same-origin", redirect: "error" });
       if (!response.ok) return { ok: false, status: response.status, message: null };
       const data: unknown = await response.json();
-      if (catalog(data) && validSchedules(data) && validProjectReferences(data)) return { ok: true, data };
+      if (valid(data)) return { ok: true, data };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
     }
     return { ok: false, status: 0, message: null };
   }
+  const readCatalog = (init: RequestInit) => request(path, init, (data): data is Catalog =>
+    catalog(data) && validSchedules(data) && validProjectReferences(data));
   return {
-    read: () => request({ method: "GET", headers: { ...reviewHeaders, "X-Desk-Portfolio": "1" } }),
-    async submitProject(input: ProjectSubmission, requestId: RequestId): Promise<Result<ProjectRoute["response"]>> {
-      try {
-        const response = await send(projectPath, {
-          method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
-          headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
-        });
-        if (!response.ok) return { ok: false, status: response.status, message: null };
-        const data: unknown = await response.json();
-        if (receipt(data) && data.receipt.requestId === requestId && data.receipt.projectId === input.project.id &&
-          data.receipt.previousRevision === input.expectedRevision) return { ok: true, data };
-      } catch (error) {
-        if (!(error instanceof Error)) throw error;
-      }
-      return { ok: false, status: 0, message: null };
-    },
-    write: (edit: Edit, requestId: RequestId) => request({
+    read: () => readCatalog({ method: "GET", headers: { ...reviewHeaders, "X-Desk-Portfolio": "1" } }),
+    submitProject: (input: ProjectSubmission, requestId: RequestId) => request(projectPath, {
+      method: "POST", headers: { "content-type": "application/json", "X-Request-Id": requestId },
+      body: JSON.stringify(input),
+    }, (data): data is ProjectRoute["response"] => receipt(data) && data.receipt.requestId === requestId &&
+      data.receipt.projectId === input.project.id && data.receipt.previousRevision === input.expectedRevision),
+    write: (edit: Edit, requestId: RequestId) => readCatalog({
       method: "POST", headers: { ...reviewHeaders, "content-type": "application/json", "X-Request-Id": requestId },
       body: JSON.stringify(edit),
     }),

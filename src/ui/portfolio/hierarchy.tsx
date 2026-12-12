@@ -109,7 +109,14 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
   const { t } = useI18n();
   const [invalid, setInvalid] = useState(false);
   const [parent, setParent] = useState(initial.parent ?? "");
+  const creating = !projects.some(p => p.id === initial.id);
   const targets = projects.filter(p => p.id !== initial.id);
+  const [additional, setAdditional] = useState(initial.contributesTo);
+  const [query, search] = useState("");
+  const term = query.trim().toLocaleLowerCase();
+  const contributesTo = additional.filter(id => id !== parent);
+  const connected = new Set([parent, ...contributesTo]);
+  const candidates = targets.filter(p => !connected.has(p.id) && (p.id + " " + p.title).toLocaleLowerCase().includes(term));
   const goals = records.filter(r => r.kind === "goal");
   return <form className="project-fields" autoComplete="off" onSubmit={event => {
     event.preventDefault();
@@ -118,30 +125,29 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
       const value = data.get(key);
       return typeof value === "string" ? value.trim() : "";
     };
-    const id = initial.id || get("id");
+    const id = creating ? get("id") : initial.id;
     const title = get("title");
     const mode = modes.find(v => v === get("mode"));
     const lifecycle = states.find(v => v === get("life"));
-    if (!title || !id || !mode || !lifecycle || (!initial.id && targets.some(p => p.id === id))) {
+    if (!title || !id || !mode || !lifecycle || (creating && targets.some(p => p.id === id))) {
       setInvalid(true);
       return;
     }
-    const contributesTo = targets.filter(p => data.has("also-" + p.id) && parent !== p.id).map(p => p.id);
     const weights = Object.fromEntries(targets.flatMap(p => {
       const w = get("weight-" + p.id);
-      return w && (parent === p.id || contributesTo.includes(p.id)) ? [[p.id, Number(w)]] : [];
+      return w ? [[p.id, Number(w)]] : [];
     }));
     const direct = get("direct");
     if ((direct && (!Number.isFinite(Number(direct)) || Number(direct) <= 0)) || Object.values(weights).some(w => !Number.isFinite(w) || w <= 0)) {
       setInvalid(true);
       return;
     }
-    review({ id, title, lifecycle, parent: parent || null, contributesTo, mode, weights,
+    review(validWeights({ id, title, lifecycle, parent: parent || null, contributesTo, mode, weights,
       ...(direct ? { directWeight: Number(direct) } : {}),
       addGoals: goals.filter(g => get(g.id) === "add").map(g => g.id),
-      excludeGoals: goals.filter(g => get(g.id) === "exclude").map(g => g.id) });
+      excludeGoals: goals.filter(g => get(g.id) === "exclude").map(g => g.id) }));
   }}>
-    {!initial.id && <label>{t("portfolio.id")}<input name="id" required pattern="P[A-Za-z0-9_\-]{1,127}" /></label>}
+    {creating && <label>{t("portfolio.id")}<input name="id" defaultValue={initial.id} required pattern="P[A-Za-z0-9_\-]{1,127}" /></label>}
     <label>{t("portfolio.name")}<input name="title" required maxLength={512} defaultValue={initial.title} /></label>
     <label>{t("portfolio.life")}<select name="life" defaultValue={initial.lifecycle}>
       {states.map(value => <option key={value} value={value}>{t(`portfolio.${value}`)}</option>)}
@@ -155,9 +161,20 @@ function Fields({ initial, projects, records, review, cancel }: Pick<Props, "pro
     </select></label>
     <label>{t("hierarchy.own")}<input type="number" name="direct" min="0" step="any" defaultValue={initial.directWeight} /></label>
     {!!targets.length && <fieldset><legend>{t("hierarchy.more")}</legend>
-      {targets.map(p => <div key={p.id}>
-        <label><input name={"also-" + p.id} type="checkbox" disabled={parent === p.id} defaultChecked={initial.contributesTo.includes(p.id)} /> {p.id} · {p.title}</label>
-        <label>{t("hierarchy.weight")}<input type="number" min="0" step="any" name={"weight-" + p.id} defaultValue={initial.weights?.[p.id]} /></label>
+      <input type="search" aria-label={t("hierarchy.more")} placeholder={t("portfolio.filter")} value={query}
+        onChange={e => { search(e.currentTarget.value); }} />
+      <select name="contribution" aria-label={t("hierarchy.add")} value="" onChange={e => {
+        const id = e.currentTarget.value;
+        if (id) setAdditional([...additional, id]);
+        search("");
+      }}>
+        <option disabled value="">{t(candidates.length ? "hierarchy.add" : "hierarchy.noMatch")}</option>
+        {candidates.map(p => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
+      </select>
+      {targets.filter(p => connected.has(p.id)).map(p => <div key={p.id}>
+        {p.id === parent ? <span>{p.id} · {p.title}</span> :
+          <label><input name={"also-" + p.id} type="checkbox" checked onChange={() => { setAdditional(additional.filter(id => id !== p.id)); }} /> {p.id} · {p.title}</label>}
+        <label>{t("hierarchy.weight")} · {p.id}<input type="number" min="0" step="any" name={"weight-" + p.id} defaultValue={initial.weights?.[p.id]} /></label>
       </div>)}
     </fieldset>}
     {!!goals.length && <fieldset><legend>{t("portfolio.goals")}</legend>
@@ -222,7 +239,7 @@ export function Hierarchy({ projects, records, saving, inspect, submit, editor }
       <div className="portfolio-inspector">
         {draft?.step === "edit" ? <Fields initial={draft.value} projects={projects} records={records} review={review} cancel={cancel} /> :
           draft ? <Preview upgrade={editor?.requiresUpgrade === 1} value={draft.value} original={projects.find(p => p.id === draft.value.id)} cancel={cancel} apply={() => {
-            void submit(draft.value).then(ok => { if (ok) { select(draft.value.id); cancel(); } });
+            void submit(draft.value).then(ok => { if (ok) { select(draft.value.id); cancel(); } else setDraft({ step: "edit", value: draft.value }); });
           }} /> : current && <>
             <div className="portfolio-head"><h3>{current.id} · {t(`portfolio.${current.lifecycle}`)}</h3>
               {editor && <button type="button" className="btn" onClick={() => { setDraft({ step: "edit", value: editable(current) }); }}>{t("hierarchy.edit")}</button>}

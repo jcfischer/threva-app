@@ -94,3 +94,31 @@ test("an excluded goal remains inspectable without appearing as effective", asyn
   expect(inspected).toEqual(["G1"]);
   expect(writes).toEqual([]);
 });
+
+test("a rejected creation returns the draft and its editable project ID", async () => {
+  await act(async () => { dom.root.render(<Hierarchy key="rejected" projects={projects} records={records}
+    editor={{ revision: "e".repeat(64) }} saving={false} inspect={() => {}} submit={async () => false} />); });
+  await click("New strategic project");
+  const read = (name: string) => dom.container.querySelector<HTMLInputElement>('input[name="' + name + '"]');
+  read("id")!.value = "P4";
+  read("title")!.value = "Leaves";
+  await click("Review changes");
+  await click("Confirm changes");
+  expect(read("id")?.value).toBe("P4");
+  expect(read("title")?.value).toBe("Leaves");
+});
+
+test("contribution search mounts weights only for connected projects", async () => {
+  await click("P2Trees");
+  await click("Edit project");
+  const weights = () => dom.container.querySelectorAll('input[name^="weight-"]');
+  expect(weights()).toHaveLength(1);
+  const picker = dom.container.querySelector<HTMLSelectElement>('select[name="contribution"]')!;
+  await act(async () => {
+    picker.value = "P3";
+    picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  expect(weights()).toHaveLength(2);
+  await click("Cancel");
+  expect(writes).toEqual([]);
+});

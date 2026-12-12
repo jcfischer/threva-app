@@ -456,3 +456,11 @@ test("a malformed project response cannot present an editor with missing goals o
   expect(await available({ parent: "P1" })).toBe(false);
   expect(await available({}, { ...catalog.coverage, goals: "unavailable" })).toBe(false);
 });
+
+test("a rootless parent cycle cannot vanish into a seemingly empty tree", async () => {
+  const node = { title: "Garden", lifecycle: "active", contributesTo: [], addGoals: [], excludeGoals: [], effectiveGoals: [] };
+  const browser = portfolioClient(async () => Response.json({ ...catalog, portfolio: {
+    status: "ready", projects: [{ ...node, id: "P1", parent: "P2" }, { ...node, id: "P2", parent: "P1" }],
+  } }));
+  expect((await browser.read()).ok).toBe(false);
+});
