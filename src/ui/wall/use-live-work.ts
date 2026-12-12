@@ -27,7 +27,8 @@ function watch(client: DeskClient, publish: (value: Reading) => void) {
     cancel();
     const controller = new AbortController();
     pending = controller;
-    const expires = Date.now() + READ_TIMEOUT_MS;
+    const started = Date.now();
+    const expires = started + READ_TIMEOUT_MS;
     timeout = setTimeout(() => {
       finish(null);
       controller.abort();
@@ -38,7 +39,9 @@ function watch(client: DeskClient, publish: (value: Reading) => void) {
       clearTimeout(timeout);
       pending = undefined;
       if (queued) {
-        read();
+        const elapsed = Math.max(0, Date.now() - started);
+        if (elapsed >= COALESCE_MS) read();
+        else trailing = setTimeout(read, COALESCE_MS - elapsed);
         return;
       }
       clearTimeout(stale);

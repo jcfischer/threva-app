@@ -229,3 +229,25 @@ test("continuous changes suppress obsolete reads, clear stale work after ten sec
     await w.cleanup();
   }
 });
+
+test("fast invalidated reads start at most once every 100 ms and publish after changes stop", async () => {
+  const w = wall();
+  try {
+    await w.mount();
+    const starts: number[] = [];
+    w.client.seed("liveWork", () => {
+      starts.push(Date.now());
+      return new Promise(resolve => setTimeout(() => resolve(empty), 10));
+    });
+    for (let i = 0; i < 200; i++) {
+      w.sockets[0].change();
+      await w.advance(5);
+    }
+    expect(starts).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]);
+    expect(w.read()).toEqual(decisionSnapshot);
+    await w.advance(10);
+    expect(w.read()).toEqual(readyEmptySnapshot);
+  } finally {
+    await w.cleanup();
+  }
+});
