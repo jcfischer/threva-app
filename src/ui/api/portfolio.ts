@@ -11,15 +11,20 @@ type Edit = DeskApiRouteTypes[`POST ${typeof path}`]["request"];
 export type Change = Edit["change"];
 export type Observation = Catalog["history"][number]["input"];
 export type Entry = Catalog["records"][number];
+export type ReviewSchedule = NonNullable<Catalog["reviewSchedules"]>[number];
+
+const reviewHeaders = { "X-Desk-Wall-Reviews": "1" };
+const cadence = oneOf({ weekly: true, monthly: true, quarterly: true });
 
 const bool = (v: unknown) => typeof v === "boolean";
-const instant = (v: unknown) => text(v) && date(v.slice(0, 10)) && v.endsWith("Z") && Number.isFinite(Date.parse(v));
+const instant = (v: unknown) => text(v) && date(v.slice(0, 10)) &&
+  /^T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?Z$/.test(v.slice(10)) && Date.parse(v) >= 0;
 const positive = (v: unknown) => time(v) && v > 0;
 const nonnegative = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const warning = { "at-risk": true, "off-track": true } as const;
 const rule = shape({ id, unit: text, threshold: Number.isFinite, tolerance: nonnegative, graceHours: time, signal: oneOf(warning) });
 const inputs = {
-  schedule: shape({ type: oneOf({ schedule: true }), once: optional(date), cadence: optional(oneOf({ weekly: true, monthly: true, quarterly: true })) }),
+  schedule: shape({ type: oneOf({ schedule: true }), once: optional(date), cadence: optional(cadence) }),
   review: shape({ type: oneOf({ review: true }), at: instant }),
   assessment: shape({ type: oneOf({ assessment: true }), at: instant, status: v => v === null || oneOf({ ...warning, "on-track": true })(v) }),
   metric: shape({ type: oneOf({ metric: true }), measurement: id, direction: oneOf({ higher: true, lower: true }),
@@ -37,7 +42,11 @@ const project = shape({ ...base, kind: oneOf({ project: true }), source: oneOf({
 const objective = shape({ ...base, kind: oneOf({ mission: true, goal: true }), source: oneOf({ soma: true }),
   lifecycle: oneOf({ ...states, unknown: true, dropped: true, achieved: true }) });
 const ready = oneOf({ ready: true, unavailable: true });
+const review = shape<ReviewSchedule>({
+  id, cadence, lastReview: optional(instant), nextReview: optional(date), once: optional(date), overdue: bool,
+});
 const catalog = shape<Catalog>({
+  reviewSchedules: optional(arrayOf(review)),
   version: v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v),
   revision: time,
   coverage: shape({ goals: ready, missions: ready, projects: ready }),
@@ -50,22 +59,35 @@ const catalog = shape<Catalog>({
     Object.hasOwn(inputs, v.type) && inputs[v.type as Observation["type"]](v) })),
 });
 
+function validSchedules({ reviewSchedules, records }: Catalog): boolean {
+  if (!reviewSchedules) return true;
+  if (reviewSchedules.length !== records.length) return false;
+  const seen = new Set<string>();
+  return reviewSchedules.every((row, index) => {
+    if (row.id !== records[index].id || seen.has(row.id)) return false;
+    seen.add(row.id);
+    const hasDueDate = row.nextReview !== undefined;
+    return hasDueDate === (row.once !== undefined || row.lastReview !== undefined) &&
+      (row.once === undefined || row.once === row.nextReview) && (!row.overdue || hasDueDate);
+  });
+}
+
 export function portfolioClient(send: Fetch) {
   async function request(init: RequestInit): Promise<Result<Catalog>> {
     try {
       const response = await send(path, { ...init, cache: "no-store", mode: "same-origin", redirect: "error" });
       if (!response.ok) return { ok: false, status: response.status, message: null };
       const data: unknown = await response.json();
-      if (catalog(data)) return { ok: true, data };
+      if (catalog(data) && validSchedules(data)) return { ok: true, data };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
     }
     return { ok: false, status: 0, message: null };
   }
   return {
-    read: () => request({ method: "GET" }),
+    read: () => request({ method: "GET", headers: reviewHeaders }),
     write: (edit: Edit, requestId: RequestId) => request({
-      method: "POST", headers: { "content-type": "application/json", "X-Request-Id": requestId },
+      method: "POST", headers: { ...reviewHeaders, "content-type": "application/json", "X-Request-Id": requestId },
       body: JSON.stringify(edit),
     }),
   };
