@@ -1,5 +1,6 @@
 import { newRequestId } from "@desk/request-id";
-import { useEffect, useRef, useState } from "react";
+import { LayoutEditor } from "./layout-editor";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { approveDisplay, audiences, readDisplays, within, type Audience, type Challenge, type Command, type Display, type Displays } from "@desk/displays";
 import { safeHref } from "@desk/safe-link";
 import { useI18n } from "../i18n";
@@ -41,7 +42,7 @@ function Register({ begin }: { begin: Begin }) {
   </form>;
 }
 
-function DisplayRow({ display, begin }: { display: Display; begin: Begin }) {
+function DisplayRow({ display, begin, edit }: { display: Display; begin: Begin; edit: () => void }) {
   const { t } = useI18n();
   const { displayId, name, status, current, audience, ceiling } = display;
   const [level, choose] = useState(current);
@@ -51,6 +52,7 @@ function DisplayRow({ display, begin }: { display: Display; begin: Begin }) {
     <p>{t("display.profile", { audience: t(`display.${audience}`), ceiling: t(`display.${ceiling}`) })}</p>
     <div className="settings-add">
       {status === "active" && <>
+        <button className="btn" data-layout={displayId} onClick={edit}>{t("layout.edit")}</button>
         <Levels label={t("display.current", { level: t(`display.${current}`) })} levels={within(ceiling)} value={level} change={choose} />
         <button className="btn" disabled={current === level} onClick={() => { begin({ op: "setAudience", displayId, audience: level }); }}>{t("display.setAudience")}</button>
       </>}
@@ -62,6 +64,12 @@ function DisplayRow({ display, begin }: { display: Display; begin: Begin }) {
 
 export function DisplaySettings() {
   const { t } = useI18n();
+  const [target, edit] = useState<Display>();
+  const trigger = useRef<string>("");
+  const close = useCallback(() => { edit(undefined); }, []);
+  useEffect(() => {
+    if (!target && trigger.current) document.querySelector<HTMLButtonElement>(`[data-layout="${trigger.current}"]`)?.focus();
+  }, [target]);
   const [directory, setDirectory] = useState<Displays | null>();
   const [refresh, reload] = useState(0);
   const [command, begin] = useState<Command>();
@@ -104,6 +112,10 @@ export function DisplaySettings() {
     show(undefined);
     begin(next);
   };
+  if (target) return <section className="settings-section display-settings">
+    <h2>{t("display.title")}</h2>
+    <LayoutEditor display={target} close={close} />
+  </section>;
   return <section className="settings-section display-settings">
     <h2>{t("display.title")}</h2>
     <p>{t("display.intro")}</p>
@@ -142,7 +154,11 @@ export function DisplaySettings() {
         <button className="btn pri" disabled={busy}>{t("display.confirm")}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => { begin(undefined); }}>{t("display.cancel")}</button>
       </form> : <>
-        {directory.displays.map(display => <DisplayRow key={display.displayId} display={display} begin={start} />)}
+        {directory.displays.map(display => <DisplayRow key={display.displayId} display={display} begin={start} edit={() => {
+          show(undefined);
+          trigger.current = display.displayId;
+          edit(display);
+        }} />)}
         <Register begin={start} />
       </>}
     </>}
