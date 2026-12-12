@@ -1,4 +1,5 @@
-import type { WallOperational, WallPanelId, WallSelection, WallSnapshot } from "@the-metafactory/cortex/desk-api";
+import type { WallOperational, WallSelection, WallSnapshot } from "@the-metafactory/cortex/desk-api";
+import { fitsSnapshotAudience, gridError, rectangle } from "./wall-grid";
 import { evidenceTarget, liveWorkResult } from "./live-work";
 import { placementResult } from "./placement";
 import { arrayOf, id, oneOf, optional, time } from "./validation";
@@ -25,24 +26,16 @@ const operational = shape<WallOperational>({
   placement: data => data === null || placementResult({ ok: true, data }).ok,
 });
 
-const shared = { missions: true, goals: true, projects: true, exceptions: true } as const;
-const panelId = oneOf({
-  ...shared, "needs-you": true, now: true, "coming-up": true, "live-work": true,
-} satisfies Record<WallPanelId, true>);
-
 const snapshot = shape<WallSnapshot>({
   version: value => value === 1,
   observedAt: time, expiresAt: time, audience: oneOf({ public: true, office: true, personal: true }),
-  panels: arrayOf(shape({ id: panelId, x: time, y: time, w: time, h: time })),
+  panels: arrayOf(rectangle),
   operational, strategy: value => value === null || isStrategy(value),
 });
 
 function validPanels({ panels, audience }: WallSnapshot) {
-  return (panels.length > 0 || audience !== "personal") && panels.length <= 8 && unique(panels.map(p => p.id)) &&
-    panels.every((p, i) => (audience === "personal" || Object.hasOwn(shared, p.id)) &&
-      p.w >= 3 && p.h >= 2 && p.x + p.w <= 12 && p.y + p.h <= 6 &&
-      panels.slice(0, i).every(q => q.y + q.h <= p.y ||
-        (q.y <= p.y && (q.x + q.w <= p.x || (q.y < p.y && p.x + p.w <= q.x)))));
+  if (!panels.length) return audience !== "personal";
+  return !gridError(panels) && panels.every(p => fitsSnapshotAudience(audience, p.id));
 }
 
 function validOperational(op: WallOperational, personal: boolean) {
