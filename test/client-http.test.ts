@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { conversationStreamPath, createClient, newRequestId, type DeskClient, type RequestId } from "@desk/client";
+import { sameDeskApiMajor } from "@desk/desk-version";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import { cortexUrl } from "../src/cortex-origin";
 import { setup } from "../src/cli/setup";
@@ -34,6 +35,7 @@ type Case = [string, (c: DeskClient) => unknown, string, string, Record<string, 
 const reads: Case[] = [
   ["search", (c) => c.search("word & phrase"), "GET", "/api/desk/search?q=word+%26+phrase&kinds=desk-note%2Cdesk-item%2Cstudio-capture%2Cstudio-thread", undefined],
   ["desk", (c) => c.desk(), "GET", "/api/desk", undefined],
+  ["liveWork", (c) => c.liveWork(), "GET", "/api/desk/live-work", undefined],
   ["queue.desk", (c) => c.queue.desk(), "GET", "/api/desk", undefined],
   ["mail.rules", (c) => c.mail.rules(), "GET", "/api/desk/mail/rules", undefined],
   ["rules", (c) => c.rules(), "GET", "/api/desk/mail/rules", undefined],
@@ -258,4 +260,18 @@ test("no source file but the client names the My Day path", () => {
   const matches = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter(file => /\.tsx?$/.test(file) && readFileSync(join(src, file), "utf8").includes("/api/desk/my-day"));
   expect(matches).toEqual(["ui/api/client.ts"]);
+});
+
+test("keeps the original panel reads independent on an older compatible Desk", async () => {
+  const client = createClient(async path => {
+    if (path === "/api/desk/contract") return Response.json({ version: "2.2.0" });
+    if (path === "/api/desk/live-work") return new Response(null, { status: 404 });
+    if (["/api/desk", "/api/desk/studio", "/api/desk/my-day"].includes(path)) return Response.json({});
+    throw new Error(`Unexpected request ${path}`);
+  });
+  const contract = await client.contract();
+  expect(contract.ok && sameDeskApiMajor(contract.data.version)).toBe(true);
+  const [liveWork, desk, studio, myDay] = await Promise.all([client.liveWork(), client.desk(), client.studio(), client.myDay()]);
+  expect(liveWork).toEqual({ ok: false, status: 404, message: null });
+  expect([desk.ok, studio.ok, myDay.ok]).toEqual([true, true, true]);
 });
