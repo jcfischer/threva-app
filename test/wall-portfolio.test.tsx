@@ -7,6 +7,14 @@ import { mountDom } from "./fixtures/dom";
 import { feed, operational } from "./fixtures/wall-snapshot";
 import { serviceWall } from "./fixtures/wall-strategy";
 
+function selectMode(root: HTMLElement, mode: string) {
+  return act(async () => {
+    const control = root.querySelector<HTMLSelectElement>(".portfolio-tools select")!;
+    control.value = mode;
+    control.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+}
+
 function example() {
   const sample = serviceWall();
   sample.operational = structuredClone(operational().operational);
@@ -44,11 +52,6 @@ test("keyboard selection, overlapping paths, graph expansion, updates, P and den
   const select = () => root.querySelector<HTMLSelectElement>(".portfolio-tools select")!;
   const nodes = () => Array.from(root.querySelectorAll(".portfolio-title,.portfolio-node strong"), node => node.textContent).sort();
   const press = (selector: string) => act(async () => root.querySelector<HTMLElement>(selector)!.click());
-  const mode = (value: string) => act(async () => {
-    const control = select();
-    control.value = value;
-    control.dispatchEvent(new window.Event("change", { bubbles: true }));
-  });
   const expected = ["Build trust", "Improve service", "Reduce response time", "Service desk"];
   try {
     source.seed({ state: "ready", snapshot: sample });
@@ -57,11 +60,11 @@ test("keyboard selection, overlapping paths, graph expansion, updates, P and den
     expect(nodes()).toContain("Field study");
     await press(".portfolio-title");
     expect(nodes()).toEqual(expected);
-    await mode("hierarchy");
+    await selectMode(root, "hierarchy");
     expect(document.activeElement).toBe(select());
     expect(nodes()).toEqual(expected);
     expect(root.querySelectorAll(".portfolio-tree ul ul ul button")).toHaveLength(1);
-    await mode("graph");
+    await selectMode(root, "graph");
     expect(nodes()).toEqual(expected);
     expect(root.querySelectorAll("svg path")).toHaveLength(3);
     await press(".portfolio-view header button[aria-pressed]");
@@ -86,7 +89,7 @@ test("keyboard selection, overlapping paths, graph expansion, updates, P and den
     await press(".wall-curtain button");
     expect(select().value).toBe("panels");
     expect(nodes()).toContain("Field study");
-    await mode("graph");
+    await selectMode(root, "graph");
     source.seed({ state: "denied" });
     await act(async () => source.refresh());
     expect(nodes()).toEqual([]);
@@ -140,16 +143,11 @@ test("a direct primary mission link survives alongside the goal path, with one p
     await act(async () => root.querySelector<HTMLElement>(".portfolio-title")!.click());
     expect(root.querySelectorAll(".portfolio-sessions")).toHaveLength(1);
     expect(root.querySelectorAll('[data-panel="live-work"] summary')).toHaveLength(1);
-    const change = (value: string) => act(async () => {
-      const control = root.querySelector<HTMLSelectElement>(".portfolio-tools select")!;
-      control.value = value;
-      control.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
-    await change("hierarchy");
+    await selectMode(root, "hierarchy");
     expect(root.querySelectorAll(".portfolio-node")).toHaveLength(4);
     expect(root.querySelector(".portfolio-tree ul ul ul strong")?.textContent).toBe("Service desk");
     expect(root.querySelectorAll(".portfolio-links p")).toHaveLength(4);
-    await change("graph");
+    await selectMode(root, "graph");
     expect(root.querySelectorAll(".portfolio-node")).toHaveLength(4);
     expect(root.querySelectorAll("svg path")).toHaveLength(4);
   } finally {
@@ -187,11 +185,7 @@ test("unlinked current work and its exceptions survive all views and follow conf
   try {
     await act(async () => dom.root.render(<Wall watch={source.watch} />));
     for (const mode of ["panels", "hierarchy", "graph"]) {
-      await act(async () => {
-        const control = root.querySelector<HTMLSelectElement>(".portfolio-tools select")!;
-        control.value = mode;
-        control.dispatchEvent(new window.Event("change", { bubbles: true }));
-      });
+      await selectMode(root, mode);
       expect(root.textContent).toContain("Check sizing");
       expect(root.textContent).toContain("No project in this view");
       expect(root.textContent).toContain("Blocked");
@@ -231,6 +225,38 @@ test("a removed focused record returns focus to the selector without stealing fo
     header.focus();
     await refresh(false);
     expect(document.activeElement).toBe(header);
+  } finally {
+    await dom.cleanup();
+  }
+});
+
+test("a selected mission or goal never falls back to unfiltered Live work when Projects is omitted", async () => {
+  const dom = mountDom();
+  const source = feed();
+  const sample = example();
+  sample.panels[3].id = "live-work";
+  sample.panels = sample.panels.filter(panel => panel.id !== "projects");
+  expect(validWall(sample, {}, sample.observedAt)).toBe(true);
+  source.seed({ state: "ready", snapshot: sample });
+  const root = dom.container;
+  const live = () => root.querySelector('[data-panel="live-work"]')!;
+  try {
+    await act(async () => dom.root.render(<Wall watch={source.watch} />));
+    expect(live().querySelector(".wall-live")).toBeTruthy();
+    for (const panel of ["missions", "goals"]) {
+      await act(async () => root.querySelector<HTMLElement>(`[data-panel="${panel}"] .portfolio-title`)!.click());
+      expect(live().querySelector(".wall-live, summary")).toBeNull();
+      expect(live().textContent).toContain("No matching sessions.");
+      expect(live().textContent).not.toContain("Unavailable");
+      expect(live().textContent).not.toContain("Review layout");
+    }
+    const next = serviceWall();
+    next.panels = sample.panels;
+    expect(validWall(next, {}, next.observedAt)).toBe(true);
+    source.seed({ state: "ready", snapshot: next });
+    await act(async () => source.refresh());
+    expect(live().textContent).toContain("Unavailable");
+    expect(live().textContent).not.toContain("No matching sessions.");
   } finally {
     await dom.cleanup();
   }

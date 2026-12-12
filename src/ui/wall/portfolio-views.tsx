@@ -14,7 +14,7 @@ export function RelatedSessions({ data }: { data: Portfolio }) {
   if (live === undefined) return null;
   return <div className="portfolio-sessions">
     <h3>{t("wall.portfolio.sessions")}</h3>
-    {!live ? <p>{t("wall.live.unavailable")}</p> : !runs?.length ? <p>{t("wall.strategy.empty")}</p> :
+    {!live ? <p>{t("wall.live.unavailable")}</p> : !runs?.length ? <p>{t("wall.portfolio.noSessions")}</p> :
       runs.map(run => <RunDisclosure key={run.id} summary={<>{title(run)} · <State run={run} /></>}>
         <RunDetails run={run} observedAt={live.observedAt} />
       </RunDisclosure>)}

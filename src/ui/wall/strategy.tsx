@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import type { WallSnapshot } from "@desk/wall";
 import { useI18n } from "../i18n";
-import { kinds, type Interaction, type RecordRow, type Strategy } from "./portfolio";
+import { kinds, type RecordRow, type Strategy } from "./portfolio";
+
+interface PanelInteraction {
+  selected?: RecordRow;
+  choose: (id: string) => void;
+}
 
 type Reading = Strategy["measurements"][number];
 export type StrategyId = keyof typeof kinds | "exceptions";
@@ -51,7 +56,7 @@ function Measurement({ reading, zone, rule }: { reading: Reading; zone: string; 
 }
 
 export function Objective({ row, strategy, readings, rules, interaction }: {
-  interaction?: Interaction;
+  interaction?: PanelInteraction;
   row: RecordRow;
   strategy: Strategy;
   readings?: Reading[];
@@ -59,7 +64,7 @@ export function Objective({ row, strategy, readings, rules, interaction }: {
 }) {
   const { t } = useI18n();
   return <article className="strategy-record">
-    <h3>{interaction ? <button type="button" className="portfolio-title" aria-pressed={interaction.data.selected?.id === row.id}
+    <h3>{interaction ? <button type="button" className="portfolio-title" aria-pressed={interaction.selected?.id === row.id}
       onClick={() => { interaction.choose(row.id); }}>{row.title}</button> : row.title}</h3>
     <p>{t(`wall.strategy.${row.lifecycle}`)} · {t("wall.strategy.assessment")} <b>{t(`wall.strategy.${row.assessment}`)}</b>
       {row.assessedAt && <> · <Stamp at={row.assessedAt} zone={strategy.timeZone} /></>}
@@ -109,7 +114,7 @@ export function Work({ strategy }: { strategy: Strategy }) {
   </div>;
 }
 
-function Records({ id, strategy, interaction }: { interaction?: Interaction; id: keyof typeof kinds; strategy: Strategy }) {
+function Records({ id, strategy, interaction }: { interaction?: PanelInteraction; id: keyof typeof kinds; strategy: Strategy }) {
   const { t } = useI18n();
   const rows = strategy.records.filter(row => row.kind === kinds[id]);
   const readings = id === "goals" ? Map.groupBy(strategy.measurements, reading => reading.goal) : undefined;
@@ -125,7 +130,7 @@ function Records({ id, strategy, interaction }: { interaction?: Interaction; id:
 export function StrategyPanel({ id, strategy, interaction, tools, children }: {
   id: StrategyId;
   strategy: WallSnapshot["strategy"];
-  interaction?: Interaction;
+  interaction?: PanelInteraction;
   tools?: ReactNode;
   children?: ReactNode;
 }) {

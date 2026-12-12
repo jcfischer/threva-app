@@ -20,11 +20,12 @@ function connected(id: string, links: Strategy["links"]) {
   return result;
 }
 
+export function firstPortfolioPanel(panels: WallSnapshot["panels"]) {
+  return panels.find(panel => Object.hasOwn(kinds, panel.id)) ?? panels.find(panel => panel.id === "exceptions");
+}
+
 export function portfolio({ strategy, panels, operational, audience }: WallSnapshot, selection?: string) {
-  if (!strategy) return;
-  const slots = panels.filter(p => Object.hasOwn(kinds, p.id));
-  const first = slots.at(0) ?? panels.find(panel => panel.id === "exceptions");
-  if (!first) return;
+  if (!strategy || !firstPortfolioPanel(panels)) return;
   const visible = new Set(panels.map(p => p.id));
   const offered = strategy.records.filter(row => visible.has(`${row.kind}s`));
   const selected = offered.find(row => row.id === selection);
@@ -38,9 +39,9 @@ export function portfolio({ strategy, panels, operational, audience }: WallSnaps
   const jobs = new Set(work.map(row => row.kind + "/" + row.id));
   const exceptions = strategy.exceptions.filter(row => !related || !!row.source ||
     (!!row.record && nodes.has(row.record)) || (row.work && jobs.has(row.work.kind + "/" + row.work.id)));
-  const live = audience === "personal" && visible.has("projects") ? operational.liveWork : undefined;
+  const live = audience === "personal" && (visible.has("projects") || visible.has("live-work")) ? operational.liveWork : undefined;
   const runs = live?.runs.filter(run => jobs.has("run/" + run.id));
-  return { first: first.id, visible, selected, records, nodes, edges, work, exceptions, live, runs };
+  return { visible, selected, records, nodes, edges, work, exceptions, live, runs };
 }
 
 export type Portfolio = NonNullable<ReturnType<typeof portfolio>>;

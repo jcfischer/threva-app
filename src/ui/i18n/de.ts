@@ -100,6 +100,7 @@ export const de: Messages = {
   "wall.portfolio.clear": "Filter löschen",
   "wall.portfolio.primary": "Hauptverbindungen",
   "wall.portfolio.other": "Weitere Beiträge",
+  "wall.portfolio.noSessions": "Keine passenden Sitzungen.",
   "wall.portfolio.sessions": "Zugehörige Sitzungen",
   "wall.portfolio.hint": "Titel auswählen, um das Portfolio zu filtern.",
   "wall.portfolio.mission": "Mission",

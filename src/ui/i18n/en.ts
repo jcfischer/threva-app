@@ -98,6 +98,7 @@ export const en = {
   "wall.portfolio.clear": "Clear filter",
   "wall.portfolio.primary": "Primary links",
   "wall.portfolio.other": "Other contributions",
+  "wall.portfolio.noSessions": "No matching sessions.",
   "wall.portfolio.sessions": "Related sessions",
   "wall.portfolio.hint": "Select a title to filter the portfolio.",
   "wall.portfolio.mission": "Mission",
