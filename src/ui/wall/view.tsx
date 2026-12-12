@@ -2,6 +2,8 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import type { DeskClient } from "@desk/client";
 import type { Startup } from "@desk/startup";
 import { useI18n } from "../i18n";
+import { LiveOverview } from "./live-overview";
+import { useLiveWork } from "./use-live-work";
 import { WallAttention } from "./attention";
 import { WallNext } from "./next";
 import { WallNow } from "./now";
@@ -136,10 +138,11 @@ export function Wall({ client, startup }: { client: DeskClient; startup: Startup
 
 function WallContent({ client, controls }: { client: DeskClient; controls: ReactNode }) {
   const data = useWallData(client);
-  return <WallLayout controls={controls} status={<WallData data={data} />} data={data} />;
+  const live = useLiveWork(client);
+  return <WallLayout live={live} controls={controls} status={<WallData data={data} />} data={data} />;
 }
 
-function WallLayout({ controls, status, data }: { controls: ReactNode; status: ReactNode; data?: WallReadings }) {
+function WallLayout({ controls, status, data, live }: { live?: ReturnType<typeof useLiveWork>; controls: ReactNode; status: ReactNode; data?: WallReadings }) {
   const { t } = useI18n();
   return <>
     <header className="wall-header">
@@ -150,16 +153,17 @@ function WallLayout({ controls, status, data }: { controls: ReactNode; status: R
       <WallClock />
       {controls}
     </header>
-    <WallPanels data={data} />
+    <WallPanels data={data} live={live} />
+    {data && <LiveOverview snapshot={live} />}
   </>;
 }
 
-function WallPanels({ data }: { data?: WallReadings }) {
+function WallPanels({ data, live }: { data?: WallReadings; live?: ReturnType<typeof useLiveWork> }) {
   const { t } = useI18n();
   return <div className="wall-panels">
     <section className="wall-panel" aria-labelledby="wall-needs">
       <h2 id="wall-needs">{t("wall.panel.needs")}</h2>
-      {data && <WallAttention data={data} />}
+      {data && <WallAttention data={data} live={live} />}
     </section>
     <section className="wall-panel" aria-labelledby="wall-now">
       <h2 id="wall-now">{t("wall.panel.now")}</h2>
