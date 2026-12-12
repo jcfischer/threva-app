@@ -30,7 +30,7 @@ const id = (value: unknown): boolean => typeof value === "string" && /^[A-Za-z0-
 const time = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const text = (value: unknown): value is string => typeof value === "string" && value.length <= 512 && value.trim().length > 0 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
 const basename = (value: unknown): boolean => text(value) && value !== "." && value !== ".." && !/[\\/]/.test(value);
-const sessionTarget = (value: unknown): boolean =>
+export const sessionTarget = (value: unknown): boolean =>
   typeof value === "string" && /^\/mc\/\?desk=conversation&conversation=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const evidenceTarget = (value: unknown): boolean =>
   sessionTarget(value) || (typeof value === "string" && value.length <= 2_048 && /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:pull|issues)\/[1-9]\d*$/.test(value));

@@ -1,34 +1,9 @@
-import { useRef, useState } from "react";
+import { LiveExplorer } from "./live-explorer";
+import { useLivePreferences } from "./live-preferences";
+import { RunDetails, State, useRunTitle } from "./live-detail";
+import { useRef } from "react";
 import type { LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
-
-const PIN = "threva.wall.pin";
-
-function readPin() {
-  try {
-    return window.localStorage.getItem(PIN);
-  } catch {
-    return null;
-  }
-}
-
-export function RunDetails({ run, observedAt }: { run: LiveWorkRun; observedAt: number }) {
-  const { t } = useI18n();
-  const end = run.state === "completed" ? run.endedAt : observedAt;
-  const elapsed = run.startedAt === undefined ? null : t("wall.live.elapsed", { count: Math.floor((end - run.startedAt) / 60_000) });
-  return <div className="live-details">
-    <p>{[t(`wall.live.${run.source}`), run.worker, run.project, run.phase, elapsed].filter(Boolean).join(" · ")}</p>
-    {run.activity && <p>{run.activity}</p>}
-  </div>;
-}
-
-function State({ run }: { run: LiveWorkRun }) {
-  const { t } = useI18n();
-  const state = run.state === "waiting" && run.waitingOn === "principal" ? "principal" : run.state;
-  return <span className="live-state" data-state={run.state}>
-    {t(`wall.live.${state}`)}{run.state === "completed" && <> · {t(`wall.live.${run.outcome}`)}</>}
-  </span>;
-}
 
 function Coverage({ snapshot }: { snapshot: LiveWorkSnapshot }) {
   const { t } = useI18n();
@@ -41,24 +16,23 @@ function Coverage({ snapshot }: { snapshot: LiveWorkSnapshot }) {
   </ul>;
 }
 
-export function LiveOverview({ snapshot }: { snapshot: LiveWorkSnapshot | null | undefined }) {
+export function LiveOverview({ snapshot, exploring, navigate }: {
+  snapshot: LiveWorkSnapshot | null | undefined;
+  exploring: boolean;
+  navigate: (exploring: boolean) => void;
+}) {
+  const { detail, pin: selection, saved } = useLivePreferences();
   const { t } = useI18n();
-  const [pin, setPin] = useState(readPin);
+  const pin = selection.value;
   const focus = useRef<HTMLHeadingElement>(null);
   const selected = pin ?? snapshot?.spotlightRunId;
   const spotlight = snapshot?.runs.find(run => run.id === selected);
   const others = snapshot?.runs.filter(run => run.id !== selected) ?? [];
-  const title = (run: LiveWorkRun) => run.title ?? run.project ?? run.worker ?? t(`wall.live.${run.source}`);
+  const title = useRunTitle();
 
   function changePin(id: string | null) {
-    setPin(id);
+    selection.choose(id);
     focus.current?.focus();
-    try {
-      if (id === null) window.localStorage.removeItem(PIN);
-      else window.localStorage.setItem(PIN, id);
-    } catch {
-      return;
-    }
   }
 
   const pinButton = (run: LiveWorkRun) => <button type="button" className="btn"
@@ -67,11 +41,29 @@ export function LiveOverview({ snapshot }: { snapshot: LiveWorkSnapshot | null |
   return <section className="wall-live" aria-labelledby="wall-live">
     <header>
       <h2 id="wall-live" tabIndex={-1} ref={focus}>{t("wall.live.title")}</h2>
+      <label>{t("wall.live.detail")}
+        <select value={detail.value} onChange={event => { detail.choose(event.currentTarget.value); }}>
+          <option value="minimal">{t("wall.live.minimal")}</option>
+          <option value="operational">{t("wall.live.operational")}</option>
+          <option value="rich">{t("wall.live.rich")}</option>
+        </select>
+      </label>
+      {(snapshot ?? exploring) && <button className="btn" type="button" onClick={() => { navigate(!exploring); }}>
+        {t(exploring ? "wall.live.back" : "wall.live.explore")}
+      </button>}
+      {!saved && <p role="status">{t("wall.privacy.storage")}</p>}
       {snapshot ? <Coverage snapshot={snapshot} /> : <p data-state={snapshot === null ? "unavailable" : "checking"}>
         {t(snapshot === null ? "wall.live.unavailable" : "wall.live.checking")}
       </p>}
     </header>
-    {(snapshot ?? pin) && <div className="live-lanes">
+    {exploring ? <>
+      {pin && <div className="live-row live-pin">
+        <strong>{t("wall.live.pinned")}</strong>
+        {spotlight ? <><State run={spotlight} /> {title(spotlight)}</> : t("wall.live.missing")}
+        <button className="btn" type="button" onClick={() => { changePin(null); }}>{t("wall.live.unpin")}</button>
+      </div>}
+      {snapshot && <LiveExplorer snapshot={snapshot} pinButton={run => pin === run.id ? <span>{t("wall.live.pinned")}</span> : pinButton(run)} />}
+    </> : (snapshot ?? pin) && <div className="live-lanes">
       <div className="live-spotlight">
         <div className="live-row">
           <h3>{t(pin ? "wall.live.pinned" : "wall.live.spotlight")}</h3>
