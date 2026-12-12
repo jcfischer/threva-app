@@ -3,6 +3,7 @@ import { act } from "react";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
 import type { Result } from "@desk/client";
 import type { DeskCalendar, InterruptReasonView, SenderRow } from "@desk/types";
+import { sweep, view } from "./fixtures/desk";
 import { App } from "../src/ui/app";
 import { SettingsView } from "../src/ui/settings/view";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
@@ -19,7 +20,7 @@ const HOME: DeskCalendar = { source: "ical", name: "Home", enabled: false, color
 const NETWORK = "Cortex is not reachable. Threva keeps what it last saw and tries again.";
 
 beforeEach(() => {
-  dom = mountDom();
+  dom = mountDom(["Element", "HTMLElement"]);
   client = createMemoryClient();
   changes = 0;
   client.seed("settings.vips", { ok: true, data: { vips: [ADA] } });
@@ -346,6 +347,24 @@ describe("the account menu", () => {
     await press(button("Back"));
     expect(dom.container.querySelector(".settings")).toBeNull();
     expect(dom.container.querySelector(".wrap-body")?.hasAttribute("hidden")).toBe(false);
+  });
+
+  test("Settings owns Enter and Escape until Back restores Day shortcuts", async () => {
+    client.seed("desk", { ok: true, data: view({ mailSweeps: [sweep()] }) });
+    await app();
+    await press(button("Account"));
+    await press(button("Settings"));
+    async function key(target: Element, key: string) {
+      const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await act(async () => { target.dispatchEvent(event); });
+      return event.defaultPrevented;
+    }
+    expect(await key(document.body, "Enter")).toBe(false);
+    expect(await key(button("Back"), "Escape")).toBe(false);
+    expect(calls("mail.send")).toHaveLength(0);
+    await press(button("Back"));
+    expect(await key(document.body, "Enter")).toBe(true);
+    expect(calls("mail.send")).toHaveLength(1);
   });
 
   test("About moved into the Account menu and Escape closes it", async () => {

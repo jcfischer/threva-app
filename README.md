@@ -81,6 +81,8 @@ On the intended display, choose **Pair display** and enter the one-use code with
 
 ### Use Wall alongside Day
 
+See the [Strategic Wall walkthrough](docs/strategic-wall.md) for pairing, layouts, sample screenshots and rollback.
+
 Choose **Open Wall** in Day. The display opens in a separate window on the dedicated address supplied by Cortex. Your draft stays in Day. If the button is disabled, check that Cortex is running, enable its Wall listener and update Cortex if necessary. Choose **Retry Wall** to check again without reloading Day or losing your draft. The former `?view=wall` bookmark shows instructions without reading personal data.
 
 Verify the audience and contents before moving the window to a shared screen. Operational panels require Personal access. If the display has no supported panels, it shows a neutral message.

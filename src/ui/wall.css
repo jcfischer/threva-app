@@ -42,3 +42,17 @@ body { margin:0 }
   .wall-live .live-coverage { font-size:13px }
   .wall-live .live-spotlight { padding-block:7px }
 }
+@media (min-width:1280px) and (min-height:720px) {
+  .wall-slot:is([data-panel="needs-you"], [data-panel="now"], [data-panel="coming-up"]) { container: operational / size }
+}
+@container operational (max-height:340px) {
+  .wall-grid .wall-panel { gap:6px; padding-block:10px }
+  .wall-panel > h2 { line-height:1.2 }
+  .wall-panel > :is(p, ul, .wall-panel-note) { margin-block:0 }
+  .wall-panel > p { line-height:1.25 }
+  .wall-panel > ul { min-height:3rem; overflow:auto; overscroll-behavior:contain }
+  .wall-panel .wall-attention li { padding-block:5px }
+  .wall-panel button.wall-panel-note { padding-block:3px }
+  .wall-panel .wall-next-row .wall-next-content { padding-block:4px }
+  .wall-panel .wall-now-context { margin-top:4px }
+}

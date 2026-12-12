@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
-import type { Window as HappyWindow } from "happy-dom";
 import type { LiveWorkSnapshot } from "@desk/types";
+import { createI18n } from "../src/ui/i18n";
 import { LivePreferences } from "../src/ui/wall/live-preferences";
 import { LiveExplorer } from "../src/ui/wall/live-explorer";
-import { Wall } from "../src/ui/wall/view";
-import { feed, operational } from "./fixtures/wall-snapshot";
-import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
-import { mountDom, type MountedDom } from "./fixtures/dom";
+import { mountLiveWall } from "./fixtures/wall-live-dom";
 import { decisionSnapshot, uncoveredSnapshot } from "./fixtures/wall-live-work";
 
-const url = "http://wall-8790.localhost:8790/";
 const target = "/mc/?desk=conversation&conversation=00000000-1111-2222-3333-444444444444";
 const [parent, child, wait] = decisionSnapshot.runs;
 const fixture: LiveWorkSnapshot = {
@@ -26,8 +22,7 @@ const fixture: LiveWorkSnapshot = {
   ],
 };
 
-let dom: MountedDom;
-let client: ReturnType<typeof feed>;
+let dom: ReturnType<typeof mountLiveWall>;
 const find = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
 const all = (selector: string) => [...dom.container.querySelectorAll<HTMLElement>(selector)];
 const click = async (selector: string) => { await act(async () => find(selector).click()); };
@@ -42,16 +37,9 @@ const choose = async (selector: string, value: string) => {
 const detail = (value: string) => choose(".wall-live header select", value);
 const grouping = (value: string) => choose(".live-filters select", value);
 const filter = (value: string) => choose(".live-filters label:last-child select", value);
-const render = async (locale: Locale = "en") => {
-  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><Wall watch={client.watch} /></I18nProvider>));
-};
-const seed = (data: LiveWorkSnapshot) => { client.seed({ state: "ready", snapshot: operational(data) }); };
 
 beforeEach(() => {
-  dom = mountDom();
-  (window as unknown as HappyWindow).happyDOM.setURL(url);
-  client = feed();
-  seed(fixture);
+  dom = mountLiveWall(fixture);
 });
 
 afterEach(async () => {
@@ -59,7 +47,7 @@ afterEach(async () => {
 });
 
 test("project and session groups follow IDs, retaining both cross-session children and an independent root", async () => {
-  await render();
+  await dom.render();
   await navigate();
   expect(find(".wall-panels")).toBeNull();
   expect(all(".live-group > summary").map(node => node.textContent)).toEqual(["Demo", "Garden", "No project"]);
@@ -82,11 +70,11 @@ test("project and session groups follow IDs, retaining both cross-session childr
   expect(all(".live-tree .live-tree .live-inspect")).toHaveLength(2);
   await navigate();
   expect(all(".wall-panel")).toHaveLength(3);
-  expect(window.location.href).toBe(url);
+  expect(window.location.href).toBe(dom.url);
 });
 
 test("privacy levels apply to waits, aria labels, expanded runs and validated links", async () => {
-  await render();
+  await dom.render();
   await detail("minimal");
   const richFields = ["Proofreader", "List.ts", "feature-new", "#423", "Draft ready"];
   const expectNoRichFields = () => {
@@ -126,7 +114,7 @@ test("unsupported session destinations leave inline inspection usable", async ()
 });
 
 test("only detail and grouping persist across loss, P, reveal and return", async () => {
-  await render("de");
+  await dom.render("de");
   await navigate();
   await grouping("session");
   await detail("rich");
@@ -134,12 +122,10 @@ test("only detail and grouping persist across loss, P, reveal and return", async
   await click(".live-inspect");
   await click(".live-tree .live-tree .btn");
   expect(find(".live-pin").textContent).toContain("Check sizing");
-  seed(uncoveredSnapshot);
-  await act(async () => client.refresh());
+  await dom.refresh(uncoveredSnapshot);
   expect(find(".live-pin").textContent).toContain(createI18n("de").t("wall.live.missing"));
   expect(dom.container.innerHTML).not.toMatch(/Review layout|Check sizing|First child activity/);
-  seed(fixture);
-  await act(async () => client.refresh());
+  await dom.refresh(fixture);
   await click(".live-inspect");
   await act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "p" })));
   expect(find(".wall-live")).toBeNull();
@@ -154,12 +140,12 @@ test("only detail and grouping persist across loss, P, reveal and return", async
   expect(all(".live-inspect[aria-expanded=true]")).toHaveLength(0);
   expect(find(".live-pin")).toBeNull();
   expect(window.localStorage.getItem("threva.wall.pin")).toBeNull();
-  expect(window.location.href).toBe(url);
+  expect(window.location.href).toBe(dom.url);
 });
 
 test("filtering uses every run's project ID and promotes children whose parent is filtered out", async () => {
-  seed({ ...fixture, runs: [parent, { ...child, projectId: "p2", project: "Demo" }] });
-  await render();
+  dom.seed({ ...fixture, runs: [parent, { ...child, projectId: "p2", project: "Demo" }] });
+  await dom.render();
   await navigate();
   expect(all(".live-filters label:last-child option").map(option => option.textContent)).toEqual(["All projects", "Demo (1)", "Demo (2)"]);
   await click(".live-inspect");
@@ -182,7 +168,7 @@ test("blocked storage cannot restore Rich or retain the selected pin on reveal",
       setItem() { throw new Error("Storage denied"); },
     },
   });
-  await render();
+  await dom.render();
   expect(dom.container.innerHTML).toContain("Proofreader");
   await detail("minimal");
   await navigate();
@@ -202,10 +188,10 @@ for (const locale of ["en", "de"] as const) {
     const { t } = createI18n(locale);
     const names = [undefined, t("wall.live.unnamed", { number: 1 }), t("wall.live.ungrouped"), undefined,
       t("wall.live.all"), "Demo", "Demo", "Demo (1)"];
-    seed({ ...fixture, spotlightRunId: null, runs: names.map((project, index) => ({
+    dom.seed({ ...fixture, spotlightRunId: null, runs: names.map((project, index) => ({
       ...parent, id: `r${index}`, projectId: index === 3 ? undefined : `p${index}`, project,
     })) });
-    await render(locale);
+    await dom.render(locale);
     await navigate();
     const options = all(".live-filters label:last-child option").map(option => option.textContent);
     expect(new Set(options).size).toBe(names.length + 1);

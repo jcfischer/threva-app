@@ -46,10 +46,9 @@ function Hierarchy({ interaction }: { interaction: Interaction }) {
   return <div className="portfolio-tree">{branch()}</div>;
 }
 
-function Graph({ interaction, secondary }: { interaction: Interaction; secondary: boolean }) {
+function Graph({ interaction, edges }: { interaction: Interaction; edges: Portfolio["edges"] }) {
   const { data } = interaction;
   const columns = Object.values(kinds).map(kind => data.records.filter(row => row.kind === kind));
-  const edges = data.edges.filter(edge => edge.primary || secondary);
   const direct = edges.filter(edge => data.nodes.get(edge.to)?.kind === "mission" && data.nodes.get(edge.from)?.kind === "project");
   const lanes = new Map(direct.map((edge, i) => [edge, (i + 1) / (direct.length + 1)]));
   const height = Math.max(...columns.map(rows => rows.length)) * 112 + 64;
@@ -107,7 +106,7 @@ export function PortfolioView({ interaction, mode, strategy, tools }: {
     </header>
     <div className="portfolio-body">
       {hasRecords && <div className="portfolio-map" role="region" aria-label={t(`wall.portfolio.${mode}`)} tabIndex={0}>
-        {mode === "graph" ? <Graph interaction={interaction} secondary={secondary} /> : <Hierarchy interaction={interaction} />}
+        {mode === "graph" ? <Graph interaction={interaction} edges={edges} /> : <Hierarchy interaction={interaction} />}
       </div>}
       <aside className="strategy-list" tabIndex={0}>
         {!hasRecords && !showWork && !showExceptions && <p>{t("wall.strategy.empty")}</p>}

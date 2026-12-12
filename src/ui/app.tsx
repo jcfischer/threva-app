@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
 import { Bar } from "./bar/bar";
 import { Footer } from "./day/footer";
@@ -127,15 +127,20 @@ function Workspace({ api, startup, givenNotifier }: { api: DeskClient; startup: 
   }, [state.view, watchInterruptions]);
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
+  const hidden = desk !== null || conversation !== null || settings;
   const pull = (k: string) => { setSession((current) => (current.pin === k ? current : pin(current, k))); };
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
-      <div className="wrap-body" hidden={desk !== null || conversation !== null || settings}>
+      <div className="wrap-body" hidden={hidden}>
         <Header onSettings={() => { setDesk(null); setConversation(null); setSettings(true); }} />
         <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
         <ViewSwitch view={view} onChange={next => { setView(next); if (next === "everything") setOpenedEverything(true); }} />
         {view === "day" && <NotifyControl notifier={notifier} />}
-        {view === "day" && desk === null && <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} />}
+        {view === "day" && desk === null && (
+          <Activity mode={hidden ? "hidden" : "visible"}>
+            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} />
+          </Activity>
+        )}
         {view === "week" && <WeekView client={api} state={state} onOpenRow={id => { setOpenEverythingRow(current => ({ id, request: (current?.request ?? 0) + 1 })); setOpenedEverything(true); setView("everything"); }} />}
         {openedEverything && <div hidden={view !== "everything"}><EverythingView client={api} openRow={openEverythingRow} active={view === "everything" && desk === null && conversation === null} shares={state.view?.mirror?.balance?.areas} assistantName={state.view?.assistantName} onChange={state.refresh} onOpenDesk={slug => { setDesk({ slug, from: "everything" }); }} /></div>}
         {view === "conversations" && <ConversationsView client={api} assistantName={state.view?.assistantName} active={desk === null && conversation === null} onOpen={id => { setDesk(null); setConversation(id); }} />}

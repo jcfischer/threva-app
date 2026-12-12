@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { byPosition, firstSpace, gridError, panelIds, type WallPanelId, type WallRectangle } from "@desk/wall-grid";
+import { byPosition, firstSpace, grid, gridError, panelIds, type WallPanelId, type WallRectangle } from "@desk/wall-grid";
 import { useI18n } from "../i18n";
 
 interface Drag {
@@ -23,6 +23,12 @@ export function LayoutGrid({ rows, change }: { rows: WallRectangle[]; change: (n
   const [selected, select] = useState(rows[0].id);
   const index = Math.max(0, rows.findIndex(p => p.id === selected));
   const current = rows[index];
+  const limits = {
+    x: { min: 1, max: grid.columns - current.w + 1 },
+    y: { min: 1, max: grid.rows - current.h + 1 },
+    w: { min: grid.minWidth, max: grid.columns - current.x },
+    h: { min: grid.minHeight, max: grid.rows - current.y },
+  };
   const [message, announce] = useState("");
   const describe = (p: WallRectangle) => t("layout.position", { ...p, panel: t(`layout.${p.id}`), x: p.x + 1, y: p.y + 1 });
   function apply(next: WallRectangle[] | undefined, focus: WallPanelId) {
@@ -47,7 +53,7 @@ export function LayoutGrid({ rows, change }: { rows: WallRectangle[]; change: (n
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.focus();
     select(origin.id);
-    drag.current = { origin, resize, pointer: event.pointerId, left: event.clientX, top: event.clientY, dx: width / 12, dy: height / 6 };
+    drag.current = { origin, resize, pointer: event.pointerId, left: event.clientX, top: event.clientY, dx: width / grid.columns, dy: height / grid.rows };
   }
   function cancel() {
     drag.current = null;
@@ -114,7 +120,7 @@ export function LayoutGrid({ rows, change }: { rows: WallRectangle[]; change: (n
       {(["x", "y", "w", "h"] as const).map(key => {
         const offset = Number(key === "x" || key === "y");
         return <label key={key}>{t(`layout.${key}`)}<input type="number" data-width={key === "w" ? "" : undefined}
-          min={key === "w" ? 3 : key === "h" ? 2 : 1} max={{ x: 13 - current.w, y: 7 - current.h, w: 12 - current.x, h: 6 - current.y }[key]}
+          {...limits[key]}
           value={partial?.key === key ? partial.value : current[key] + offset}
           aria-invalid={partial?.key === key || undefined} onBlur={() => { setPartial(undefined); }}
           onKeyDown={event => {

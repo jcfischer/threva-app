@@ -1,23 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
-import type { Window as HappyWindow } from "happy-dom";
 import { liveWorkResult } from "@desk/live-work";
 import type { LiveWorkSnapshot } from "@desk/types";
-import { Wall } from "../src/ui/wall/view";
-import { feed, operational } from "./fixtures/wall-snapshot";
-import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
-import { mountDom, type MountedDom } from "./fixtures/dom";
+import { mountLiveWall } from "./fixtures/wall-live-dom";
 import { criteriaSnapshot, decisionSnapshot } from "./fixtures/wall-live-work";
 
-let dom: MountedDom;
-let client: ReturnType<typeof feed>;
+let dom: ReturnType<typeof mountLiveWall>;
 const [parent, child, failed] = criteriaSnapshot.runs;
 const find = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
 const click = async (selector: string) => { await act(async () => find(selector).click()); };
-const seed = (data: LiveWorkSnapshot) => { client.seed({ state: "ready", snapshot: operational(data) }); };
-const render = async (locale: Locale = "en") => {
-  await act(async () => dom.root.render(<I18nProvider value={createI18n(locale)}><Wall watch={client.watch} /></I18nProvider>));
-};
 const detail = async (value: string) => {
   const select = find(".wall-live header select") as HTMLSelectElement;
   await act(async () => {
@@ -31,10 +22,7 @@ const navigate = ".wall-live header button";
 const privateContent = /Browser test passed|Legacy layout|Child fits|Fits both displays|Contrast too low|github.com/;
 
 beforeEach(() => {
-  dom = mountDom();
-  (window as unknown as HappyWindow).happyDOM.setURL("http://wall-8790.localhost:8790/");
-  client = feed();
-  seed(criteriaSnapshot);
+  dom = mountLiveWall(criteriaSnapshot);
 });
 
 afterEach(async () => {
@@ -42,7 +30,7 @@ afterEach(async () => {
 });
 
 test("the parent owns four criteria and its child owns one, with separate segments and accessible counts", async () => {
-  await render();
+  await dom.render();
   const bar = find(parentBar);
   expect(bar.getAttribute("aria-valuenow")).toBe("1");
   expect(bar.getAttribute("aria-valuemax")).toBe("4");
@@ -64,8 +52,8 @@ test("the parent owns four criteria and its child owns one, with separate segmen
 });
 
 test("an unmeasured parent keeps phase and activity above its child's progress in both views", async () => {
-  seed({ ...criteriaSnapshot, runs: [{ ...parent, criteria: [], activity: "Checking layout" }, child] });
-  await render();
+  dom.seed({ ...criteriaSnapshot, runs: [{ ...parent, criteria: [], activity: "Checking layout" }, child] });
+  await dom.render();
   expect(find(parentBar)).toBeNull();
   expect(find(".live-spotlight").textContent).toContain("Verify");
   expect(find(".live-spotlight").textContent).toContain("Checking layout");
@@ -83,7 +71,7 @@ test("an unmeasured parent keeps phase and activity above its child's progress i
 });
 
 test("failed evidence opens separately, Rich to Operational and Minimal clear all expanded evidence", async () => {
-  await render();
+  await dom.render();
   await click(navigate);
   const row = ".live-tree:last-child > li:last-child ";
   expect(find(row + "[role=progressbar]").getAttribute("aria-valuetext")).toBe("0 of 1 passed, 1 failed");
@@ -110,7 +98,7 @@ test("failed evidence opens separately, Rich to Operational and Minimal clear al
 });
 
 test("source loss and hide remove released content and recovery requires another expansion", async () => {
-  await render("de");
+  await dom.render("de");
   expect(find(parentBar).textContent).toContain("1 von 4 bestanden");
   await click(toggle);
   const unavailable: LiveWorkSnapshot = {
@@ -120,13 +108,11 @@ test("source loss and hide remove released content and recovery requires another
     spotlightRunId: null,
   };
   await click('.live-spotlight .btn');
-  seed(unavailable);
-  await act(async () => client.refresh());
+  await dom.refresh(unavailable);
   expect(dom.container.innerHTML).not.toMatch(privateContent);
   expect(find(".live-spotlight > .live-progress button")).toBeNull();
   expect(find(parentBar).getAttribute("aria-valuemax")).toBe("4");
-  seed(decisionSnapshot);
-  await act(async () => client.refresh());
+  await dom.refresh(decisionSnapshot);
   expect(dom.container.innerHTML).not.toMatch(privateContent);
   await click(toggle);
   expect(find(".live-criteria").textContent).toContain("Browser test passed");
@@ -147,7 +133,7 @@ test("the client rejects evidence targets that can normalize to unapproved paths
 });
 
 test("run details toggle independently of criteria, while closing the containing group clears evidence", async () => {
-  await render();
+  await dom.render();
   await click(navigate);
   await click(toggle);
   for (const expanded of ["true", "false"]) {
