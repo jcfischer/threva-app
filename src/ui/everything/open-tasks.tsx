@@ -1,20 +1,24 @@
-import { useId, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import type { MyDayOutline, OutlineRow } from "@desk/types";
 import { useI18n } from "../i18n";
 import { SourceMark } from "../source-mark";
 import { rowState, rowTime } from "./time";
 
-function openTasks(day: MyDayOutline) {
+function fold(value: string, locale: string) {
+  return value.normalize().toLocaleLowerCase(locale);
+}
+
+function openTasks(day: MyDayOutline, locale: string) {
   const projects = new Map(day.studioProjects?.map(project => [project.id, project.state]));
   const unavailable = new Set(day.studioStatus === "unavailable" ? day.studioTasks?.map(task => task.id) : []);
-  const tasks = new Map<string, { row: OutlineRow; path: string }>();
+  const tasks = new Map<string, { row: OutlineRow; path: string; text: string }>();
   function visit(row: OutlineRow, path: string) {
     if (unavailable.has(row.id)) return;
     if (projects.has(row.id) ? projects.get(row.id) !== "active" : rowState(row, day.date).state !== "open") return;
     if (row.children.length) {
       for (const child of row.children) visit(child, `${path} › ${row.title}`);
     } else if (!projects.has(row.id) && !tasks.has(row.id)) {
-      tasks.set(row.id, { row, path });
+      tasks.set(row.id, { row, path, text: fold(row.title + " " + path, locale) });
     }
   }
   for (const area of day.outline.children) {
@@ -33,14 +37,10 @@ export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
   const i18n = useI18n();
-  const { t, tn } = i18n;
-  const tasks = openTasks(day);
-  const fold = (value: string) => value.normalize().toLocaleLowerCase(i18n.locale);
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  const matches = words.length ? tasks.filter(({ row, path }) => {
-    const text = fold(row.title + " " + path);
-    return words.every(word => text.includes(word));
-  }) : tasks;
+  const { t, tn, locale } = i18n;
+  const tasks = useMemo(() => openTasks(day, locale), [day, locale]);
+  const words = fold(query, locale).split(/\s+/).filter(Boolean);
+  const matches = words.length ? tasks.filter(({ text }) => words.every(word => text.includes(word))) : tasks;
   const missing = day.studioStatus === "unavailable" || day.studioProjects?.some(project => project.state === null);
   return <div className="cur">
     <h2>{t("everything.tasks")}{!stale && !missing && ` · ${tn("everything.openCount", tasks.length)}`}</h2>

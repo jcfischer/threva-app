@@ -13,13 +13,24 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale });
     const { day: fixture, room } = openTasksFixture();
     const errors: string[] = [];
+    const sentinel = "taskfilter392sentinel";
+    const checkQuery = async () => {
+      assert.equal(page.url().toLowerCase().includes(sentinel), false);
+      const storage = await page.evaluate(() => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)]);
+      for (const values of storage) assert.equal(values.toLowerCase().includes(sentinel), false);
+    };
     let offline = false;
     page.setDefaultTimeout(5000);
     page.on("pageerror", error => errors.push(error.message));
     await page.clock.install();
     await page.route("**/*", route => {
-      const url = new URL(route.request().url());
-      if (url.origin !== origin || route.request().method() !== "GET") {
+      const request = route.request();
+      const url = new URL(request.url());
+      if ([request.url(), request.postData() ?? "", JSON.stringify(request.headers())].some(part => part.toLowerCase().includes(sentinel))) {
+        errors.push("Query in request");
+        return route.abort();
+      }
+      if (url.origin !== origin || request.method() !== "GET") {
         errors.push(url.pathname);
         return route.abort();
       }
@@ -101,13 +112,18 @@ try {
     await click(t("everything.tree"));
     await page.getByRole("heading", { name: "Work", exact: true }).waitFor();
     await click(t("everything.tasks"));
-    await search.fill("Private query");
+    await search.fill(sentinel);
+    await page.getByText(t("everything.noMatches")).waitFor();
+    await page.clock.fastForward(POLL_MS + 100);
+    await search.blur();
+    await checkQuery();
     await page.reload();
     await click(t("view.everything"));
     await click(t("everything.tasks"));
     assert.equal(await search.inputValue(), "");
+    await checkQuery();
     assert.deepEqual(errors, []);
-    console.log(width, locale, "7 open / title and path / detail and return / partial and stale / recovery / clear / 6 / 7 / hierarchy / no saved query or writes");
+    console.log(width, locale, "7 open / title and path / detail and return / partial and stale / recovery / clear / 6 / 7 / hierarchy / sentinel absent from localStorage, sessionStorage, page URL and intercepted requests / GET only");
     await page.close();
   }
 } finally {

@@ -175,3 +175,27 @@ test("a search with no visible matches keeps partial and stale warnings through 
   expect(container.querySelectorAll("[data-open-task]")).toHaveLength(1);
   expect(container.querySelector('[role="status"]')?.textContent).toContain("1 match");
 }));
+
+test("filtering reuses titles until a fresh snapshot arrives, even at the same revision", async () => {
+  const { root, container, cleanup } = mountDom();
+  const { day, room } = openTasksFixture();
+  let title = "Schedule meeting";
+  let reads = 0;
+  Object.defineProperty(room, "title", { get() { reads++; return title; } });
+  const client = createClient(async () => Response.json(served(day)));
+  try {
+    await act(async () => root.render(<EverythingView client={client} initialDay={day} />));
+    await click(container, "Open tasks");
+    const field = searchField(container);
+    await inputText(field, "updated");
+    const before = reads;
+    await inputText(field, "updated title");
+    expect(reads).toBe(before);
+    expect(container.textContent).toContain("No matches in this list.");
+    title = "Updated title";
+    await click(container, "Reload");
+    expect(container.querySelector('[data-open-task="room"]')?.textContent).toContain(title);
+  } finally {
+    await cleanup();
+  }
+});
