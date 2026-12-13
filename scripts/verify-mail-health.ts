@@ -52,6 +52,7 @@ try {
     await page.goto(origin);
     const clear = page.getByText("The inbox is clear.");
     const notice = page.locator(".mail-warning");
+    const inbox = page.locator(".slot").filter({ has: page.getByText("Inbox", { exact: true }) });
     await clear.waitFor();
     const refresh = async (next: typeof desk, text: string) => {
       desk = next;
@@ -66,7 +67,7 @@ try {
     await refresh(snapshot([good(home), bad(office)], [fresh, cached]), "Current letter");
     assert.match(await notice.innerText(), /office-mail.*Showing saved mail/);
     assert.doesNotMatch(await notice.innerText(), /mail-home|letter/);
-    await page.getByText("Incomplete · 2 open mails · 0 groups to let go").waitFor();
+    await inbox.getByText("Incomplete · 2 open mails · 0 groups to let go", { exact: true }).waitFor();
     assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
     await refresh(snapshot(failed, [cached]), "Saved copy · office-mail");
     assert.equal(await clear.count(), 0);
@@ -87,7 +88,8 @@ try {
     shared.mailRound.unavailable.mail = [];
     await refresh(shared, "Current letter");
     assert.equal(await notice.count(), 0);
-    assert.equal(await page.getByText("Incomplete", { exact: false }).count(), 0);
+    await inbox.getByText("1 open mail · 0 groups to let go", { exact: true }).waitFor();
+    await page.locator(".timeline").getByText("Coverage incomplete", { exact: true }).waitFor();
     assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
     assert.equal(loads, 1);
     assert.deepEqual(errors, []);
