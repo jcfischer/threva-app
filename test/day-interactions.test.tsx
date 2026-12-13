@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Window } from "happy-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DayView } from "../src/ui/app";
 import { createClient } from "@desk/client";
@@ -106,9 +107,13 @@ describe("Day inbox health", () => {
   });
 
   test("without a round or mail cards, an unidentified outage leaves status unknown", () => {
+    const day = new Window().document.createElement("div");
     for (const id of ["reader", "mail-home", "office-mail"]) {
       const html = render(view({ sources: [failed(id)] }));
-      expect(html).toContain(`<summary>Source status</summary><p>Couldn’t refresh ${id}.</p>`);
+      day.innerHTML = html;
+      const status = [...day.querySelectorAll(".day-brief details")].find(details =>
+        details.querySelector("summary")?.textContent.trim() === "Source status");
+      expect(status?.textContent).toContain(`Couldn’t refresh ${id}.`);
       expect(html).not.toContain("Some sources could not be refreshed.");
       expect(html).toContain("Status unknown");
       expect(html).not.toContain("The inbox is clear.");
