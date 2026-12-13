@@ -56,10 +56,13 @@ function Allocation({ row, projects, balance, edit }: Pick<Props, "projects" | "
   return <>
     <div className="plan-grid">
       <label>{t("planning.project")}<select required value={row.projectId} onChange={e => { edit(next => { next.projectId = e.target.value; }); }}>
+        {!projects.some(p => p.id === row.projectId) && <option value={row.projectId} disabled>{row.projectId} · {t("portfolio.unavailable")}</option>}
         {projects.map(p => <option key={p.id} value={p.id}>{p.title} · {p.id}</option>)}
       </select></label>
       <label>{t("planning.area")}<select value={row.areaId ?? ""} onChange={e => { edit(next => { next.areaId = e.target.value || null; }); }}>
         <option value="">{t("planning.none")}</option>
+        {row.areaId && !balance?.some(area => area.areaId === row.areaId) &&
+          <option value={row.areaId} disabled>{row.areaId} · {t("portfolio.unavailable")}</option>}
         {balance?.map(area => <option key={area.areaId} value={area.areaId}>{area.areaTitle}</option>)}
       </select></label>
       <label>{t("planning.measure")}<select value={row.measure} onChange={e => { edit(next => { next.measure = measures[e.target.selectedIndex]; }); }}>
@@ -91,11 +94,12 @@ export function PlanEditor({ initial, projects, balance, preview }: Props) {
     const parent = plan.periods.find(p => p.id === item.parent);
     const choices = horizons.slice(parent ? horizons.indexOf(parent.horizon) + 1 : 0);
     const next = horizons.at(horizons.indexOf(item.horizon) + 1);
-    const unused = projects.find(p => !item.allocations.some(row => row.projectId === p.id));
+    const allocated = new Set(item.allocations.map(row => row.projectId));
+    const unused = projects.find(p => !allocated.has(p.id));
     const edit = (fn: (period: PlanPeriod) => void) => {
-      const draft = structuredClone(plan);
-      fn(draft.periods[plan.periods.indexOf(item)]);
-      set(draft);
+      const changed = { ...item, protected: [...item.protected], allocations: [...item.allocations] };
+      fn(changed);
+      set({ ...plan, periods: plan.periods.map(period => period === item ? changed : period) });
     };
     return <section className="plan-period" key={item.id} style={{ marginInlineStart: depth * 8 }}>
       <div className="plan-grid">
@@ -107,15 +111,19 @@ export function PlanEditor({ initial, projects, balance, preview }: Props) {
           onChange={e => { edit(p => { p.reviewAt = Date.parse(e.target.value); }); }} /></label>
       </div>
       {item.protected.map((slot, index) => <section key={index}><h5>{t("planning.protected")}</h5><div className="plan-grid">
-        <Times range={slot} set={(key, at) => { edit(p => { p.protected[index][key] = at; }); }} />
+        <Times range={slot} set={(key, at) => { edit(p => { p.protected[index] = { ...slot, [key]: at }; }); }} />
         <button type="button" className="btn quiet" onClick={() => { edit(p => { p.protected.splice(index, 1); }); }}>{t("planning.remove")}</button>
       </div></section>)}
       <button type="button" className="btn quiet" disabled={item.protected.length >= 64} onClick={() => { edit(p => {
         p.protected.push({ startAt: p.startAt, endAt: Math.min(p.startAt + 3600000, p.endAt) });
       }); }}>{t("planning.addProtected")}</button>
       {item.allocations.map((row, index) => <section key={index} className="plan-record">
-        <Allocation projects={projects.filter(p => p.id === row.projectId || !item.allocations.some(other => other.projectId === p.id))}
-          row={row} balance={balance} edit={fn => { edit(p => { fn(p.allocations[index]); }); }} />
+        <Allocation projects={projects.filter(p => p.id === row.projectId || !allocated.has(p.id))}
+          row={row} balance={balance} edit={fn => { edit(p => {
+            const updated = structuredClone(row);
+            fn(updated);
+            p.allocations[index] = updated;
+          }); }} />
         {item.allocations.length > 1 && <button type="button" className="btn quiet" onClick={() => { edit(p => { p.allocations.splice(index, 1); }); }}>{t("planning.remove")}</button>}
       </section>)}
       {unused && item.allocations.length < 64 && <button type="button" className="btn quiet"

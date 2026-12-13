@@ -30,6 +30,8 @@ function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<Planni
   const { locale, t, number } = useI18n();
   const pct = (n: number | null) => n === null ? t("planning.unknown") : number(n / 100) + "%";
   const date = (ms: number) => new Date(ms).toLocaleString(locale);
+  const readings = new Map(facts.rows.map(row => [JSON.stringify([row.periodId, row.projectId]), row]));
+  const projects = new Map(portfolio.projects.map(row => [row.id, row]));
   function branch(parent: string | null, depth: number): React.ReactNode {
     return plan.periods.filter(p => p.parent === parent).map(item => {
       const summary = facts.periods.find(p => p.periodId === item.id);
@@ -40,8 +42,8 @@ function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<Planni
         {summary?.protectedTime && <strong>{t("planning.protected")}</strong>}
         {item.protected.map((slot, i) => <p key={i}>{t("planning.protected")} · {date(slot.startAt)} – {date(slot.endAt)}</p>)}
         {item.allocations.map(row => {
-          const reading = facts.rows.find(r => r.periodId === item.id && r.projectId === row.projectId);
-          const project = portfolio.projects.find(p => p.id === row.projectId);
+          const reading = readings.get(JSON.stringify([item.id, row.projectId]));
+          const project = projects.get(row.projectId);
           return <section key={row.projectId} className="plan-record">
             <h4>{project?.title ?? row.projectId} · {t(`planning.${row.measure}`)}</h4>
             {row.areaId && <p>{t("planning.area")} · {balance?.find(area => area.areaId === row.areaId)?.areaTitle ?? row.areaId}</p>}
@@ -120,6 +122,16 @@ export function PortfolioPlanning({ portfolio }: Props) {
     return () => { live = false; };
   }, [tick]);
 
+  const evidence = view?.handoff;
+  const handoff = evidence && evidence.expiresAt > Date.now() ? evidence : null;
+  useEffect(() => {
+    if (!evidence) return;
+    const timer = setTimeout(() => {
+      setView(current => current?.handoff === evidence ? { ...current, handoff: null } : current);
+    }, Math.max(0, Math.min(60000, evidence.expiresAt - Date.now())));
+    return () => { clearTimeout(timer); };
+  }, [evidence]);
+
   async function send(input: PortfolioPlanRequest, id = newRequestId()) {
     if (busy) return;
     setBusy(true);
@@ -182,7 +194,7 @@ export function PortfolioPlanning({ portfolio }: Props) {
       {view.approved && view.actuals ? <AssessmentView balance={view.balance} portfolio={portfolio} plan={view.approved} facts={view.actuals} /> : <p>{t("planning.empty")}</p>}
       <details><summary>{t("planning.ranger")}</summary>
         <p>{t("planning.explain")}</p>
-        {view.handoff?.entries.map(({ preview, priority }) => {
+        {handoff?.entries.map(({ preview, priority }) => {
           const period = view.approved?.periods.find(row => row.id === preview.periodId);
           const project = portfolio.projects.find(row => row.id === preview.projectId);
           return period && <p key={JSON.stringify([preview.periodId, preview.projectId])}>
@@ -190,7 +202,7 @@ export function PortfolioPlanning({ portfolio }: Props) {
             {preview.protectedTime && <> · {t("planning.protected")}</>}
           </p>;
         })}
-        <p>{view.handoff ? t("planning.evidence") + " " + new Date(view.handoff.expiresAt).toLocaleString(locale) : t("planning.noPreview")}</p>
+        <p>{handoff ? t("planning.evidence") + " " + new Date(handoff.expiresAt).toLocaleString(locale) : t("planning.noPreview")}</p>
       </details>
     </fieldset>}
   </section>;

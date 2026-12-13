@@ -31,10 +31,30 @@ test("plan client keeps scenarios same-origin and refuses altered, incomplete or
   for (const bad of [
     { ...preview, enforcement: true }, { ...preview, comparison: null },
     { ...preview, scenario: { ...draft, currency: "EUR" } },
-    { ...preview, scenario: { ...draft, periods: [{ ...draft.periods[0], parent: periodId }] } },
     { ...preview, comparison: { ...preview.comparison, rows: [] } },
     { ...preview, receipt: { requestId: id, at: 123, replayed: false } },
   ]) expect((await client(bad).submit(input, id)).ok).toBeFalse();
+});
+
+test("approved periods cannot parent themselves on read", async () => {
+  const approved = { ...draft, periods: [{ ...draft.periods[0], parent: periodId }] };
+  const result = await planningClient(async () => Response.json({ ...base, approved, actuals: preview.comparison })).read();
+  expect(result.ok).toBeFalse();
+});
+
+test("an approval needs a saved plan and a fresh receipt must match the submitted allocation", async () => {
+  const id = newRequestId();
+  const submit = (approved: PlanningView["approved"], replayed: boolean) => planningClient(async () => Response.json({
+    ...base, approved, actuals: approved ? preview.comparison : null,
+    approvals: [{ requestId: id, at: 10, kind: "approve", subject: draft.policyId }],
+    receipt: { requestId: id, at: 10, replayed },
+  })).submit({ expectedVersion: version, approved: true, action: { kind: "approve", plan: draft } }, id);
+  const changed = structuredClone(draft);
+  changed.periods[0].allocations[0].measure = "agentMinutes";
+  expect((await submit(null, false)).ok).toBeFalse();
+  expect((await submit(null, true)).ok).toBeFalse();
+  expect((await submit(changed, false)).ok).toBeFalse();
+  expect((await submit(changed, true)).ok).toBeTrue();
 });
 
 test("Ranger preview must identify its approved measure", async () => {

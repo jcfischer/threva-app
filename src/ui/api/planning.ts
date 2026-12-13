@@ -90,9 +90,11 @@ function complete(input: PortfolioPlan | null, facts: Assessment | null) {
 function consistent(value: PlanningView, write?: { input: Request; id: RequestId }) {
   if (!complete(value.approved, value.actuals) || !complete(value.scenario, value.comparison) || (value.handoff && !value.approved)) return false;
   if (value.handoff && value.approved) {
-    if (value.handoff.currency !== value.approved.currency) return false;
+    const { observedAt, expiresAt } = value.handoff;
+    if (value.handoff.currency !== value.approved.currency || expiresAt <= observedAt || expiresAt - observedAt > 60000) return false;
     const periods = new Map(value.approved.periods.map(period => [period.id, period]));
-    for (const { preview } of value.handoff.entries) {
+    for (const { preview, startAt, endAt } of value.handoff.entries) {
+      if (startAt !== observedAt || endAt !== expiresAt) return false;
       const allocation = periods.get(preview.periodId)?.allocations.find(row => row.projectId === preview.projectId);
       if (!allocation || value.approved.policyId !== preview.policyId ||
           allocation.measure !== preview.measure || allocation.targetBps !== preview.targetBps) return false;
@@ -102,6 +104,8 @@ function consistent(value: PlanningView, write?: { input: Request; id: RequestId
   const { input, id } = write;
   if (input.action.kind === "compare") return !value.receipt && value.version === input.expectedVersion &&
     value.scenario !== null && canonical(value.scenario) === canonical(input.action.plan);
+  if (input.action.kind === "approve" && (!value.approved ||
+      (!value.receipt?.replayed && canonical(value.approved) !== canonical(input.action.plan)))) return false;
   const subject = input.action.kind === "observe" ? input.action.observation.id : input.action.plan.policyId;
   return !value.scenario && value.receipt?.requestId === id && value.approvals.some(row =>
     row.requestId === id && row.kind === input.action.kind && row.subject === subject && row.at === value.receipt?.at);
