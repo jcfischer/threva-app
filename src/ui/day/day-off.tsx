@@ -36,7 +36,7 @@ export function DayOff({ order, showAll, toggle, queue, onPull }: {
   return <section className="day-off" aria-label={t("dayOff.title")}>
     <div className="day-off-top">
       <h2>{t("dayOff.title")}</h2>
-      {count > 0 && <button type="button" className="btn quiet" aria-pressed={showAll} onClick={toggle}>
+      {count > 0 && <button type="button" className="btn quiet" aria-pressed={showAll} onClick={() => { setOpen(false); toggle(); }}>
         {t(showAll ? "dayOff.focus" : "dayOff.all")}
       </button>}
     </div>

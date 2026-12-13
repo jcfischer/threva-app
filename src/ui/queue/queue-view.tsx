@@ -135,7 +135,7 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
   const order = state.view && dayOrder(state.view, session.pin);
   const [allDate, setAllDate] = useState<string | null>(null);
   const showAll = order?.date === allDate;
-  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick, showAll ? "all" : "focus") : [];
+  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick, order ? { order, showAll } : undefined) : [];
   const first = queue.at(0);
   const front = first?.k ?? "";
   const cardStart = useRef<HTMLDivElement>(null);

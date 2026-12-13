@@ -50,23 +50,34 @@ try {
     await section.getByRole("button", { name: "Question 4", exact: true }).click();
     await card.getByText("Question 4", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Let it move" }).click();
-    await section.getByRole("button", { name: "21 set aside" }).click();
-    assert.deepEqual(await keys(), primary);
+    const expanded = section.getByRole("button", { name: "21 set aside", expanded: true });
+    await expanded.waitFor();
+    const update = async (title: string) => {
+      const prompt = desk.items.find(item => item.key === "prompt-8");
+      assert(prompt);
+      prompt.title = title;
+      await page.clock.fastForward(POLL_MS + 100);
+      await section.getByRole("button", { name: title, exact: true }).waitFor();
+      assert.deepEqual(await keys(), full);
+    };
+    await update("Updated while expanded");
+    await expanded.waitFor();
     await section.getByRole("button", { name: "Show all" }).click();
     assert.deepEqual(await keys(), full);
     desk = sunday("started");
-    await page.clock.fastForward(POLL_MS + 100);
+    await update("Updated during Show all");
     await card.getByText("Book tickets", { exact: true }).waitFor();
     assert.deepEqual(await keys(), full);
     await checkWidth();
     await section.getByRole("button", { name: "Focus" }).click();
     assert.deepEqual(await keys(), primary);
+    await section.getByRole("button", { name: "21 set aside", expanded: false }).waitFor();
     delete desk.dayOff;
     await page.clock.fastForward(POLL_MS + 100);
     await section.waitFor({ state: "detached" });
     await card.getByText("Question 0", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log(`${width}px proposed and started, all 24 references, source warning, direct inspection, refresh, normal queue and no writes`);
+    console.log(`${width}px proposed and started, all 24 references, source warning, direct inspection, separate expansion and Show all refreshes, Focus reset, normal queue and no writes`);
     await page.close();
   }
 } finally {

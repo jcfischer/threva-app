@@ -2,10 +2,16 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { DayView } from "../src/ui/app";
+import { dayOrder } from "../src/ui/queue/day-off";
 import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
 import { sunday } from "./fixtures/day-off";
 import { item } from "./fixtures/desk";
 import { createMemoryClient } from "@desk/memory-client";
+
+function dayCards(view: ReturnType<typeof sunday>, session = EMPTY_SESSION, showAll = false) {
+  const order = dayOrder(view, session.pin);
+  return buildQueue(view, null, session, view.generatedAt, null, order ? { order, showAll } : undefined);
+}
 
 function renderDay(view: ReturnType<typeof sunday>) {
   return renderToStaticMarkup(<I18nProvider value={createI18n("en")}><DayView
@@ -22,7 +28,7 @@ for (const phase of ["proposed", "started"] as const) {
     expect(html.indexOf("Submit renewal")).toBeLessThan(html.indexOf("Visit family"));
     expect(html).toContain("21 set aside");
     expect(html).toContain("sample");
-    const front = buildQueue(view, null, EMPTY_SESSION, view.generatedAt, null, "focus");
+    const front = dayCards(view);
     expect(front[0]?.k).toBe(phase === "started" ? "d:pin" : "day:proposal");
     expect(front.some(row => row.k.startsWith("i:prompt"))).toBe(false);
     expect(front.some(row => row.k === "d:deadline")).toBe(false);
@@ -34,12 +40,12 @@ test("a Day override restores all actionable cards and preserves unclassified an
   view.items.push(item({ kind: "decision", key: "other" }));
   const queue = buildQueue(view, null, EMPTY_SESSION, view.generatedAt);
   expect(queue[0]?.k).toBe("i:prompt-0");
-  const focused = buildQueue(view, null, pin(EMPTY_SESSION, "i:prompt-2"), view.generatedAt, null, "focus");
+  const focused = dayCards(view, pin(EMPTY_SESSION, "i:prompt-2"));
   expect(focused.map(entry => entry.k)).toEqual(["i:prompt-2", "d:pin", "d:personal", "i:other", "day:close"]);
-  const full = buildQueue(view, null, EMPTY_SESSION, view.generatedAt, null, "all");
+  const full = dayCards(view, EMPTY_SESSION, true);
   expect(full.map(row => row.k).sort()).toEqual(queue.map(row => row.k).sort());
   delete view.dayOff;
-  expect(buildQueue(view, null, EMPTY_SESSION, view.generatedAt, null, "focus")).toEqual(queue);
+  expect(dayCards(view)).toEqual(queue);
 });
 
 test("a mismatched projection cannot hide a prompt after the plan advances", () => {
@@ -65,7 +71,7 @@ test("an ordinary mail round stays grouped while a set-aside item remains reacha
   view.items.push(item({ key: "outside", kind: "mail" }));
   view.dayOff.primary.push({ key: "outside", kind: "item", reason: "unclassified" });
   expect(renderDay(view)).toContain('data-day-key="i:outside"');
-  expect(buildQueue(view, null, EMPTY_SESSION, view.generatedAt, null, "focus").map(row => row.k)).toEqual(["d:pin", "d:personal", "r:round", "day:close"]);
+  expect(dayCards(view).map(row => row.k)).toEqual(["d:pin", "d:personal", "r:round", "day:close"]);
 });
 
 test("a proposal stays intact at the first in-plan priority and live interruptions still lead", () => {
@@ -73,7 +79,7 @@ test("a proposal stays intact at the first in-plan priority and live interruptio
   if (!view.dayOff || !view.myDay) throw new Error("Missing fixture");
   view.items.push(item({ key: "unknown", kind: "decision" }));
   view.dayOff.primary.push({ kind: "item", key: "unknown", reason: "unclassified" });
-  const cards = () => buildQueue(view, null, EMPTY_SESSION, view.generatedAt, null, "focus");
+  const cards = () => dayCards(view);
   const first = cards()[0];
   expect(first?.k).toBe("day:proposal");
   expect(first?.type === "proposal" && first.day).toBe(view.myDay);
