@@ -3,6 +3,7 @@ import type { PlanObservation, PortfolioPlan, PortfolioPlanRequest } from "@the-
 import type { HierarchyData } from "@desk/portfolio";
 import { planningClient, type PlanningView } from "@desk/planning";
 import { newRequestId, type RequestId } from "@desk/request-id";
+import { BalanceShares } from "../balance-shares";
 import { useI18n } from "../i18n";
 import { localInput, measures, PeriodTree, PlanEditor, weeklyDraft } from "./plan-editor";
 
@@ -10,21 +11,6 @@ const client = planningClient((path, init) => fetch(path, init));
 interface Props { portfolio: HierarchyData }
 type Assessment = NonNullable<PlanningView["actuals"]>;
 interface Pending { input: PortfolioPlanRequest; id: RequestId }
-
-function BalanceShares({ balance }: Pick<PlanningView, "balance">) {
-  const { t, locale, number } = useI18n();
-  const pct = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
-  return <section>
-    <h3>{t("planning.areas")}</h3>
-    {!balance?.length && <p>{t("planning.noArea")}</p>}
-    {balance?.map(area => <div className="plan-share" key={area.areaId}>
-      <strong>{area.areaTitle}</strong>
-      <meter min={0} max={1} value={area.actualShare} aria-label={area.areaTitle} />
-      <span>{t("planning.actual")} {pct.format(area.actualShare)} · {t("planning.target")} {pct.format(area.targetShare)}</span>
-      <span>{t("planning.completions")} {number(area.completions)}</span>
-    </div>)}
-  </section>;
-}
 
 function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<PlanningView, "balance"> & { plan: PortfolioPlan; facts: Assessment }) {
   const { locale, t, number } = useI18n();
@@ -159,7 +145,7 @@ export function PortfolioPlanning({ portfolio }: Props) {
     <h2>{t("planning.title")}</h2>
     <p>{t("planning.scope")}</p>
     {busy && <p role="status">{t("planning.loading")}</p>}
-    {view && <BalanceShares balance={view.balance} />}
+    {view && <BalanceShares areas={view.balance ?? []} />}
     {failure && <div role="alert"><p>{t(`planning.${failure}`)}</p>
       {retry && <button className="btn" onClick={() => { void send(retry.input, retry.id); }}>{t("planning.retry")}</button>}
       <button className="btn quiet" onClick={cancel}>{t("planning.reload")}</button></div>}

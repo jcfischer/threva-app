@@ -766,7 +766,7 @@ span.open-wall small { max-width:28ch }
 .portfolio-planning h3,.portfolio-planning h4,.portfolio-planning h5{margin:10px 0}
 .plan-grid,.plan-share{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end;min-width:0}
 .plan-share{align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
-.plan-share meter{width:100%;accent-color:var(--local)}
+.plan-share strong{overflow-wrap:anywhere}
 .plan-period{border-inline-start:3px solid var(--accent);background:var(--bg);border-radius:8px;margin-block:12px;padding:14px;min-width:0}
 .plan-record{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px;margin-block:10px}
 .plan-limits,.plan-measure{display:grid;gap:10px;align-items:center;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));font-size:14px;padding:6px 0}

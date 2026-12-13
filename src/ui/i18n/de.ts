@@ -680,7 +680,6 @@ export const de: Messages = {
   "everything.addPlaceholder": "Eine neue Zeile",
   "everything.add": "Hinzufügen",
   "everything.importance": "Wichtigkeit: {value}",
-  "everything.share": "{actual}% deiner Zeit diese Woche. Die Markierung zeigt die gewünschten {target}%.",
   "everything.shareUnavailable": "Der Anteil dieser Woche ist nicht verfügbar.",
   "everything.pageWords": { one: "Seite · {count} Wort", other: "Seite · {count} Wörter" },
 
@@ -1163,7 +1162,7 @@ export const de: Messages = {
   "ranking.reset": "Wieder nach den üblichen Regeln ordnen",
   "planning.title": "Balance und Planung",
   "planning.scope": "Verteile Anteile zum Vergleich, ohne Arbeit einzuplanen. Die Freigabe speichert einen privaten Plan. Die Planung in Ranger bleibt unverändert.",
-  "planning.areas": "Balance diese Woche",
+  "planning.areas": "Diese Woche erledigte Aufgaben · Anteile nach Aufwand gewichtet",
   "planning.completions": "Erledigt",
   "planning.target": "Ziel",
   "planning.actual": "Ist",

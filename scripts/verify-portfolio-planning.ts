@@ -1,21 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import type { Catalog } from "@desk/portfolio";
+import { catalog, snapshot, version } from "../test/fixtures/balance";
 import type { PlanningView } from "@desk/planning";
 import type { PortfolioPlanRequest } from "@the-metafactory/cortex/desk-api";
 
-const version = "c".repeat(64);
-const catalog: Catalog = {
-  version, revision: 0, coverage: { goals: "ready", projects: "ready", missions: "ready" },
-  links: [], assignments: [], history: [], publications: [], memberships: [], records: [],
-  portfolio: { status: "ready", editor: { revision: version },
-    projects: [{ id: "P1", title: "Library", parent: null, contributesTo: [], effectiveGoals: [], lifecycle: "active", addGoals: [], excludeGoals: [] }],
-    discovery: { version, sources: [], rules: [], overrides: [], inbox: [], decisions: [] }, work: null },
-};
-const snapshot: PlanningView = {
-  version, approved: null, actuals: null, scenario: null, comparison: null, approvals: [], handoff: null, enforcement: false,
-  balance: [{ areaId: "area:study", areaTitle: "Learning", actualShare: 0.3, targetShare: 0.4, completions: 7 }],
-};
 const built = await Bun.build({ entrypoints: ["scripts/portfolio-planning-fixture.tsx"], target: "browser" });
 assert(built.success);
 const browser = await chromium.launch();
