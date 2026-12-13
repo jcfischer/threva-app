@@ -79,6 +79,12 @@ Choose a target project. A confirmed assignment includes that work item in the p
 
 Use **Evidence and thresholds** to record the values behind each signal. Missing evidence stays unknown. Each confirmed change captures a snapshot. Choose a 1-, 7- or 30-day interval to compare snapshots. Changing the interval never records a new observation.
 
+### Share a project on Wall
+
+In **Day → Portfolio → Work review**, select a project and expand **Wall sharing**. Choose Personal, Office or Public. Each audience starts with no fields released. Include the project title, choose which figures to show and select the individual work items allowed in totals. Progress is required for trends or health. Review the proposed release and confirm it.
+
+On that audience’s Wall, open **Project details** in Projects. A parent’s restrictions can limit what appears. To withdraw a release, return to the same project and audience in Day, select **Revoke this release**, review and confirm. Connected Walls refresh automatically.
+
 ### Check a review schedule in Day
 
 Open **Account → Settings → Portfolio → Open portfolio**. Choose a record and open **Review schedule**. Cortex supplies the current cadence, UTC due date and overdue status. **Replace schedule** saves the selected cadence and optional one-off date. Clear the date to remove an override. **Record completed review now** consumes the one-off. Recording a measurement or personal assessment leaves it in place.
