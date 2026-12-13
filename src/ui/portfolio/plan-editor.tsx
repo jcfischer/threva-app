@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { PlanAllocation, PlanPeriod, PortfolioPlan } from "@the-metafactory/cortex/desk-api";
 import type { HierarchyData } from "@desk/portfolio";
 import type { PlanningView } from "@desk/planning";
@@ -50,6 +50,23 @@ function count(value: number) {
   return Number.isFinite(value) ? value : "";
 }
 
+function Percentage({ basis, target, set }: { basis: number; target: boolean; set: (next: number) => void }) {
+  const { t } = useI18n();
+  const id = useId();
+  const invalid = !Number.isInteger(basis) || basis < 0 || basis > 10000;
+  return <div>
+    <label>{t(target ? "planning.targetPct" : "planning.tolerance")}
+      <input type="number" min="0" max="100" required step="0.01" value={count(basis / 100)}
+        aria-invalid={invalid} aria-describedby={invalid ? id : undefined} onChange={event => {
+          const value = event.target.valueAsNumber;
+          const rounded = Math.round(value * 100);
+          set(rounded / 100 === value ? rounded : value * 100);
+        }} />
+    </label>
+    {invalid && <small role="alert" id={id}>{t("planning.percentageError")}</small>}
+  </div>;
+}
+
 function Allocation({ row, projects, balance, edit }: Pick<Props, "projects" | "balance"> &
   { row: PlanAllocation; edit: (fn: (next: PlanAllocation) => void) => void }) {
   const { t } = useI18n();
@@ -68,12 +85,10 @@ function Allocation({ row, projects, balance, edit }: Pick<Props, "projects" | "
       <label>{t("planning.measure")}<select value={row.measure} onChange={e => { edit(next => { next.measure = measures[e.target.selectedIndex]; }); }}>
         {measures.map(key => <option key={key} value={key}>{t(`planning.${key}`)}</option>)}
       </select></label>
-      {(["targetBps", "driftBps"] as const).map(key => <label key={key}>
-        {t(key === "targetBps" ? "planning.targetPct" : "planning.tolerance")}
-        <input type="number" min="0" max="100" required step="0.01" value={count(row[key] / 100)}
-          onChange={e => { edit(next => { next[key] = Math.round(e.target.valueAsNumber * 100); }); }} />
-      </label>)}
+      {(["targetBps", "driftBps"] as const).map(key => <Percentage key={key} basis={row[key]} target={key === "targetBps"}
+        set={value => { edit(next => { next[key] = value; }); }} />)}
     </div>
+    <p>{t("planning.measureHint")}</p>
     <h5>{t("planning.limits")}</h5>
     {dimensions.map(key => <div className="plan-limits" key={key}>
       <span>{t(`planning.${key}`)}</span>
@@ -120,6 +135,7 @@ export function PlanEditor({ initial, projects, balance, preview }: Props) {
         <label>{t("planning.reviewAt")}<input required type="datetime-local" step="any" value={localInput(item.reviewAt)}
           onChange={e => { edit(p => { p.reviewAt = Date.parse(e.target.value); }); }} /></label>
       </div>
+      <p>{t("planning.periodHint")}</p>
       {item.protected.map((slot, index) => <section key={index}><h5>{t("planning.protected")}</h5><div className="plan-grid">
         <Times range={slot} set={(key, at) => { edit(p => { p.protected[index] = { ...slot, [key]: at }; }); }} />
         <button type="button" className="btn quiet" onClick={() => { edit(p => { p.protected.splice(index, 1); }); }}>{t("planning.remove")}</button>

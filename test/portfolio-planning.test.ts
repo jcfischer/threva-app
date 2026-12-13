@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { planningClient, type PlanningView } from "@desk/planning";
 import { newRequestId } from "@desk/request-id";
+import { savedTargets } from "../src/ui/portfolio/planning";
 import { weeklyDraft } from "../src/ui/portfolio/plan-editor";
 
 const version = "e".repeat(64);
@@ -89,4 +90,22 @@ test("plan approval and reading receipts must match the submitted subject and UU
     expect((await submit("other")).ok).toBeFalse();
     expect((await submit(subject, newRequestId())).ok).toBeFalse();
   }
+});
+
+test("saved targets match the same period, project, measure and applicable currency", () => {
+  const period = draft.periods[0];
+  const time = period.allocations[0];
+  const cost = { ...time, projectId: "P2", measure: "costMinor" as const, targetBps: 3000 };
+  const second = { ...period, id: "next", allocations: [{ ...time, targetBps: 1000 }] };
+  const find = savedTargets({ ...draft, periods: [second, { ...period, allocations: [cost, time] }] }, "CHF");
+  expect(find(period, time)).toBe(10000);
+  expect(find(second, time)).toBe(1000);
+  expect(find(period, cost)).toBe(3000);
+  expect(find(period, { ...time, measure: "costMinor" })).toBeUndefined();
+  expect(find(period, { ...time, projectId: "P3" })).toBeUndefined();
+  expect(find({ ...period, endAt: period.endAt + 1 }, time)).toBeUndefined();
+  expect(find({ ...period, id: "other" }, time)).toBeUndefined();
+  const changed = savedTargets({ ...draft, periods: [{ ...period, allocations: [time, cost] }] }, "EUR");
+  expect(changed(period, cost)).toBeUndefined();
+  expect(changed(period, time)).toBe(10000);
 });

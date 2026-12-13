@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PlanObservation, PortfolioPlan, PortfolioPlanRequest } from "@the-metafactory/cortex/desk-api";
+import type { PlanAllocation, PlanObservation, PlanPeriod, PortfolioPlan, PortfolioPlanRequest } from "@the-metafactory/cortex/desk-api";
 import type { HierarchyData } from "@desk/portfolio";
 import { planningClient, type PlanningView } from "@desk/planning";
 import { newRequestId, type RequestId } from "@desk/request-id";
@@ -12,10 +12,24 @@ interface Props { portfolio: HierarchyData }
 type Assessment = NonNullable<PlanningView["actuals"]>;
 interface Pending { input: PortfolioPlanRequest; id: RequestId }
 
-function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<PlanningView, "balance"> & { plan: PortfolioPlan; facts: Assessment }) {
+export function savedTargets(saved: PortfolioPlan | null | undefined, currency: string) {
+  const targets = new Map<string, number>();
+  const key = (period: PlanPeriod, row: PlanAllocation) =>
+    JSON.stringify([period.id, period.startAt, period.endAt, row.projectId, row.measure]);
+  for (const period of saved?.periods ?? []) {
+    for (const row of period.allocations) {
+      if (row.measure === "costMinor" && saved?.currency !== currency) continue;
+      targets.set(key(period, row), row.targetBps);
+    }
+  }
+  return (period: PlanPeriod, row: PlanAllocation) => targets.get(key(period, row));
+}
+
+function AssessmentView({ plan, facts, portfolio, balance, saved }: Props & Pick<PlanningView, "balance"> & { saved?: PortfolioPlan | null; plan: PortfolioPlan; facts: Assessment }) {
   const { locale, t, number } = useI18n();
   const pct = (n: number | null) => n === null ? t("planning.unknown") : number(n / 100) + "%";
   const date = (ms: number) => new Date(ms).toLocaleString(locale);
+  const savedTarget = savedTargets(saved, plan.currency);
   const readings = new Map(facts.rows.map(row => [JSON.stringify([row.periodId, row.projectId]), row]));
   const projects = new Map(portfolio.projects.map(row => [row.id, row]));
   return <PeriodTree plan={plan} render={item => {
@@ -29,8 +43,13 @@ function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<Planni
       {item.allocations.map(row => {
         const reading = readings.get(JSON.stringify([item.id, row.projectId]));
         const project = projects.get(row.projectId);
+        const before = savedTarget(item, row);
         return <section key={row.projectId} className="plan-record">
           <h4>{project?.title ?? row.projectId} · {t(`planning.${row.measure}`)}</h4>
+          {saved !== undefined && <p>{t(before === undefined ? "planning.targetProposal" :
+            before === row.targetBps ? "planning.sameTarget" : "planning.targetChange", {
+            before: pct(before ?? null), after: pct(row.targetBps),
+          })}</p>}
           {row.areaId && <p>{t("planning.area")} · {balance?.find(area => area.areaId === row.areaId)?.areaTitle ?? row.areaId}</p>}
           <div className="plan-grid">
             <span>{t("planning.target")} <b>{pct(row.targetBps)}</b></span>
@@ -163,7 +182,8 @@ export function PortfolioPlanning({ portfolio }: Props) {
         preview={plan => { void send({ expectedVersion: view.version, action: { kind: "compare", plan } }); }} />}
       {draft && view.scenario && view.comparison && <>
         <h3>{t("planning.preview")}</h3>
-        <AssessmentView balance={view.balance} portfolio={portfolio} plan={draft} facts={view.comparison} />
+        <p role="status">{t("planning.unsaved")}</p>
+        <AssessmentView saved={view.approved} balance={view.balance} portfolio={portfolio} plan={draft} facts={view.comparison} />
         <form onSubmit={e => {
           e.preventDefault();
           void send({ expectedVersion: view.version, approved: true, action: { kind: "approve", plan: draft } });
@@ -174,7 +194,7 @@ export function PortfolioPlanning({ portfolio }: Props) {
         </form>
       </>}
       {draft && <button type="button" className="btn quiet" onClick={cancel}>{t("hierarchy.cancel")}</button>}
-      <h3>{t("planning.approved")}</h3>
+      <h3>{t(draft ? "planning.savedPlan" : "planning.approved")}</h3>
       {view.approved && view.actuals ? <AssessmentView balance={view.balance} portfolio={portfolio} plan={view.approved} facts={view.actuals} /> : <p>{t("planning.empty")}</p>}
       <details><summary>{t("planning.ranger")}</summary>
         <p>{t("planning.explain")}</p>
