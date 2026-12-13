@@ -163,7 +163,7 @@ export type DeskView =
 
 export type MyDayOutline =
   Pick<MyDayView, "date" | "revision" | "outline"> &
-  Partial<Pick<MyDayView, "studioProjects" | "studioTasks" | "inbox">>;
+  Partial<Pick<MyDayView, "studioProjects" | "studioTasks" | "studioStatus" | "inbox">>;
 
 export type MyDayRead = MyDayOutline & Pick<MyDayResponse, "work" | "now" | "items">;
 

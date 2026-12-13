@@ -8,6 +8,8 @@ import { detailsOf, keepPlace, keptPlace, NoteSaver, pageLine, type NoteNotice, 
 import { AssistantNotes } from "./assistant";
 import { liftSelection } from "./lift";
 import { titleParts } from "./links";
+import { POLL_MS } from "../queue/use-desk";
+import { OpenTasks } from "./open-tasks";
 import { NotePage } from "./page";
 import { ThreadPage } from "./thread-page";
 import { TimeMargin, TimeSection, type SaveTime } from "./time-popover";
@@ -67,6 +69,9 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const i18n = useI18n();
   const { t, tn } = i18n;
   const [day, setDay] = useState(initialDay);
+  const [listing, setListing] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const showingList = listing && !detail;
   const [at, setAt] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -128,17 +133,31 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     });
   }, [day, saver]);
 
-  useEffect(() => {
-    if (!active || initialDay || writing.current) return;
-    let live = true;
+  const retry = useCallback(async () => {
+    if (writing.current) return;
     const version = ++readVersion.current;
-    void client.myDay().then(result => {
-      if (!live || version !== readVersion.current) return;
-      if (result.ok) { setDay(result.data); setError(null); }
-      else setError(result.message ?? t("error.network"));
-    });
-    return () => { live = false; };
-  }, [active, client, initialDay, t]);
+    const result = await client.myDay();
+    if (version !== readVersion.current) return;
+    if (result.ok) {
+      const previous = outline.current;
+      if (previous?.date === result.data.date && previous.revision > result.data.revision) {
+        setError(t("everything.stale"));
+        return;
+      }
+      setDay(result.data);
+      setError(null);
+    } else setError(result.message ?? t("error.network"));
+  }, [client, t]);
+
+  useEffect(() => {
+    if (!active || initialDay) return;
+    void retry();
+    const timer = showingList ? setInterval(() => { void retry(); }, POLL_MS) : undefined;
+    return () => {
+      ++readVersion.current;
+      clearInterval(timer);
+    };
+  }, [active, initialDay, retry, showingList]);
 
   const change = async (snapshot: MyDayOutline, command: OutlineCommand): Promise<boolean> => {
     if (writing.current) return false;
@@ -185,28 +204,41 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     }
   };
 
-  const openRow = useCallback((id: string) => {
+  const openRow = useCallback((id: string, fromList = false) => {
     void saver.flush();
-    setAt(id);
+    if (fromList) setDetail(id);
+    else setAt(id);
   }, [saver]);
 
   useEffect(() => {
-    if (requestedRow) openRow(requestedRow.id);
+    if (requestedRow) {
+      setListing(false);
+      openRow(requestedRow.id);
+    }
   }, [requestedRow, openRow]);
-
-  const retry = async () => {
-    if (writing.current) return;
-    const version = ++readVersion.current;
-    const result = await client.myDay();
-    if (version !== readVersion.current) return;
-    if (result.ok) { setDay(result.data); setError(null); }
-    else setError(result.message ?? t("error.network"));
-  };
 
   if (!day) return <section aria-label={t("everything.label")}><p role={error ? "alert" : "status"}>{error ?? t("everything.loading")}</p>{error && <button type="button" className="btn" onClick={() => { void retry(); }}>{t("everything.reload")}</button>}</section>;
   if (day.studioProjects?.some(project => project.state === undefined)) return <section aria-label={t("everything.label")}><p role="alert">{t("thread.mappingMissing")}</p></section>;
   const root = day.outline;
-  const path = (at && pathTo(root, at)) || [root];
+  const selected = listing ? detail : at;
+  const path = (selected && pathTo(root, selected)) || [root];
+  const switchView = (list: boolean) => {
+    void saver.flush();
+    setListing(list);
+    setDetail(null);
+  };
+  const controls = <div className="row">
+    <div className="seg" role="group" aria-label={t("everything.label")}>
+      <button type="button" aria-pressed={!listing} onClick={() => { switchView(false); }}>{t("everything.tree")}</button>
+      <button type="button" aria-pressed={showingList} onClick={() => { switchView(true); }}>{t("everything.tasks")}</button>
+    </div>
+    {showingList && <button type="button" className="btn quiet" onClick={() => { void retry(); }}>{t("everything.reload")}</button>}
+  </div>;
+  if (showingList) return <section className="everything" aria-label={t("everything.label")}>
+    {controls}
+    {error && <p role="alert">{t("everything.stale")}</p>}
+    <OpenTasks day={day} stale={!!error} onOpen={setDetail} />
+  </section>;
   const current = path.at(-1)!;
   const parents = path.slice(0, -1);
   const isArea = (id: string) => root.children.some(row => row.id === id);
@@ -256,11 +288,11 @@ export function EverythingView({ client, active = true, initialDay = null, openR
       draggable={!area && !busy}
       onDragStart={event => { dragging.current = { id: row.id, day }; event.dataTransfer.setData("text/plain", row.id); event.dataTransfer.effectAllowed = "move"; }}
       onDragEnd={() => { dragging.current = null; setDrop(null); }}
-      onDragOver={event => dropOn(event, row)} onDrop={event => dropOn(event, row, false, true)}>
+      onDragOver={event => { dropOn(event, row); }} onDrop={event => { dropOn(event, row, false, true); }}>
       {area ? <span /> : <details className="outline-menu">
         <summary className="hd" aria-label={t("everything.moveRow", { title: row.title })}>⠿</summary>
         <div className="outline-menu-body">
-          {(["up", "down", "out"] as const).map(direction => <button type="button" className="btn quiet" key={direction} disabled={busy || !stepMove(root, row.id, direction)} onClick={() => move(row.id, stepMove(root, row.id, direction))}>{t(`everything.${direction}`)}</button>)}
+          {(["up", "down", "out"] as const).map(direction => <button type="button" className="btn quiet" key={direction} disabled={busy || !stepMove(root, row.id, direction)} onClick={() => { move(row.id, stepMove(root, row.id, direction)); }}>{t(`everything.${direction}`)}</button>)}
           <label>{t("everything.into")}<select disabled={busy} value="" onChange={event => {
             const target = pathTo(root, event.target.value)?.at(-1);
             if (target) move(row.id, moveTo(root, row.id, target.id, target.children.length));
@@ -270,7 +302,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
           }}>{t("everything.remove")}</button>}
         </div>
       </details>}
-      <OutlineTitle title={row.title} openLabel={t("everything.openRow")} onOpen={() => openRow(row.id)} external={row.external} />
+      <OutlineTitle title={row.title} openLabel={t("everything.openRow")} onOpen={() => { openRow(row.id, listing); }} external={row.external} />
       {project ? <span className="faint">{t("thread.with", { name })}{project.openNotes !== null && ` · ${tn("thread.openNotes", project.openNotes)}`}</span> : area || row.children.length ? summary(row) : <span className="outline-margin"><TimeMargin row={row} margin={time.margin} className={time.warning ? "outline-warning" : "faint"} onSave={saveTime(row)} /></span>}
       <span className="outline-page">{project ? project.state === "parked" ? t("thread.putAway") : "" : pageLine(row.note, i18n)}</span>
       {!area && !project && <button type="button" className="btn quiet" disabled={busy} onClick={() => { void change(day, { op: row.done ? "outline-reopen" : "outline-complete", revision: day.revision, id: row.id, confirm: true }); }}>{t(row.done ? "everything.reopen" : "everything.done")}</button>}
@@ -326,7 +358,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
         }
       }}
       onLeave={(text, at) => { keepPlace(store, current.id, at); setTexts(previous => ({ ...previous, [current.id]: text })); saver.leave(current.id, text); }} />}
-    {currentProject && <ThreadPage key={current.id} client={client} project={currentProject} assistantName={assistantName} active={active} onDesk={onOpenDesk && (() => onOpenDesk(currentProject.slug))} onChange={() => { void retry(); onChange(); }} />}
+    {currentProject && <ThreadPage key={current.id} client={client} project={currentProject} assistantName={assistantName} active={active} onDesk={onOpenDesk && (() => { onOpenDesk(currentProject.slug); })} onChange={() => { void retry(); onChange(); }} />}
     {inbox.length > 0 && <section aria-label={t("everything.inbox")}>
       <h3>{t("everything.inbox")}</h3>
       <p className="faint">{t("everything.inboxHint")}</p>
@@ -357,9 +389,10 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     {current.id !== root.id && !isArea(current.id) && !currentProject && <button type="button" className="btn quiet" disabled={busy} onClick={() => { void change(day, { op: current.done ? "outline-reopen" : "outline-complete", revision: day.revision, id: current.id, confirm: true }); }}>{t(current.done ? "everything.reopen" : "everything.done")}</button>}
   </div>;
   return <section className="everything" aria-label={t("everything.label")} aria-busy={busy}>
+    {controls}
     {error && <div role="alert"><p>{error}</p><button type="button" className="btn" disabled={busy} onClick={() => { void retry(); }}>{t("everything.reload")}</button></div>}
     {parents.reduceRight<ReactNode>((inner, parent) => <div className="anc" key={parent.id}>
-      <button type="button" className="anch" data-zone={drop?.id === parent.id ? drop.zone : undefined} onClick={() => openRow(parent.id)} onDragOver={event => dropOn(event, parent, true)} onDrop={event => dropOn(event, parent, true, true)}>‹ {parent.title}</button>
+      <button type="button" className="anch" data-zone={drop?.id === parent.id ? drop.zone : undefined} onClick={() => { openRow(parent.id, listing); }} onDragOver={event => { dropOn(event, parent, true); }} onDrop={event => { dropOn(event, parent, true, true); }}>‹ {parent.title}</button>
       {inner}
     </div>, body)}
   </section>;

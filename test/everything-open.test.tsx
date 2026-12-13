@@ -33,7 +33,7 @@ test("open tasks reach nested leaves by ID, preserve the tree and reflect comple
   expect(ids()).toEqual(["due", "plain", "late", "room", "list", "tables", "keys"]);
   expect(container.querySelector('[data-open-task="late"]')?.textContent).toContain("was due last Wed");
   expect(container.querySelector('[data-open-task="room"]')?.textContent).toContain("Club › Committee");
-  const task = day.outline.children[2]!.children[0]!.children[0]!;
+  const task = day.outline.children[2].children[0].children[0];
   task.done = true;
   await click(container, "Reload");
   expect(ids()).not.toContain("room");
@@ -56,5 +56,22 @@ test("failed reads cannot claim an empty or current list, and Studio containers 
   expect(container.textContent).toContain("No open tasks");
   fail(true);
   await click(container, "Reload");
+  expect(container.textContent).not.toContain("No open tasks");
+}));
+
+test("a regressed revision and an unavailable Studio cannot become an empty list", async () => surface(async (container, day) => {
+  await click(container, "Open tasks");
+  day.revision--;
+  day.outline.children = [];
+  await click(container, "Reload");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("out of date");
+  expect(container.querySelectorAll("[data-open-task]")).toHaveLength(7);
+  day.revision += 2;
+  day.studioStatus = "unavailable";
+  day.studioTasks = [{ id: "unknown", slug: "unknown" }];
+  day.outline.children = [row("area:a", { children: [row("unknown")] })];
+  await click(container, "Reload");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Studio is unavailable");
+  expect(container.querySelectorAll("[data-open-task]")).toHaveLength(0);
   expect(container.textContent).not.toContain("No open tasks");
 }));
