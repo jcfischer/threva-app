@@ -49,3 +49,9 @@ describe("rolling Week", () => {
     }
   });
 });
+
+test("open repeating work keeps its start even when due outside the week", () => {
+  const outline = outlineFixture();
+  outline.outline.children.push(row("next", { startDate: DATE, dueDate: "2026-11-23", repeat: { unit: "week", interval: 1 } }));
+  expect(weekColumns(null, outline, DATE, en)[0].rows.find(entry => entry.row.id === "next")?.margin).toBe("starts today · every week");
+});
