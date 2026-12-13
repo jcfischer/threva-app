@@ -145,9 +145,9 @@ export function StrategyPanel({ id, strategy, interaction, tools, children }: {
       {unavailable && <span>{t("wall.strategy.unavailable")}</span>}
       {readings && readings !== "ready" && <span>{t(readings === "partial" ? "wall.strategy.partial" : "wall.strategy.missing")}</span>}
     </div>
-    {strategy && <div className="strategy-list" tabIndex={0} role="region" aria-label={title}>
-      {id === "exceptions" ? <Exceptions strategy={strategy} /> : <Records id={id} strategy={strategy} interaction={interaction} />}
+    {(strategy ?? (id === "projects" && children)) && <div className="strategy-list" tabIndex={0} role="region" aria-label={title}>
       {children}
+      {strategy && (id === "exceptions" ? <Exceptions strategy={strategy} /> : <Records id={id} strategy={strategy} interaction={interaction} />)}
     </div>}
   </section>;
 }

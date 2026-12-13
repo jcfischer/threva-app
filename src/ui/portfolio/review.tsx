@@ -1,3 +1,4 @@
+import { Sharing } from "./release";
 import { useState } from "react";
 import type { Discovery, DiscoveryAction } from "@desk/discovery";
 import type { HierarchyData } from "@desk/portfolio";
@@ -76,6 +77,12 @@ function Sources({ discovery, project, review }: Pick<Props, "discovery"> & { pr
 function Decision({ pending: action, discovery }: { pending: DiscoveryAction; discovery: Discovery }) {
   const { t, locale } = useI18n();
   switch (action.kind) {
+    case "release": return <div>
+      <h4>{t(action.fields.length ? "release.sharing" : "release.revoke")} · {action.project} → {t(`release.${action.audience}`)}</h4>
+      <p>{action.fields.map(key => t(`release.${key}`)).join(" · ")}</p>
+      {!!action.work.length && <p>{t("release.work")} · {action.work.join(", ")}</p>}
+      <small>{t("release.notice")}</small>
+    </div>;
     case "refresh": return <p>{t(action.more ? "discovery.more" : "discovery.refresh")} · {action.repositories.join(", ")} {action.desk && t("discovery.desk")}</p>;
     case "review": {
       const item = discovery.inbox.find(s => s.id === action.id);
@@ -99,9 +106,11 @@ function Decision({ pending: action, discovery }: { pending: DiscoveryAction; di
 
 export function WorkReview({ portfolio, discovery, days, change, submit }: Props) {
   const { t, locale } = useI18n();
+  const [audience, choose] = useState<NonNullable<Discovery["releases"]>[number]["audience"]>("personal");
   const [chosen, select] = useState("");
   const [action, review] = useState<DiscoveryAction>();
-  const project = portfolio.projects.find(p => p.id === chosen)?.id ?? portfolio.projects.at(0)?.id ?? "";
+  const target = portfolio.projects.find(p => p.id === chosen) ?? portfolio.projects.at(0);
+  const project = target?.id ?? "";
   if (action) return <section className="project-preview">
     <h3>{t("discovery.pending")}</h3>
     <Decision pending={action} discovery={discovery} />
@@ -133,6 +142,8 @@ export function WorkReview({ portfolio, discovery, days, change, submit }: Props
         </details>
       </div>
       <div>
+        {discovery.releases && target && <Sharing key={project} audience={audience} choose={choose}
+          target={target} releases={discovery.releases} work={portfolio.work} review={review} />}
         {portfolio.health && project && <Health project={project} health={portfolio.health} days={days} change={change} review={review} />}
         <details><summary>{t("discovery.override")} · {portfolio.work?.length ?? t("discovery.unknown")}</summary>
           {!portfolio.work?.length && <p>{t(portfolio.work ? "discovery.none" : "portfolio.unavailable")}</p>}

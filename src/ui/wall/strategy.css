@@ -56,3 +56,10 @@
 .portfolio-body>.strategy-list:only-child{grid-column:1/-1}
 .portfolio-body>.strategy-list>*+*{margin-block-start:16px}
 .portfolio-body .strategy-exceptions{margin-top:8px}
+
+.released-projects, .released-projects ul { list-style:none; padding:0; margin:0; overflow-wrap:anywhere; }
+.released-projects ul { border-inline-start:1px solid currentColor; margin-inline-start:.4em; padding-inline-start:.7em; }
+.released-projects li { padding-block:.45em; }
+.released-projects button { text-align:start; white-space:normal; }
+.released-readings { display:grid; gap:.24em; margin-block:.25em; font-size:.88em; }
+.released-readings summary { cursor:pointer; }
