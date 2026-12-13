@@ -83,6 +83,7 @@ export const de: Messages = {
   "release.minutes": "Minuten",
   "release.show": "Projektdetails",
   "release.private": "Keine Felder freigegeben",
+  "release.archived": "Archivierte Projekte können nicht freigegeben werden. Bestehende Freigaben kannst du weiterhin widerrufen.",
   "release.required": "Wähle Fortschritt für Verlauf oder Status. Wähle Fortschritt oder Aufmerksamkeit für Arbeiten.",
   "hierarchy.hierarchy": "Projektbaum",
   "hierarchy.upgrade": "Projektdatei auf Version 2 aktualisieren. Ältere Soma-Versionen können sie danach nicht mehr lesen.",

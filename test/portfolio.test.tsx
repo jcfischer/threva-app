@@ -581,6 +581,35 @@ test("discovery requires an editor and validates nested signals and the returned
   expect(await browser.discover({ kind: "refresh", repositories: [], desk: true }, "a".repeat(64), 1, newRequestId())).toBe(0);
 });
 
+test("Wall sharing keeps unsupported field combinations out of the approval preview", async () => {
+  const sample = reviewCatalog();
+  sample.portfolio!.discovery!.releases = [];
+  const browser = portfolioClient(async () => Response.json(sample));
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  const form = field("title").form!;
+  field("title").checked = true;
+  field("trend").checked = true;
+  await act(async () => { form.requestSubmit(); });
+  expect(form.querySelector('[role="alert"]')?.textContent).toContain("Select progress");
+  expect(dom.container.querySelector(".project-preview")).toBeNull();
+  field("progress").checked = true;
+  await act(async () => { form.requestSubmit(); });
+  expect(dom.container.querySelector(".project-preview")?.textContent).toContain("Progress trends");
+});
+
+test("an archived project can revoke a release without submitting new permissions", async () => {
+  const sample = reviewCatalog();
+  sample.portfolio!.projects[0].lifecycle = "archived";
+  sample.portfolio!.discovery!.releases = [{ project: "P1", audience: "personal", fields: ["title"], work: [] }];
+  const browser = portfolioClient(async () => Response.json(sample));
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  expect(dom.container.querySelector('input[name="title"]')).toBeNull();
+  await click("Revoke this release");
+  expect(dom.container.querySelector(".project-preview")?.textContent).toContain("P1 → Personal");
+});
+
 test("Wall sharing starts private, requires review and revokes only the selected audience", async () => {
   const sample = reviewCatalog();
   const hierarchy = sample.portfolio!;

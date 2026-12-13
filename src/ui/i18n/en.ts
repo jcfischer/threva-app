@@ -81,6 +81,7 @@ export const en = {
   "release.minutes": "minutes",
   "release.show": "Project details",
   "release.private": "No fields released",
+  "release.archived": "Archived projects cannot be shared. You can still revoke existing releases.",
   "release.required": "Select progress to include trends or health. Select progress or attention to include work.",
   "hierarchy.hierarchy": "Project tree",
   "hierarchy.upgrade": "Upgrade this project file to version 2. Older Soma readers will lose access.",
