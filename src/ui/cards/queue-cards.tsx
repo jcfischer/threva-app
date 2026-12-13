@@ -1,5 +1,5 @@
 import { safeHref } from "@desk/safe-link";
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { DeskDay, DeskItem, TodayTask } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
@@ -14,6 +14,19 @@ const RANGER_ACTION_LABEL: Partial<Record<string, TextKey>> = {
   "ranger.retry": "card.agent.action.ranger.retry",
   "ranger.approve": "card.agent.action.ranger.approve",
 };
+
+const AgentReport = memo(function AgentReport({ detail, question, body }: Pick<DeskItem, "detail" | "question"> & { body: string }) {
+  const { t } = useI18n();
+  const report = [...new Set([detail.summary, question?.condition, question?.reason, ...detail.history ?? []])]
+    .filter(line => line && line !== body);
+  if (!report.length) return null;
+  return (
+    <details className="agent-report">
+      <summary>{t("card.agent.details")}</summary>
+      <ul>{report.map(line => <li key={line}>{line}</li>)}</ul>
+    </details>
+  );
+});
 
 export function AgentCard({ item }: { item: DeskItem }) {
   const i18n = useI18n();
@@ -32,7 +45,18 @@ export function AgentCard({ item }: { item: DeskItem }) {
   const sends = wired.flatMap((a) => { const label = RANGER_ACTION_LABEL[a.id]; return label && !a.url ? [{ ...a, label }] : []; });
   const [own, ...related] = item.detail.refs ?? [];
   const refs = [...new Set(related)].filter((r) => r && r !== own);
-  const body = item.kind === "agent-failed" && item.detail.summary ? item.detail.summary : (item.explanation?.sentence ?? item.question?.reason ?? item.why);
+  const blocked = item.kind === "agent-blocked" || item.kind === "agent-failed";
+  const escalation = item.kind === "escalation";
+  const guidance = blocked && item.suggestion ? item.whyContent?.reason : undefined;
+  const failure = item.kind === "agent-failed" && !item.suggestion && item.detail.summary ? item.detail.summary : undefined;
+  const body = guidance ?? failure ?? item.explanation?.sentence ?? item.question?.reason ?? item.why;
+  const effects = [
+    rules && !sent && t(escalation ? "card.agent.effect.record" : "card.agent.effect.resume"),
+    ...sends.map(a => t(a.id === "ranger.retry" ? "card.agent.effect.retry" : "card.agent.effect.approve")),
+    blocked && !rules && !sends.length && t("card.agent.effect.unavailable"),
+    plan && t("card.agent.effect.task"),
+    (links.length > 0 || opens.length > 0) && t("card.agent.effect.link"),
+  ].filter(Boolean);
   const send = async () => {
     const ruling = text.trim();
     const result = await act({ ruling: item.key, text: ruling }, (requestId) => client.queue.ruling(item.key, ruling, requestId));
@@ -42,6 +66,8 @@ export function AgentCard({ item }: { item: DeskItem }) {
     <Card eyebrow={t("card.agent.eyebrow")} pill={<span className="pill wait">{t("card.agent.waits")}</span>}>
       <span className="q"><Mentioned text={item.title} mentions={item.mentions} /></span>
       <span className="sub"><Mentioned text={body} mentions={item.mentions} /></span>
+      {blocked && item.suggestion && <span className="sub">{item.suggestion}</span>}
+      <AgentReport detail={item.detail} question={item.question} body={body} />
       {choices.length > 0 && !sent && (
         <div role="group" aria-label={t("card.agent.choices")}>
           {choices.map((c) => (
@@ -53,15 +79,16 @@ export function AgentCard({ item }: { item: DeskItem }) {
         </div>
       )}
       {rules && (sent ? (
-        <span className="faint">{t("card.agent.sent")}</span>
+        <span className="faint">{t(escalation ? "card.agent.recorded" : "card.agent.sent")}</span>
       ) : (
-        <textarea aria-label={t("card.agent.ruling")} placeholder={t("card.agent.ruling")} value={text} onChange={(e) => setText(e.target.value)} rows={3} />
+        <textarea aria-label={t(escalation ? "card.agent.answer" : "card.agent.ruling")} placeholder={t(escalation ? "card.agent.answer" : "card.agent.ruling")} value={text} onChange={(e) => setText(e.target.value)} rows={3} />
       ))}
+      {effects.length > 0 && <span className="faint">{effects.join(" ")}</span>}
       {(rules && !sent) || plan || sends.length > 0 || opens.length > 0 || links.length > 0 ? (
         <div className="row">
           {rules && !sent && (
             <button type="button" className="btn pri" disabled={busy || !text.trim()} onClick={send}>
-              {t("card.agent.action.ranger.rule")}
+              {t(escalation ? "card.agent.record" : "card.agent.action.ranger.rule")}
             </button>
           )}
           {sends.map((a) => (
