@@ -81,7 +81,7 @@ export const de: Messages = {
   "release.public": "Öffentlich",
   "release.office": "Büro",
   "release.minutes": "Minuten",
-  "release.show": "Projektdetails",
+  "release.unavailable": "Einige freigegebene Arbeiten sind nicht verfügbar. Lade die Ansicht neu, bevor du die Freigabe änderst, oder widerrufe sie.",
   "release.private": "Keine Felder freigegeben",
   "release.archived": "Archivierte Projekte können nicht freigegeben werden. Bestehende Freigaben kannst du weiterhin widerrufen.",
   "release.required": "Wähle Fortschritt für Verlauf oder Status. Wähle Fortschritt oder Aufmerksamkeit für Arbeiten.",

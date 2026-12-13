@@ -495,4 +495,8 @@ test("a display rejects dangling links, cycles and extra private fields", () => 
   expect(valid([{ ...row, parent: "P1" }])).toBe(false);
   expect(valid([{ ...row, costMinor: 77 }])).toBe(false);
   expect(valid([{ ...row, contributesTo: ["P2"] }])).toBe(false);
+  const progress = { total: 2, completed: 1, unknown: 0, progress: 0.5 };
+  const recent = { days: 7, delta: 0.5 };
+  expect(valid([{ ...row, progress, trends: [recent, { days: 30, delta: -0.5 }] }])).toBe(true);
+  expect(valid([{ ...row, progress, trends: [recent, { days: 7, delta: -0.5 }] }])).toBe(false);
 });

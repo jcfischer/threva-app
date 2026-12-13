@@ -20,18 +20,22 @@ export function wallProjects(value: unknown): value is Release {
   if (!release(value) || value.projects.length > 1024) return false;
   const byId = new Map(value.projects.map(row => [row.id, row]));
   if (byId.size !== value.projects.length) return false;
+  const validated = new Set<string>();
   for (const row of value.projects) {
     if (!unique(row.contributesTo) || row.contributesTo.some(id => id === row.id || !byId.has(id))) return false;
     if (row.progress && row.progress.unknown + row.progress.completed > row.progress.total) return false;
     if (!row.progress && (row.health || row.trends)) return false;
+    if (row.trends && new Set(row.trends.map(trend => trend.days)).size !== row.trends.length) return false;
+    if (validated.has(row.id)) continue;
     let current = row;
     const seen = new Set([row.id]);
-    while (current.parent !== null) {
+    while (current.parent !== null && !validated.has(current.parent)) {
       const parent = byId.get(current.parent);
       if (!parent || seen.has(parent.id)) return false;
       seen.add(parent.id);
       current = parent;
     }
+    for (const id of seen) validated.add(id);
   }
   return true;
 }

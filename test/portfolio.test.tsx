@@ -610,25 +610,45 @@ test("an archived project can revoke a release without submitting new permission
   expect(dom.container.querySelector(".project-preview")?.textContent).toContain("P1 → Personal");
 });
 
+test("missing released work blocks field changes while keeping revocation available", async () => {
+  const sample = reviewCatalog();
+  sample.portfolio!.discovery!.releases = [{ project: "P1", audience: "personal", fields: ["title", "progress"], work: ["old"] }];
+  const browser = portfolioClient(async () => Response.json(sample));
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  expect(dom.container.textContent).toContain("Some shared work is unavailable");
+  expect(dom.container.querySelector('input[name="title"]')).toBeNull();
+  await click("Revoke this release");
+  expect(dom.container.querySelector(".project-preview")?.textContent).toContain("P1 → Personal");
+});
+
 test("Wall sharing starts private, requires review and revokes only the selected audience", async () => {
   const sample = reviewCatalog();
   const hierarchy = sample.portfolio!;
   const discovery = hierarchy.discovery!;
-  discovery.releases = [{ project: "P1", audience: "office", fields: ["title"], work: [] }];
+  discovery.releases = [
+    { project: "P1", audience: "office", fields: ["title"], work: [] },
+    { project: "P1", audience: "public", fields: ["title"], work: [] },
+  ];
   const writes: unknown[] = [];
   const browser = portfolioClient(async (_path, init) => {
     expect(new Headers(init?.headers).get("X-Desk-Releases")).toBe("1");
     if (init?.method !== "POST") return Response.json(sample);
     if (typeof init.body !== "string") throw Error("Expected JSON");
     writes.push(JSON.parse(init.body));
-    return new Response(null, { status: 409 });
+    discovery.releases = discovery.releases?.filter(row => row.audience !== "office");
+    return Response.json({ discovery, work: null, receipt: { at: 1, replayed: false, requestId: new Headers(init.headers).get("X-Request-Id") } });
   });
   await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
   await click("Work review · 1");
   expect(dom.container.textContent).toContain("No fields released");
   expect(dom.container.querySelector<HTMLInputElement>('input[name="title"]')?.checked).toBe(false);
-  const target = dom.container.querySelector<HTMLSelectElement>(".work-review details select")!;
-  await act(async () => { target.value = "office"; target.dispatchEvent(new window.Event("change", { bubbles: true })); });
+  async function audience(value: string) {
+    const target = Array.from(dom.container.querySelectorAll("select")).find(select =>
+      select.labels[0]?.firstChild?.textContent?.trim() === "Audience")!;
+    await act(async () => { target.value = value; target.dispatchEvent(new window.Event("change", { bubbles: true })); });
+  }
+  await audience("office");
   await click("Revoke this release");
   await click("Cancel");
   expect(writes).toEqual([]);
@@ -636,4 +656,9 @@ test("Wall sharing starts private, requires review and revokes only the selected
   await click("Confirm changes");
   expect(writes).toEqual([{ approved: true, expectedVersion: discovery.version,
     action: { kind: "release", audience: "office", project: "P1", fields: [], work: [] } }]);
+  expect(dom.container.textContent).toContain("No fields released");
+  expect(dom.container.textContent).not.toContain("Revoke this release");
+  await audience("public");
+  expect(dom.container.textContent).toContain("Revoke this release");
+  expect(field("title").checked).toBeTrue();
 });

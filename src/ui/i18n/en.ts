@@ -79,7 +79,7 @@ export const en = {
   "release.public": "Public",
   "release.office": "Office",
   "release.minutes": "minutes",
-  "release.show": "Project details",
+  "release.unavailable": "Some shared work is unavailable. Reload before editing the release, or revoke it.",
   "release.private": "No fields released",
   "release.archived": "Archived projects cannot be shared. You can still revoke existing releases.",
   "release.required": "Select progress to include trends or health. Select progress or attention to include work.",

@@ -22,6 +22,9 @@ export function Sharing({ audience, choose, target, work, releases, review }: Pr
   const project = target.id;
   const current = releases.find(row => row.project === project && row.audience === audience);
   const candidates = work?.filter(row => row.projects.includes(project)) ?? [];
+  const allowed = new Set(current?.work);
+  const available = new Set(candidates.map(row => row.id));
+  const unavailable = current?.work.some(id => !available.has(id));
   return <details>
     <summary>{t("release.sharing")} · {project}</summary>
     <label>{t("release.audience")} <select value={audience} onChange={event => {
@@ -31,7 +34,8 @@ export function Sharing({ audience, choose, target, work, releases, review }: Pr
       {audiences.map(key => <option key={key} value={key}>{t(`release.${key}`)}</option>)}
     </select></label>
     <p>{current ? current.fields.map(key => t(`release.${key}`)).join(" · ") : t("release.private")}</p>
-    {target.lifecycle === "archived" ? <p>{t("release.archived")}</p> : <form key={audience} className="project-fields" onChange={() => { warn(false); }} onSubmit={event => {
+    {target.lifecycle === "archived" ? <p>{t("release.archived")}</p>
+      : unavailable ? <p>{t("release.unavailable")}</p> : <form key={audience} className="project-fields" onChange={() => { warn(false); }} onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       const items = candidates.filter(row => data.has("item-" + row.id)).map(row => row.id);
@@ -48,7 +52,7 @@ export function Sharing({ audience, choose, target, work, releases, review }: Pr
       <small role={invalid ? "alert" : undefined}>{t("release.required")}</small>
       {!!candidates.length && <fieldset><legend>{t("release.work")}</legend>
         {candidates.map(row => <label key={row.id}>
-          <input type="checkbox" name={"item-" + row.id} defaultChecked={current?.work.includes(row.id)} /> {row.title} · {row.id}
+          <input type="checkbox" name={"item-" + row.id} defaultChecked={allowed.has(row.id)} /> {row.title} · {row.id}
         </label>)}
       </fieldset>}
       <button className="btn">{t("hierarchy.review")}</button>

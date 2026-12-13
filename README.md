@@ -83,7 +83,7 @@ Use **Evidence and thresholds** to record the values behind each signal. Missing
 
 In **Day → Portfolio → Work review**, select a project and expand **Wall sharing**. Choose Personal, Office or Public. Each audience starts with no fields released. Include the project title, choose which figures to show and select the individual work items allowed in totals. Progress is required for trends or health. Review the proposed release and confirm it.
 
-On that audience’s Wall, open **Project details** in Projects. A parent’s restrictions can limit what appears. To withdraw a release, return to the same project and audience in Day, select **Revoke this release**, review and confirm. Connected Walls refresh automatically.
+On that audience’s Wall, choose a layout that includes **Projects**, such as **Overview**. The default Personal layout hides that panel. Select a parent project to collapse or expand its branch. Open **Progress trends** to compare the available periods. A parent’s restrictions can limit what appears. To withdraw a release, return to the same project and audience in Day, select **Revoke this release**, review and confirm. Connected Walls refresh automatically.
 
 ### Check a review schedule in Day
 
