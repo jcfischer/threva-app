@@ -4,7 +4,7 @@ This is the conversation evidence for [Threva #361](https://github.com/jcfischer
 
 ## Observed in Chromium
 
-On 13 December 2026, the built Threva UI and the installed Mission Control dashboard from Cortex v6.62.1 read the same synthetic local conversation. Its history contains a question and answer about a workshop. The detail grants access to one source and withholds another. The fixture advertises Balance task creation and two draft connections. The priorities below are suggestions for review.
+On 13 December 2026, the built Threva UI and the installed Mission Control dashboard from Cortex v6.62.1 and v6.62.2 read the same synthetic local conversation. Its history contains a question and answer about a workshop. The detail grants access to one source and withholds another. The fixture advertises Balance task creation and two draft connections. The priorities below are suggestions for review.
 
 | Task | Threva | Mission Control, bundled Desk | Evidence and next priority |
 | --- | --- | --- | --- |
