@@ -7,7 +7,7 @@ import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { isMailItem, type Entry } from "../queue/order";
-import { mailProblems } from "./mail-health";
+import { mailHealth } from "./mail-health";
 import { formatLength } from "./timeline-view";
 
 const LINE = { gridTemplateColumns: "minmax(0,1fr)" } as const;
@@ -16,8 +16,9 @@ function InboxLine({ view, queue, onPull }: { view: DeskView; queue: readonly En
   const { t, tn } = useI18n();
   const mails = view.items.filter(isMailItem).length;
   const groups = (view.mailSweeps?.length ?? 0) + (view.mailDigests?.length ?? 0);
-  const incomplete = mailProblems(view).length > 0;
+  const { problems, unknown } = mailHealth(view);
   const counts = mails || groups ? `${tn("footer.inbox.mails", mails)} · ${tn("footer.inbox.groups", groups)}` : null;
+  const status = problems.length ? t("footer.inbox.incomplete") : unknown ? t("footer.inbox.unknown") : null;
   const card = inboxCard(queue);
   const pull = card && onPull ? () => onPull(card.k) : undefined;
   const Line = pull ? "button" : "div";
@@ -25,7 +26,7 @@ function InboxLine({ view, queue, onPull }: { view: DeskView; queue: readonly En
     <Line type={pull ? "button" : undefined} onClick={pull} className="slot" style={LINE}>
       <span>
         <b>{t("footer.inbox")}</b>{" "}
-        <span className="faint">{incomplete ? [t("footer.inbox.incomplete"), counts].filter(Boolean).join(" · ") : counts ?? t("footer.inbox.clear")}</span>
+        <span className="faint">{[status, counts].filter(Boolean).join(" · ") || t("footer.inbox.clear")}</span>
       </span>
     </Line>
   );

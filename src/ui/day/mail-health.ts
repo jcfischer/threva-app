@@ -1,19 +1,17 @@
 import type { DeskView } from "@desk/types";
 import { isMailItem } from "../queue/order";
 
-export function mailProblems(view: DeskView) {
-  const failed = new Set(view.mailRound?.unavailable.mail);
-  const mail = view.items.filter(isMailItem);
-  const known = new Set(mail.map(item => item.source));
-  for (const source of view.sources ?? []) {
-    if (!source.ok && (known.has(source.id) || source.id === "mail" || source.id.startsWith("mail-") || source.id.endsWith("-mail"))) {
-      failed.add(source.id);
-    }
-  }
+export function mailHealth(view: DeskView) {
+  const failed = new Set(view.sources?.filter(source => !source.ok).map(source => source.id));
+  const unavailable = new Set(view.mailRound?.unavailable.mail);
   const saved = new Set<string>();
-  for (const item of mail) {
+  for (const item of view.items) {
+    if (!isMailItem(item)) continue;
     if (item.freshness === "stale") saved.add(item.source);
-    if (item.freshness === "unavailable" || item.freshness === "stale") failed.add(item.source);
+    if (failed.has(item.source) || item.freshness === "unavailable" || item.freshness === "stale") unavailable.add(item.source);
   }
-  return [...failed].map(source => ({ source, cached: saved.has(source) }));
+  return {
+    problems: [...unavailable].map(source => ({ source, cached: saved.has(source) })),
+    unknown: !view.mailRound && failed.size > 0 && unavailable.size === 0,
+  };
 }

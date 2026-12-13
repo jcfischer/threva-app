@@ -10,7 +10,7 @@ import { MailCard, ReceiptLine, RuleOfferCard, SweepCard, UndoLine, WaitingCard 
 import { RoundCard, RoundLines, roundTime } from "../cards/round-card";
 import { AfterMeetingCard, MeetingSoonCard } from "../cards/meeting-cards";
 import { AgentCard, CloseDayCard, DayUndoLine, ItemCard, ProposalCard, TaskCard } from "../cards/queue-cards";
-import { mailProblems } from "../day/mail-health";
+import { mailHealth } from "../day/mail-health";
 import { StudioCard } from "../studio/card";
 import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
@@ -163,7 +163,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   }
   const { why, then } = around(queue);
   const waiting = nextRound(state.view);
-  const problems = mailProblems(state.view);
+  const { problems, unknown } = mailHealth(state.view);
   return (
     <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ text: t("card.task.added", { title }) }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
       <section className="cards" aria-label={t("queue.label")}>
@@ -172,6 +172,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
             {state.error.message ?? t("error.network")}
           </p>
         )}
+        {unknown && <p className="mail-warning" role="status">{t("queue.sourcesUnknown")}</p>}
         {problems.length > 0 && (
           <p className="mail-warning" role="status">
             {problems.map(({ source, cached }) => t(cached ? "mail.cached" : "mail.unavailable", { source })).join(" ")}{" "}
@@ -229,7 +230,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
             </div>
             {then && <ThenLineView then={then} onPull={(k) => setSession(pin(session, k))} />}
           </>
-        ) : problems.length === 0 && (
+        ) : !unknown && problems.length === 0 && (
           <p className="sub">{t("queue.empty")}</p>
         )}
       </section>

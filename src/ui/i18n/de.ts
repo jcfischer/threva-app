@@ -1108,6 +1108,8 @@ export const de: Messages = {
   "footer.inbox": "Posteingang",
   "footer.inbox.mails": { one: "{count} offene Mail", other: "{count} offene Mails" },
   "footer.inbox.groups": { one: "{count} Gruppe zum Weglegen", other: "{count} Gruppen zum Weglegen" },
+  "queue.sourcesUnknown": "Einige Quellen konnten nicht aktualisiert werden. Prüfe sie direkt, während der Abruf erneut versucht wird.",
+  "footer.inbox.unknown": "Status unbekannt",
   "mail.unavailable": "{source} konnte nicht aktualisiert werden.",
   "mail.cached": "{source} konnte nicht aktualisiert werden. Du siehst gespeicherte Mails.",
   "mail.check": "Prüfe deinen Posteingang direkt, während der Abruf erneut versucht wird.",

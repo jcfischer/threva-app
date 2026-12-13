@@ -66,6 +66,7 @@ try {
     await refresh(snapshot([good(home), bad(office)], [fresh, cached]), "Current letter");
     assert.match(await notice.innerText(), /office-mail.*Showing saved mail/);
     assert.doesNotMatch(await notice.innerText(), /mail-home|letter/);
+    await page.getByText("Incomplete · 2 open mails · 0 groups to let go").waitFor();
     assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
     await refresh(snapshot(failed, [cached]), "Saved copy · office-mail");
     assert.equal(await clear.count(), 0);
@@ -73,9 +74,17 @@ try {
     assert.equal(await notice.count(), 0);
     await refresh(snapshot(healthy, [fresh]), "Current letter");
     assert.equal(await notice.count(), 0);
+    await refresh(view({ sources: [bad(office)] }), "Status unknown");
+    assert.match(await notice.innerText(), /Some sources could not be refreshed/);
+    assert.equal(await clear.count(), 0);
+    const calendarOnly = snapshot([bad(office)]);
+    assert(calendarOnly.mailRound);
+    calendarOnly.mailRound.unavailable.mail = [];
+    await refresh(calendarOnly, "The inbox is clear.");
+    assert.equal(await notice.count(), 0);
     assert.equal(loads, 1);
     assert.deepEqual(errors, []);
-    console.log(`Day at ${width}px passed six mail states without a reload.`);
+    console.log(`Day at ${width}px passed eight mail states without a reload.`);
     await page.close();
   }
 } finally {

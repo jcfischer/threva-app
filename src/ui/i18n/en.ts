@@ -1106,6 +1106,8 @@ export const en = {
   "footer.inbox": "Inbox",
   "footer.inbox.mails": { one: "{count} open mail", other: "{count} open mails" },
   "footer.inbox.groups": { one: "{count} group to let go", other: "{count} groups to let go" },
+  "queue.sourcesUnknown": "Some sources could not be refreshed. Check them directly while Day retries.",
+  "footer.inbox.unknown": "Status unknown",
   "mail.unavailable": "Could not refresh {source}.",
   "mail.cached": "Could not refresh {source}. Showing saved mail.",
   "mail.check": "Check your inbox directly while Day retries.",

@@ -75,15 +75,41 @@ describe("Day inbox health", () => {
   const healthy = (id: string) => ({ id, ok: true });
   const current = item({ key: "mail:fresh", kind: "mail", source: "mail-home", title: "Current letter", freshness: "fresh" });
 
+  const round = (mail: string[], calendar: string[] = []) => ({
+    id: null, revision: 0, due: false, waiting: 0, groups: [], mails: [],
+    nextScheduledAt: "2026-11-13T12:30:00Z", unavailable: { mail, calendar },
+  });
+
+  test("calendar-only failures never imply an inbox outage, regardless of the source name", () => {
+    for (const id of ["mail", "office-mail", "mail-home"]) {
+      const html = render(view({ sources: [failed(id)], mailRound: round([], [id]) }));
+      expect(html).toContain("The inbox is clear.");
+      expect(html).not.toContain("Check your inbox directly");
+      expect(html).not.toContain("Could not refresh");
+    }
+  });
+
+  test("without a round or mail cards, an unidentified outage leaves status unknown", () => {
+    for (const id of ["reader", "mail-home", "office-mail"]) {
+      const html = render(view({ sources: [failed(id)] }));
+      expect(html).toContain("Some sources could not be refreshed.");
+      expect(html).toContain("Status unknown");
+      expect(html).not.toContain("The inbox is clear.");
+      expect(html).not.toContain("Nothing needs you right now.");
+      expect(html).not.toContain("Check your inbox directly");
+      expect(html).not.toContain("private-stderr");
+    }
+  });
+
   test("an unavailable inbox never looks clear and recovery restores a true empty state", () => {
-    const html = render(view({ sources: [failed("mail-home"), failed("office-mail")] }));
+    const html = render(view({ sources: [failed("mail-home"), failed("office-mail")], mailRound: round(["mail-home", "office-mail"]) }));
     expect(html).not.toContain("The inbox is clear.");
     expect(html).not.toContain("Nothing needs you right now.");
     expect(html).toContain("Could not refresh mail-home");
     expect(html).toContain("Could not refresh office-mail");
     expect(html).toContain("Check your inbox directly");
     expect(html).not.toContain("private-stderr");
-    const recovered = render(view({ sources: [healthy("mail-home"), healthy("office-mail"), failed("ruling-explainer")] }));
+    const recovered = render(view({ sources: [healthy("mail-home"), healthy("office-mail"), failed("ruling-explainer")], mailRound: round([]) }));
     expect(recovered).toContain("The inbox is clear.");
     expect(recovered).not.toContain("Could not refresh");
   });
@@ -94,7 +120,7 @@ describe("Day inbox health", () => {
     expect(html).toContain("Current letter");
     expect(html).toContain("Could not refresh second");
     expect(html).toContain("Showing saved mail");
-    expect(html).toContain("Incomplete");
+    expect(html).toContain("Incomplete · 2 open mails · 0 groups to let go");
     expect(html).not.toContain("private-stderr");
     expect(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1]).not.toContain("Private letter");
   });
