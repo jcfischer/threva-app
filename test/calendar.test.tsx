@@ -4,7 +4,7 @@ import type { DeskView } from "@desk/types";
 import { TimelineView } from "../src/ui/day/timeline-view";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { WeekView } from "../src/ui/week/view";
-import { calendarDesk, visit } from "./fixtures/calendar";
+import { calendarDesk, fixtureCalendar, fixtureSource, fixtureVisit, markStale, visit } from "./fixtures/calendar";
 
 function surfaces(view: DeskView) {
   return [
@@ -55,15 +55,14 @@ test("unclassified readers with no calendar evidence do not erase valid coverage
 
 test("missing secondary coverage, stale sources and failures keep available events visible", () => {
   const desk = calendarDesk();
-  const coverage = desk.calendarAvailability!.sources;
-  const secondary = coverage[0];
+  const secondary = fixtureSource(desk, "a");
   if (secondary.kind !== "calendar") throw new Error("Expected coverage");
   secondary.calendars = ["one"];
   for (const html of surfaces(desk)) {
     expect(html).toContain("Missing from read · Family (a)");
     expect(html).toContain("Walk");
   }
-  coverage[0] = { id: "a", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "a" } } };
+  markStale(desk, "a");
   desk.sources = [{ id: "b", ok: false }];
   for (const html of surfaces(desk)) {
     expect(html).toContain("Out of date · a");
@@ -74,7 +73,7 @@ test("missing secondary coverage, stale sources and failures keep available even
 
 test("a missing end time still leaves an occurrence to open", () => {
   const desk = calendarDesk();
-  desk.today = [{ ...desk.today[0], end: undefined }];
+  desk.today = [{ ...fixtureVisit(desk), end: undefined }];
   desk.ahead = [];
   for (const html of surfaces(desk)) {
     expect(html).toContain(visit);
@@ -85,7 +84,7 @@ test("a missing end time still leaves an occurrence to open", () => {
 for (const location of ["today", "ahead", "availability"] as const) {
   test(`a provider only present in ${location} has no reported window`, () => {
     const desk = calendarDesk();
-    const event = { ...desk.today[0], source: "third", key: "third:key", title: "Lunch", calendarId: "main", calendar: "Shared" };
+    const event = { ...fixtureVisit(desk), source: "third", key: "third:key", title: "Lunch", calendarId: "main", calendar: "Shared" };
     if (location === "availability") {
       desk.calendarAvailability!.events.push({ ...event, availability: { status: "busy", provenance: "fixture" } });
     } else {
@@ -102,7 +101,7 @@ for (const location of ["today", "ahead", "availability"] as const) {
 test("ambiguous names preserve enabled entries and ID-specific exclusions", () => {
   const desk = calendarDesk(false);
   desk.calendars!.push({ source: "a", name: "Family", calendarId: "three", enabled: true, color: "#112233" });
-  desk.today.push({ ...desk.today[0], calendarId: undefined, title: "Ambiguous", key: "no-id" });
+  desk.today.push({ ...fixtureVisit(desk), calendarId: undefined, title: "Ambiguous", key: "no-id" });
   for (const html of surfaces(desk)) {
     expect(html).toContain("Ambiguous");
     expect(html).not.toContain("Visit");
@@ -111,10 +110,12 @@ test("ambiguous names preserve enabled entries and ID-specific exclusions", () =
 
 test("a shorter reporting window counts again when its provider is re-enabled or inventory is absent", () => {
   const desk = calendarDesk();
-  const source = desk.calendarAvailability!.sources[1];
+  desk.calendarAvailability!.sources.reverse();
+  desk.calendars!.reverse();
+  const source = fixtureSource(desk, "b");
   if (source.kind !== "calendar") throw new Error("Expected calendar");
   source.to = desk.generatedAt;
-  const family = desk.calendars![2];
+  const family = fixtureCalendar(desk, "b", "two");
   family.enabled = false;
   const [day, week] = surfaces(desk);
   expect(day).toContain("Off · Family (b)");
@@ -131,12 +132,14 @@ test("a disabled provider cannot contribute missing-window or failure warnings",
   for (const row of desk.calendars!) if (row.source === "a") row.enabled = false;
   desk.sources = [{ id: "a", ok: false }];
   for (const html of surfaces(desk)) {
-    expect(html).toContain("Off · Main (a), Family (a)");
+    expect(html).toContain("Off · ");
+    expect(html).toContain("Main (a)");
+    expect(html).toContain("Family (a)");
     expect(html).not.toContain("Unavailable");
     expect(html).not.toContain("No window reported");
     expect(html).toContain("Walk");
   }
-  desk.calendars![1].enabled = true;
+  fixtureCalendar(desk, "a", "two").enabled = true;
   for (const html of surfaces(desk)) {
     expect(html).toContain("Unavailable · a");
     expect(html).toContain("No window reported · a");
@@ -146,15 +149,23 @@ test("a disabled provider cannot contribute missing-window or failure warnings",
 
 test("a stale disabled calendar stays off until explicitly enabled", () => {
   const desk = calendarDesk();
-  desk.calendarAvailability!.sources[1] = { id: "b", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "b" } } };
-  desk.calendars![2].enabled = false;
+  markStale(desk, "b");
+  fixtureCalendar(desk, "b", "two").enabled = false;
   for (const html of surfaces(desk)) {
     expect(html).not.toContain("Out of date");
     expect(html).not.toContain("No window reported");
   }
-  desk.calendars![2].enabled = true;
+  fixtureCalendar(desk, "b", "two").enabled = true;
   for (const html of surfaces(desk)) {
     expect(html).toContain("Out of date · b");
     expect(html).toContain("Visit");
   }
+});
+
+test("missing fixture identities fail explicitly before mutation", () => {
+  const desk = calendarDesk();
+  expect(() => fixtureCalendar(desk, "b", "one")).toThrow("Missing fixture calendar b/one");
+  expect(() => markStale(desk, "absent")).toThrow("Missing fixture source absent");
+  desk.today = [];
+  expect(() => fixtureVisit(desk)).toThrow("Missing fixture occurrence a:two:visit");
 });

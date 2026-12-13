@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { POLL_MS } from "../src/ui/queue/use-desk";
-import { calendarDesk, sunday, visit } from "../test/fixtures/calendar";
+import { calendarDesk, fixtureCalendar, fixtureVisit, markStale, sunday, visit } from "../test/fixtures/calendar";
 import { served } from "../test/fixtures/desk";
 import { row } from "../test/fixtures/outline";
 
@@ -14,7 +14,7 @@ try {
     let desk = calendarDesk();
     assert(desk.calendarAvailability);
     desk.calendarAvailability.sources.push({ kind: "unknown", id: "other", reasonPhrase: { code: "calendar.capability-unknown", params: { source: "other" } } });
-    desk.today.push({ ...desk.today[0], source: "third", key: "third:one", title: "Lunch" });
+    desk.today.push({ ...fixtureVisit(desk), source: "third", key: "third:one", title: "Lunch" });
     await page.clock.install({ time: new Date(desk.generatedAt) });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -81,9 +81,8 @@ try {
     await day.getByText("Unavailable · a").waitFor();
     assert.match(await day.innerText(), /Visit/);
     desk = calendarDesk();
-    assert(desk.calendarAvailability && desk.calendars);
-    desk.calendarAvailability.sources[1] = { id: "b", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "b" } } };
-    const family = desk.calendars[2];
+    markStale(desk, "b");
+    const family = fixtureCalendar(desk, "b", "two");
     family.enabled = false;
     await page.clock.fastForward(POLL_MS + 100);
     await day.getByText("Off · Family (b)").waitFor();

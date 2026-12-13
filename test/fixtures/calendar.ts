@@ -25,3 +25,28 @@ export function calendarDesk(enabled = true, disconnected = false): DeskView {
     ahead: [secondary, { ...secondary, key: "a:two:moved", title: "Moved", at: moved, end: moved + 900000 }],
   });
 }
+
+export function fixtureCalendar(desk: DeskView, source: string, calendarId: string) {
+  const row = desk.calendars?.find(candidate => candidate.source === source && candidate.calendarId === calendarId);
+  if (!row) throw new Error(`Missing fixture calendar ${source}/${calendarId}`);
+  return row;
+}
+
+export function fixtureSource(desk: DeskView, id: string) {
+  const source = desk.calendarAvailability?.sources.find(candidate => candidate.id === id);
+  if (!source) throw new Error(`Missing fixture source ${id}`);
+  return source;
+}
+
+export function markStale(desk: DeskView, id: string) {
+  const sources = desk.calendarAvailability?.sources;
+  if (!sources) throw new Error(`Missing fixture source ${id}`);
+  const index = sources.indexOf(fixtureSource(desk, id));
+  sources[index] = { id, kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: id } } };
+}
+
+export function fixtureVisit(desk: DeskView) {
+  const event = desk.today.find(candidate => candidate.key === "a:two:visit");
+  if (!event) throw new Error("Missing fixture occurrence a:two:visit");
+  return event;
+}
