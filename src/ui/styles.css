@@ -64,6 +64,7 @@ input[type=text],input[type=date],textarea{font:inherit;color:var(--fg);backgrou
 textarea{min-height:74px;resize:vertical}
 label{font-size:13px;font-weight:600;color:var(--dim);display:flex;flex-direction:column;gap:5px}
 .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px;background:var(--panel);text-align:left;width:100%}
+.agent-report{overflow-wrap:anywhere}
 button.card:hover{border-color:var(--faint)}
 .card .q{font-weight:600;font-size:15.5px}
 .card .sub{color:var(--dim);font-size:14px}

@@ -94,7 +94,7 @@ describe("the agent card", () => {
     expect(container.textContent).toContain(blockers.setup.suggestion!);
     expect(container.textContent).toContain("A task is a reminder. It does not restart work.");
     expect(container.textContent).toContain("Opening a link does not send the worker instructions.");
-    expect(container.textContent).toContain("No direct worker action is available on this card.");
+    expect(container.textContent).toContain("The source offers no direct worker action for this blocker.");
     expect(container.querySelector("details")?.textContent).toContain(blockers.setup.detail.summary);
     expect(buttons()).toEqual(["Make it a task"]);
     expect(client.calls).toHaveLength(0);
@@ -107,16 +107,23 @@ describe("the agent card", () => {
     expect(container.querySelector("details")?.textContent).toContain("Provision a worktree");
     expect(container.querySelector("details")?.textContent).toContain("Cannot find checkout.");
     expect(container.querySelector("textarea")).not.toBeNull();
-    expect(container.textContent).toContain("Sending your decision requests a resume.");
+    expect(container.textContent).toContain("Sending your decision asks the worker to resume.");
     expect(client.calls).toHaveLength(0);
   });
 
   test("an actionable decision shows the question and describes what the ruling does", async () => {
     await render(blockers.decision);
-    expect(container.textContent).toContain("CSV or JSON?");
-    expect(container.textContent).toContain("Sending your decision requests a resume.");
+    expect(container.querySelector(".sub")?.textContent).toContain("CSV or JSON?");
+    expect(container.textContent).toContain("Sending your decision asks the worker to resume.");
     await render(blockers.setup, "de");
     expect(container.textContent).toContain("Technische Details");
+  });
+
+  test("an escalation records a decision without requesting a resume", async () => {
+    await render(escalation({ actions: [action("ranger.rule", "primary", true)] }));
+    expect(buttons()).toEqual(["Record decision"]);
+    expect(container.textContent).toContain("Recording your decision does not restart work.");
+    expect(container.textContent).not.toContain("asks the worker to resume");
   });
 
   test("a ruling refused by Cortex shows its message and keeps the text", async () => {
