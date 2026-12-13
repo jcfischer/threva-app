@@ -37,7 +37,7 @@ function consistent(data: Snapshot, write?: Write) {
   const { action } = write.input;
   if (action.kind === "add") return action.outcomes.every(row => {
     const saved = byId.get(row.id);
-    return saved && saved.goal === row.goal && saved.title === row.title &&
+    return saved?.goal === row.goal && saved.title === row.title &&
       saved.trial === row.trial && saved.criterion === row.criterion;
   });
   const saved = data.reviews.at(0);

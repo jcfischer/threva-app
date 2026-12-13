@@ -17,12 +17,14 @@ export function useTrialDrafts() {
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   return {
     get: (id: string) => drafts.get(id),
-    change: (id: string, fields?: Draft) => setDrafts(previous => {
-      const next = new Map(previous);
-      if (fields) next.set(id, { ...previous.get(id), ...fields });
-      else next.delete(id);
-      return next;
-    }),
+    change: (id: string, fields?: Draft) => {
+      setDrafts(previous => {
+        const next = new Map(previous);
+        if (fields) next.set(id, { ...previous.get(id), ...fields });
+        else next.delete(id);
+        return next;
+      });
+    },
     clear: () => { setDrafts(new Map()); },
   };
 }
@@ -54,7 +56,7 @@ export function TrialNow({ items, queue, openDay }: Pick<Props, "items" | "queue
     const title = item?.title ?? (!entry || entry.type === "close" ? t("card.day.close")
       : entry.type === "round" ? tn("queue.then.round", entry.round.mails.length) : entryTitle(entry));
     return <li key={key}>
-      <div><strong>{title}</strong><p>{why ? whyText(why, t) : item?.why ? item.why : t("trial.noReason")}</p></div>
+      <div><strong>{title}</strong><p>{why ? whyText(why, t) : item?.why.trim() ? item.why : t("trial.noReason")}</p></div>
       {entry ? <button type="button" className="btn" onClick={() => { openDay(entry.k); }}>{t("trial.open")}</button>
         : <small>{t("trial.outside")}</small>}
     </li>;
@@ -75,7 +77,7 @@ function AddOutcome({ submit, cancel }: { submit: Submit; cancel: () => void }) 
     let live = true;
     void catalog.read().then(result => {
       if (live) setGoals(result.ok && result.data.coverage.goals === "ready"
-        ? result.data.records.filter(row => row.kind === "goal" && row.source === "soma") : null);
+        ? result.data.records.filter(row => row.kind === "goal") : null);
     });
     return () => { live = false; };
   }, []);
