@@ -479,7 +479,12 @@ function reviewCatalog(): Catalog {
   } };
 }
 
-test("review explains empty, duplicate or excessive source selections before requesting approval", async () => {
+const repository = "github:github.com/example/repo";
+test.each([
+  ["empty", ""],
+  ["duplicate", repository + "\n" + repository],
+  ["excessive", [1, 2, 3, 4, 5].map(id => repository + String(id)).join("\n")],
+])("review explains %s source selections before requesting approval", async (_, entries) => {
   let writes = 0;
   const browser = portfolioClient(async (_, init) => {
     if (init?.method === "POST") writes++;
@@ -488,13 +493,10 @@ test("review explains empty, duplicate or excessive source selections before req
   await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
   await click("Work review · 1");
   const repos = dom.container.querySelector<HTMLTextAreaElement>('textarea[name="repositories"]')!;
-  const repo = "github:github.com/example/repo";
-  for (const entries of ["", repo + "\n" + repo, [1, 2, 3, 4, 5].map(id => repo + String(id)).join("\n")]) {
-    repos.value = entries;
-    await click("Refresh selected sources");
-    expect(dom.container.textContent).toContain("Choose Balance tasks or enter up to four different repositories.");
-    expect(dom.container.textContent).not.toContain("Confirm changes");
-  }
+  repos.value = entries;
+  await click("Refresh selected sources");
+  expect(dom.container.textContent).toContain("Choose Balance tasks or enter up to four different repositories.");
+  expect(dom.container.textContent).not.toContain("Confirm changes");
   repos.value = "";
   field("desk").checked = true;
   await click("Refresh selected sources");
