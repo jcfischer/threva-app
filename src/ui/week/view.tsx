@@ -1,6 +1,3 @@
-import { useEffect, useState } from "react";
-import type { DeskClient } from "@desk/client";
-import type { MyDayOutline } from "@desk/types";
 import type { DeskState } from "../queue/use-desk";
 import { useI18n } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
@@ -23,27 +20,15 @@ export function WeekGrid({ columns, timeZone, onOpenRow }: { columns: readonly W
   </div></div><p className="faint">{t("week.hint")}</p></>;
 }
 
-export function WeekView({ client, state, onOpenRow }: { client: DeskClient; state: DeskState; onOpenRow: (id: string) => void }) {
+export function WeekView({ state, onOpenRow }: { state: DeskState; onOpenRow: (id: string) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const [outline, setOutline] = useState<MyDayOutline | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let live = true;
-    void client.myDay().then(result => {
-      if (!live) return;
-      setLoading(false);
-      setFailed(!result.ok);
-      if (result.ok) setOutline(result.data);
-    });
-    return () => { live = false; };
-  }, [client]);
+  const { outline } = state;
   const today = outline?.date ?? state.view?.myDay?.date ?? dateInZone(state.view?.generatedAt ?? Date.now(), state.view?.timeZone);
   return <section aria-label={t("week.label")}>
-    {loading && <p role="status">{t("week.loading")}</p>}
+    {outline === undefined && !state.error && <p role="status">{t("week.loading")}</p>}
     {state.error && <p role="alert">{t("week.deskFailed")}</p>}
-    {failed && <p role="alert">{t("week.outlineFailed")}</p>}
-    <WeekGrid columns={weekColumns(state.view, outline, today, i18n)} timeZone={state.view?.timeZone} onOpenRow={onOpenRow} />
+    {outline === null && <p role="alert">{t("week.outlineFailed")}</p>}
+    <WeekGrid columns={weekColumns(state.view, outline ?? null, today, i18n)} timeZone={state.view?.timeZone} onOpenRow={onOpenRow} />
   </section>;
 }
