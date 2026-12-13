@@ -61,7 +61,7 @@ export function EntryCard({ entry, onDismissMeeting, dismissBusy, onOpenDesk, no
   }
 }
 
-function whyText(why: WhyNow, t: I18n["t"]): string {
+export function whyText(why: WhyNow, t: I18n["t"]): string {
   switch (why.kind) {
     case "interrupt": {
       const reasonKey = interruptionReasonMessage(why.reason.code);

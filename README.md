@@ -63,6 +63,14 @@ To prove a UI change in a real browser, start a second stack with its own `THREV
 
 The sample budget topic includes a relation note to the offsite topic. Cortex leaves relation notes out of a thread's served notes, so no surface shows it; the desk's relation-follow machinery belonged to the note shape Cortex no longer serves and needs a new node against `GET /api/desk/studio/relations`. The `notes` journey reads the served open and kept notes and checks the margin, the page and the desk's notes rail against them. For a dev stack seeded before the served notes landed, use a fresh `THREVA_DEV_DIR` for verification.
 
+### Try a provisional outcome in Strategy
+
+Open **Strategy** from Day or go to `/?view=strategy`. Choose an outcome or use **Add outcome** to link a new trial to an existing goal. Describe what to try and how to recognise success.
+
+**Try it now** lists items marked for today in Cortex order. When none are marked, the first Day item appears instead. **Open in Day** brings that item to the front without performing an action. Use **Back to trial** to return. Unsaved reviews stay in this tab’s memory until you reload the page or close it.
+
+Select **Helped**, **Mixed** or **Missed**, enter an observation and choose **Save review**. Leave unknown time estimates blank. Enter zero for a measured zero. The recent reviews for the selected outcome come from the latest 100 reviews across outcomes. Reviews stay private and leave maturity, goals, planning and Wall sharing unchanged.
+
 ### Browse and edit strategic projects
 
 In **Day → Portfolio**, choose **Project tree**. Each project appears beneath its primary parent. The inspector also links to other projects it contributes to, projects contributing to it, effective goals and excluded goals. **Records** keeps existing Desk projects and goals available.

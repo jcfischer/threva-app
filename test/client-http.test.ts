@@ -256,7 +256,10 @@ test("UI and test API paths stay in their respective clients and HTTP contract t
   const catalog = ["/api/desk/wall/v1/catalog", "/api/desk/portfolio/projects"];
   const discovery = "/api/desk/portfolio/discovery";
   const plan = ["/api/desk/portfolio/plan"];
+  const outcomes = ["/api/desk/portfolio/outcomes"];
   const portfolio = {
+    "src/ui/api/outcomes.ts": outcomes,
+    "test/strategy.test.tsx": outcomes,
     "src/ui/api/planning.ts": plan,
     "test/portfolio-planning.test.ts": plan,
     "src/ui/api/portfolio.ts": catalog,
