@@ -1,9 +1,28 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { chromium, type Locator } from "playwright-core";
 import { answered, CONVERSATION_ID, detail, said } from "../test/fixtures/conversation";
 import { DAY, served, view } from "../test/fixtures/desk";
 
+async function checkFollowUp(screen: Locator) {
+  const task = screen.getByRole("button", { name: "Balance task", exact: true });
+  const target = screen.getByLabel("What to make");
+  const make = screen.getByRole("button", { name: "Make", exact: true });
+  await task.waitFor();
+  assert(await task.isEnabled(), "Balance task must be enabled");
+  await target.waitFor();
+  assert(await target.isEnabled(), "The destination picker must be enabled");
+  const south = "Balance task · South";
+  const option = target.locator("option").filter({ hasText: /^Balance task · South$/ });
+  assert.equal(await option.count(), 1, "South must be offered");
+  assert(await option.isEnabled(), "South must be enabled");
+  await target.selectOption({ label: south });
+  assert.equal(await target.locator("option:checked").innerText(), south);
+  await make.waitFor();
+  assert(await make.isEnabled(), "Make must be enabled");
+}
+
+const strict = process.argv.includes("--require-parity");
 const dashboard = process.env.MC_UI_DIR;
 if (!dashboard) throw new Error("Set MC_UI_DIR to the built Mission Control dashboard-v2 directory.");
 const source = { owner: "graph-node" as const, id: "example/demo#7" };
@@ -32,6 +51,15 @@ const routes = new Map<string, unknown>([
 const origin = "http://127.0.0.1:20961";
 const browser = await chromium.launch();
 try {
+  const controls = await browser.newPage();
+  await controls.setContent(`<main><button disabled>Balance task</button><label>What to make<select><option>Balance task · North</option></select></label><button disabled>Make</button></main>`);
+  const sample = controls.locator("main");
+  await assert.rejects(checkFollowUp(sample), /Balance task must be enabled/);
+  await sample.locator("button").first().evaluate(button => { button.removeAttribute("disabled"); });
+  await assert.rejects(checkFollowUp(sample), /South must be offered/);
+  await sample.locator("select").evaluate(select => { select.append(new Option("Balance task · South")); });
+  await assert.rejects(checkFollowUp(sample), /Make must be enabled/);
+  await controls.close();
   const results = [];
   for (const client of ["Threva", "Mission Control"]) {
     const mc = client === "Mission Control";
@@ -76,14 +104,7 @@ try {
     const task = screen.getByRole("button", { name: "Balance task", exact: true });
     const target = screen.getByLabel("What to make");
     const link = screen.locator('a[href="https://example.invalid/project/7"]');
-    if (mc) {
-      await task.waitFor();
-      assert(await task.isEnabled());
-      await target.selectOption({ label: "Balance task · South" });
-      assert.equal(await target.locator("option:checked").innerText(), "Balance task · South");
-      assert(await screen.getByRole("button", { name: "Make", exact: true }).isEnabled());
-      assert(reads.has("/api/conversations/capabilities") && reads.has(path + "/proposals") && reads.has("/api/desk/drafts"));
-    }
+    if (mc) await Promise.all([task.waitFor(), target.waitFor()]);
     const attach = screen.getByRole("button", { name: /^(link|attach|add) (a |another )?(source|record)/i });
     assert.equal(await attach.count(), 0);
     const result = {
@@ -93,6 +114,10 @@ try {
       task: await task.isVisible(),
       destination: await target.isVisible(),
     };
+    if (result.task && result.destination) {
+      await checkFollowUp(screen);
+      assert(reads.has("/api/conversations/capabilities") && reads.has(path + "/proposals") && reads.has("/api/desk/drafts"));
+    }
     results.push(result);
     await screen.getByRole("button", { name: mc ? "Leave" : "Back", exact: true }).click();
     await page.getByText("Archived", { exact: true }).first().click();
@@ -105,7 +130,7 @@ try {
     await page.close();
   }
   assert.deepEqual(results[1], { linkedRecord: true, sourceContext: true, denialNotice: true, task: true, destination: true });
-  if (process.argv.includes("--require-parity")) assert.deepEqual(results[0], results[1]);
+  if (strict) assert.deepEqual(results[0], results[1]);
   else assert.deepEqual(results[0], { linkedRecord: false, sourceContext: false, denialNotice: false, task: false, destination: false });
 } finally {
   await browser.close();
