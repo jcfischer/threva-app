@@ -47,6 +47,11 @@ try {
     });
     await page.goto(origin);
     const click = async (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const reloadOffline = async () => {
+      offline = true;
+      await click(t("everything.reload"));
+      await page.getByText(t("everything.stale")).waitFor();
+    };
     const count = async (n: number) => {
       await page.getByRole("heading", { name: `${t("everything.tasks")} · ${tn("everything.openCount", n)}` }).waitFor();
       assert.equal(await page.locator("[data-open-task]").count(), n);
@@ -79,9 +84,7 @@ try {
     await page.getByText(t("everything.noMatches")).waitFor();
     assert.deepEqual(await results(), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    offline = true;
-    await click(t("everything.reload"));
-    await page.getByText(t("everything.stale")).waitFor();
+    await reloadOffline();
     assert.equal(await search.inputValue(), "club room");
     offline = false;
     fixture.studioStatus = "synced";
@@ -103,9 +106,7 @@ try {
     fixture.revision++;
     await click(t("everything.reload"));
     await count(7);
-    offline = true;
-    await click(t("everything.reload"));
-    await page.getByText(t("everything.stale")).waitFor();
+    await reloadOffline();
     offline = false;
     await click(t("everything.reload"));
     await count(7);
