@@ -7,17 +7,22 @@ import { DAY, served, view } from "../test/fixtures/desk";
 const dashboard = process.env.MC_UI_DIR;
 if (!dashboard) throw new Error("Set MC_UI_DIR to the built Mission Control dashboard-v2 directory.");
 const source = { owner: "graph-node" as const, id: "example/demo#7" };
-const exchange = detail({ title: "Plan the workshop", links: [source] });
-exchange.sources = [{ ref: source, state: "available", title: "Workshop outline", policy: "local", context: "Book room seven.", url: "https://example.invalid/project/7" }];
+const denied = { owner: "graph-node" as const, id: "example/demo#8" };
+const exchange = detail({ title: "Plan the workshop", links: [source, denied] });
+exchange.sources = [{ ref: source, state: "available", title: "Workshop outline", policy: "local", context: "Book room seven.", url: "https://example.invalid/project/7" }, { ref: denied, state: "unavailable", reason: "unauthorized" }];
 const history = [said("e1", "Where is the workshop?"), answered("e2", "We agreed on room seven.")];
 const path = "/api/conversations/" + CONVERSATION_ID;
 const targets = ["North", "South"].map(label => ({ capabilityId: "balance.task.create", connectionId: label.toLowerCase(), label: "Balance task · " + label }));
+const archived = { ...exchange, conversation: { ...exchange.conversation, id: "c-2", title: "Earlier workshop", state: "archived" } };
+const archivedPath = "/api/conversations/" + archived.conversation.id;
 const routes = new Map<string, unknown>([
   ["/api/desk/contract", { version: "2.14.0" }],
   ["/api/desk", { ...view(), areas: [], sources: [], systems: [], corrections: [], mailRules: [], mailSweeps: [], mailDigests: [], decisions: [], deferred: [], notes: [], goals: [], ahead: [], voice: { enabled: false }, ask: { maps: [] }, agents: { line: "Idle", working: [], waiting: 0 }, interruptions: {}, snoozeTimes: [], vips: [], autonomy: { types: [], done: [] } }],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/my-day", served({ date: DAY, revision: 1, outline: { id: "root", title: "Everything", ordering: "parallel", weight: 1, children: [] } })],
-  ["/api/conversations/overview", { rows: [{ conversation: exchange.conversation, latest: null, match: null, linked: [] }] }],
+  [archivedPath, archived],
+  [archivedPath + "/entries", { entries: history }],
+  [archivedPath + "/proposals", { proposals: [], grants: [] }],
   [path, exchange],
   [path + "/entries", { entries: history }],
   [path + "/proposals", { proposals: [], grants: [] }],
@@ -33,6 +38,7 @@ try {
     const page = await browser.newPage({ serviceWorkers: "block", locale: "en" });
     page.setDefaultTimeout(3500);
     const errors: string[] = [];
+    const reads = new Set<string>();
     page.on("pageerror", error => { errors.push(error.message); });
     await page.routeWebSocket("**/*", socket => socket.close());
     await page.route("**/*", route => {
@@ -45,21 +51,62 @@ try {
       }
       const p = url.pathname;
       if (p === "/" || /^\/[\w-]+\.(js|css)$/.test(p)) return route.fulfill({ path: join(mc ? dashboard : "dist/ui", p === "/" ? "index.html" : p) });
+      reads.add(p);
+      if (p === "/api/conversations/overview") {
+        const { conversation } = url.searchParams.get("state") === "archived" ? archived : exchange;
+        return route.fulfill({ json: { rows: [{ conversation, latest: null, match: null, linked: [] }] } });
+      }
       if (routes.has(p)) return route.fulfill({ json: routes.get(p) });
-      if (p === path + "/stream") return route.fulfill({ status: 204 });
+      if (p === path + "/stream" || p === archivedPath + "/stream") return route.fulfill({ status: 204 });
       return route.fulfill({ status: 404 });
     });
     await page.goto(origin + (mc ? "/?desk=conversation" : "/"));
     if (!mc) await page.getByRole("button", { name: "Conversations", exact: true }).click();
-    await page.getByText(exchange.conversation.title, { exact: true }).first().click();
-    await page.getByText("We agreed on room seven.", { exact: true }).first().waitFor();
-    const result = { source: await page.getByText("Workshop outline", { exact: true }).isVisible(), task: await page.getByRole("button", { name: "Balance task", exact: true }).isVisible(), target: await page.getByLabel("What to make").isVisible() };
-    console.log(client, result);
+    const screen = page.locator(mc ? ".dcv" : ".conversation");
+    const open = async (title: string, base: string) => {
+      await page.getByText(title, { exact: true }).first().click();
+      await screen.getByText(title, { exact: true }).waitFor();
+      await screen.getByText("Where is the workshop?", { exact: true }).waitFor();
+      await screen.getByText("We agreed on room seven.", { exact: true }).waitFor();
+      assert(reads.has(base) && reads.has(base + "/entries"));
+    };
+    await open(exchange.conversation.title, path);
+    const composer = screen.getByRole("textbox", { name: /^Message/ });
+    assert(await composer.isEnabled());
+    const task = screen.getByRole("button", { name: "Balance task", exact: true });
+    const target = screen.getByLabel("What to make");
+    const link = screen.locator('a[href="https://example.invalid/project/7"]');
+    if (mc) {
+      await task.waitFor();
+      assert(await task.isEnabled());
+      await target.selectOption({ label: "Balance task · South" });
+      assert.equal(await target.locator("option:checked").innerText(), "Balance task · South");
+      assert(await screen.getByRole("button", { name: "Make", exact: true }).isEnabled());
+      assert(reads.has("/api/conversations/capabilities") && reads.has(path + "/proposals") && reads.has("/api/desk/drafts"));
+    }
+    const attach = screen.getByRole("button", { name: /^(link|attach|add) (a |another )?(source|record)/i });
+    assert.equal(await attach.count(), 0);
+    const result = {
+      linkedRecord: await link.isVisible(),
+      sourceContext: await screen.getByText("Book room seven.", { exact: true }).isVisible(),
+      denialNotice: await screen.getByText("Unavailable", { exact: true }).isVisible(),
+      task: await task.isVisible(),
+      destination: await target.isVisible(),
+    };
     results.push(result);
+    await screen.getByRole("button", { name: mc ? "Leave" : "Back", exact: true }).click();
+    await page.getByText("Archived", { exact: true }).first().click();
+    await open(archived.conversation.title, archivedPath);
+    assert(await composer.isDisabled());
+    assert(await screen.getByRole("button", { name: "Send", exact: true }).isDisabled());
+    assert(await screen.getByRole("button", { name: "Restore", exact: true }).isEnabled());
+    console.log(client, "resumed, archived send disabled", result);
     assert.deepEqual(errors, []);
     await page.close();
   }
-  assert.deepEqual(results[0], results[1]);
+  assert.deepEqual(results[1], { linkedRecord: true, sourceContext: true, denialNotice: true, task: true, destination: true });
+  if (process.argv.includes("--require-parity")) assert.deepEqual(results[0], results[1]);
+  else assert.deepEqual(results[0], { linkedRecord: false, sourceContext: false, denialNotice: false, task: false, destination: false });
 } finally {
   await browser.close();
 }
