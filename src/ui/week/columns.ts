@@ -20,15 +20,14 @@ export function dateInZone(at: number, timeZone?: string): string {
 function datesOf(row: OutlineRow, today: string, i18n: I18n): { date: string; margin: string }[] {
   const rhythm = rowTime({ ...row, done: false, dueDate: undefined, startDate: undefined, deferredUntil: undefined }, today, i18n).margin;
   const margin = (key: "everything.back" | "everything.due" | "everything.starts" | "everything.putAway", date: string) => [i18n.t(key, { date: relativeDay(date, today, i18n) }), rhythm].filter(Boolean).join(" · ");
-  const back = row.repeat && !row.recurrence?.finished ? row.recurrence?.reappearsOn : null;
+  const back = row.done && row.repeat && !row.recurrence?.finished ? row.recurrence?.reappearsOn : null;
   if (back) return [{ date: back, margin: margin("everything.back", back) }];
   if (row.done) return [];
   const fields = [["dueDate", "everything.due"], ["startDate", "everything.starts"], ["deferredUntil", "everything.putAway"]] as const;
-  const dates = fields.flatMap(([field, key]) => {
+  return fields.flatMap(([field, key]) => {
     const date = row[field];
     return date ? [{ date, margin: margin(key, date) }] : [];
   });
-  return row.repeat ? dates.slice(0, 1) : dates;
 }
 
 export function weekColumns(desk: DeskView | null, outline: MyDayOutline | null, today: string, i18n: I18n): WeekColumn[] {
