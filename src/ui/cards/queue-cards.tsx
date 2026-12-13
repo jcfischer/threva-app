@@ -1,5 +1,5 @@
 import { safeHref } from "@desk/safe-link";
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { DeskDay, DeskItem, TodayTask } from "@desk/types";
 import { useI18n, type TextKey } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
@@ -14,6 +14,19 @@ const RANGER_ACTION_LABEL: Partial<Record<string, TextKey>> = {
   "ranger.retry": "card.agent.action.ranger.retry",
   "ranger.approve": "card.agent.action.ranger.approve",
 };
+
+const AgentReport = memo(function AgentReport({ detail, question, body }: Pick<DeskItem, "detail" | "question"> & { body: string }) {
+  const { t } = useI18n();
+  const report = [...new Set([detail.summary, question?.condition, question?.reason, ...detail.history ?? []])]
+    .filter(line => line && line !== body);
+  if (!report.length) return null;
+  return (
+    <details className="agent-report">
+      <summary>{t("card.agent.details")}</summary>
+      <ul>{report.map(line => <li key={line}>{line}</li>)}</ul>
+    </details>
+  );
+});
 
 export function AgentCard({ item }: { item: DeskItem }) {
   const i18n = useI18n();
@@ -37,8 +50,6 @@ export function AgentCard({ item }: { item: DeskItem }) {
   const guidance = blocked && item.suggestion ? item.whyContent?.reason : undefined;
   const failure = item.kind === "agent-failed" && !item.suggestion && item.detail.summary ? item.detail.summary : undefined;
   const body = guidance ?? failure ?? item.explanation?.sentence ?? item.question?.reason ?? item.why;
-  const report = [...new Set([item.detail.summary, item.question?.condition, item.question?.reason, ...item.detail.history ?? []])]
-    .filter(line => line && line !== body);
   const effects = [
     rules && !sent && t(escalation ? "card.agent.effect.record" : "card.agent.effect.resume"),
     ...sends.map(a => t(a.id === "ranger.retry" ? "card.agent.effect.retry" : "card.agent.effect.approve")),
@@ -56,12 +67,7 @@ export function AgentCard({ item }: { item: DeskItem }) {
       <span className="q"><Mentioned text={item.title} mentions={item.mentions} /></span>
       <span className="sub"><Mentioned text={body} mentions={item.mentions} /></span>
       {blocked && item.suggestion && <span className="sub">{item.suggestion}</span>}
-      {report.length > 0 && (
-        <details className="agent-report">
-          <summary>{t("card.agent.details")}</summary>
-          <ul>{report.map(line => <li key={line}>{line}</li>)}</ul>
-        </details>
-      )}
+      <AgentReport detail={item.detail} question={item.question} body={body} />
       {choices.length > 0 && !sent && (
         <div role="group" aria-label={t("card.agent.choices")}>
           {choices.map((c) => (

@@ -126,6 +126,18 @@ describe("the agent card", () => {
     expect(container.textContent).not.toContain("asks the worker to resume");
   });
 
+  test("editing a ruling does not read the technical history again", async () => {
+    let reads = 0;
+    const history = ["Stopped"];
+    Object.defineProperty(history, "0", { get() { reads++; return "Stopped"; } });
+    await render(blocked({ detail: { summary: "Report", links: [], history } }));
+    expect(container.querySelector("details")?.textContent).toContain("Stopped");
+    const initial = reads;
+    await click(button("SQLiteSimple and local."));
+    expect(container.querySelector("textarea")!.value).toBe("Use SQLite.");
+    expect(reads).toBe(initial);
+  });
+
   test("a ruling refused by Cortex shows its message and keeps the text", async () => {
     client.seed("queue.ruling", { ok: false, message: "Ruling not accepted.", status: 409 });
     await render(blocked());

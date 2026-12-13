@@ -5,6 +5,7 @@ import { DAY, STARTED, view } from "../test/fixtures/desk";
 import { blockers } from "../test/fixtures/blocked";
 
 const origin = "http://127.0.0.1:20938";
+const issue = "https://github.com/example/demo/issues/4";
 const browser = await chromium.launch();
 try {
   for (const width of [390, 1440]) {
@@ -14,10 +15,13 @@ try {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const desk = view({ items: [blockers.setup], myDay: { ...STARTED, date: DAY, items: [] } });
-    await page.route("**/*", route => {
+    await page.context().route("**/*", route => {
       const url = new URL(route.request().url());
+      if (url.href === issue && route.request().method() === "GET" && route.request().isNavigationRequest()) {
+        return route.fulfill({ contentType: "text/html", body: "<title>Synthetic issue</title>" });
+      }
       if (url.origin !== origin || route.request().method() !== "GET") {
-        errors.push(url.pathname);
+        errors.push(`${route.request().method()} ${url.pathname}`);
         return route.abort();
       }
       switch (url.pathname) {
@@ -38,7 +42,12 @@ try {
     await card.getByText(/no direct worker action/).waitFor();
     await card.getByRole("button", { name: "Make it a task" }).waitFor();
     assert.equal(await card.getByRole("textbox").count(), 0);
-    assert.equal(await card.getByRole("link").getAttribute("href"), "https://github.com/example/demo/issues/4");
+    const [popup] = await Promise.all([page.waitForEvent("popup"), card.getByRole("link").click()]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(), issue);
+    assert.equal(await popup.title(), "Synthetic issue");
+    await popup.close();
+    assert.deepEqual(errors, []);
     const report = card.getByText(/worktree not found/);
     assert.equal(await report.isVisible(), false);
     await card.locator("summary").click();
@@ -59,7 +68,7 @@ try {
     assert.equal(await card.getByRole("button", { name: "Decide and tell the agent" }).isEnabled(), true);
     await checkWidth();
     assert.deepEqual(errors, []);
-    console.log(`Day at ${width}px showed setup, conditional guidance and ordinary decision. No mutations.`);
+    console.log(`Day at ${width}px opened the intercepted issue and showed setup, conditional guidance and ordinary decision. No mutations.`);
     await page.close();
   }
 } finally {
