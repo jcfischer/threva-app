@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DeskClient } from "@desk/client";
 import { useDeskAct } from "../act/use-act";
 import { QueueContext, useQueue, type MailReceipt } from "../cards/act";
@@ -14,6 +14,7 @@ import { mailHealth } from "../day/mail-health";
 import { StudioCard } from "../studio/card";
 import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
+import { BriefingView } from "../day/briefing-view";
 import { around, interruptionReasonMessage, type ThenLine, type WhyNow } from "./around";
 import { allowsCardKey, keyMap } from "./keys";
 import { buildQueue, canSkip, nextRound, pin, skipFront, type Entry, type Session } from "./order";
@@ -131,6 +132,11 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const first = queue.at(0);
   const front = first?.k ?? "";
+  const cardStart = useRef<HTMLDivElement>(null);
+  const openFromBriefing = (key: string) => {
+    if (front !== key) setSession(pin(session, key));
+    cardStart.current?.focus();
+  };
   useEffect(() => {
     setAdded((a) => (!a ? a : a.next === undefined ? { ...a, next: front } : a.next === front ? a : null));
   }, [front]);
@@ -167,10 +173,13 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
   return (
     <QueueContext.Provider value={{ ...outer, myDayDate: state.view.myDay?.date, assistantName: state.view.assistantName, onTask: (title) => setAdded({ text: t("card.task.added", { title }) }), onReceipt: (r) => { setReceipt((last) => ({ id: (last?.id ?? 0) + 1, receipt: r })); } }}>
       <section className="cards" aria-label={t("queue.label")}>
-        {state.error && (
+        {state.error ? (
           <p className="faint" role="alert">
-            {state.error.message ?? t("error.network")}
+            {state.error.message ?? t("error.network")}{" "}
+            <button type="button" className="lk" onClick={outer.refresh}>{t("conversation.retry")}</button>
           </p>
+        ) : (
+          <BriefingView view={state.view} queue={queue} now={now} onPull={openFromBriefing} />
         )}
         {unknown && <p className="mail-warning" role="status">{t("queue.sourcesUnknown")}</p>}
         {problems.length > 0 && (
@@ -187,7 +196,7 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
         {receipt && <ReceiptLine key={receipt.id} receipt={receipt.receipt} onClose={() => { setReceipt(null); }} />}
         <UndoLine done={state.view.autonomy?.done ?? []} now={now} />
         <DayUndoLine day={state.view.myDay} />
-        <div className="whyline">
+        <div className="whyline" ref={cardStart} tabIndex={-1}>
           {why && <WhyNowText why={why} />}
           {waiting && <span>{t("round.next", { time: roundTime(waiting.nextScheduledAt, i18n, now, state.view.timeZone) })}</span>}
           <span>{tn("queue.count", queue.length)}</span>

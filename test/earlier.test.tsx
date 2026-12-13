@@ -155,7 +155,7 @@ describe("the timeline with earlier today", () => {
 
   test("the block comes first even on a day with no rows", () => {
     const html = render(view({ autonomy: { done: [done("d", "09:00")] } }), null);
-    expect(html.indexOf("Earlier today")).toBeLessThan(html.indexOf("The day has no meetings."));
+    expect(html.indexOf("Earlier today")).toBeLessThan(html.indexOf("No meetings listed today."));
     expect(html).toContain("Message d");
   });
 

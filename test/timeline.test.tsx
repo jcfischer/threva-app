@@ -81,9 +81,9 @@ describe("TimelineView", () => {
     expect(html).toContain("Holiday");
     expect(html).toContain("all day");
     expect(html).toContain(">Now<");
-    expect(html).toContain("Free until 11:15 AM · 2 h 15 min · 1 h 15 min left");
+    expect(html).toContain("No meeting listed until 11:15 AM · 2 h 15 min · 1 h 15 min left");
     expect(html).toContain("Task t");
-    expect(html).toContain("Free until 06:00 PM · 6 h");
+    expect(html).toContain("No meeting listed until 06:00 PM · 6 h");
   });
 
   test("marks the meeting when now falls inside it", () => {
@@ -92,13 +92,13 @@ describe("TimelineView", () => {
   });
 
   test("says the day has no meetings when there is nothing", () => {
-    expect(render([], [])).toContain("The day has no meetings.");
-    expect(render([], [], CLOCK, "de")).toContain("Heute stehen keine Termine an.");
+    expect(render([], [])).toContain("No meetings listed today.");
+    expect(render([], [], CLOCK, "de")).toContain("Heute sind keine Termine aufgeführt.");
   });
 
   test("formats times and lengths for German", () => {
     const html = render(today, [task("t")], CLOCK, "de");
-    expect(html).toContain("Frei bis 11:15 · 2 Std. 15 Min. · noch 1 Std. 15 Min.");
+    expect(html).toContain("Kein Termin eingetragen bis 11:15 · 2 Std. 15 Min. · noch 1 Std. 15 Min.");
     expect(html).toContain(">Jetzt<");
   });
 });
@@ -111,7 +111,7 @@ describe("tasks with no free slot", () => {
     expect(timeline.unplaced.map((t) => t.task.id)).toEqual(["t1"]);
     expect(timeline.empty).toBe(true);
     const html = render([], [task("t1")], late);
-    expect(html).toContain("The day has no meetings.");
+    expect(html).toContain("No meetings listed today.");
     expect(html).toContain("Still open today");
     expect(html).toContain("Task t1");
   });

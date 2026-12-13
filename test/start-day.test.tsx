@@ -121,7 +121,7 @@ test("on a started day the last task is followed by Done for today, which closes
     await click(front(container), "Done for today");
     expect(commands(client)).toEqual([{ op: "close" }]);
     expect(queue(container).querySelector(".card")).toBeNull();
-    expect(queue(container).textContent).toContain("Nothing needs you right now.");
+    expect(queue(container).textContent).toContain("No cards in this queue.");
   });
 });
 
