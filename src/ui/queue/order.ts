@@ -1,4 +1,5 @@
 import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailRound, MailRoundMail, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
+import { type DayOrder, orderCards } from "./day-off";
 import { isRuleOffer } from "../arrivals/outcomes";
 import { waitsOnYou } from "../studio/served";
 
@@ -123,6 +124,7 @@ export function buildQueue(
   session: Session,
   now: number,
   pick: DayPick | null = null,
+  dayOff?: { order: DayOrder; showAll: boolean },
 ): Entry[] {
   const items = [...view.items].sort((a, b) => b.score - a.score);
   const isFresh = (item: DeskItem) => item.since !== undefined && now - item.since < DAY;
@@ -151,7 +153,8 @@ export function buildQueue(
     ...dayEntries(view.myDay, pick),
   ];
 
-  return promoteInterruptions(applySession(queue, session), view.items, session.pin);
+  const arranged = dayOff ? orderCards(queue, dayOff.order, dayOff.showAll) : queue;
+  return promoteInterruptions(applySession(arranged, session), view.items, session.pin);
 }
 
 export const PROPOSAL_KEY = "day:proposal";

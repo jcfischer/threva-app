@@ -197,7 +197,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
     <>
       {state.view && <Delegated client={client} items={state.error ? null : state.view.items} />}
       <div className="daygrid one">
-        <QueueView client={client} state={state} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
+        <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
         {state.view && <aside className="rail">
           <TimelineView view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
           <Footer view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
