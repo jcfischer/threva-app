@@ -5,6 +5,7 @@ import { Footer } from "./day/footer";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
 import { AccountMenu } from "./about/about";
+import { Strategy, useTrialDrafts } from "./portfolio/strategy";
 import { Portfolio } from "./settings/portfolio";
 import { SettingsScreen } from "./settings/view";
 import { useI18n } from "./i18n";
@@ -25,7 +26,7 @@ import { WallDetail } from "./wall/detail";
 import { readDisplays } from "@desk/displays";
 import { safeHref, type SafeHref } from "@desk/safe-link";
 
-const VIEWS = ["day", "week", "everything", "conversations", "portfolio"] as const;
+const VIEWS = ["day", "week", "everything", "conversations", "portfolio", "strategy"] as const;
 type View = typeof VIEWS[number];
 type Place = "day" | "everything";
 
@@ -103,15 +104,17 @@ function DayApp({ client, notifier: givenNotifier, view }: AppProps & { view?: s
   if (view === "attention") {
     return <AttentionItem client={api} startup={startup} />;
   }
-  return <Workspace api={api} startup={startup} givenNotifier={givenNotifier} />;
+  return <Workspace initial={view === "strategy" ? "strategy" : "day"} api={api} startup={startup} givenNotifier={givenNotifier} />;
 }
 
-function Workspace({ api, startup, givenNotifier }: { api: DeskClient; startup: Startup; givenNotifier?: Notifier }) {
+function Workspace({ api, startup, givenNotifier, initial }: { initial: View; api: DeskClient; startup: Startup; givenNotifier?: Notifier }) {
   const { t } = useI18n();
   const notifier = useMemo(() => givenNotifier ?? browserNotifier(), [givenNotifier]);
   const state = useDesk(api, startup);
   const [session, setSession] = useState<Session>(EMPTY_SESSION);
-  const [view, setView] = useState<View>("day");
+  const [view, setView] = useState<View>(initial);
+  const drafts = useTrialDrafts();
+  const [outcome, chooseOutcome] = useState<string>();
   const [openEverythingRow, setOpenEverythingRow] = useState<{ id: string; request: number } | null>(null);
   const [openedEverything, setOpenedEverything] = useState(false);
   const [desk, setDesk] = useState<{ slug: string; from: Place } | null>(null);
@@ -137,6 +140,11 @@ function Workspace({ api, startup, givenNotifier }: { api: DeskClient; startup: 
         <Header onSettings={() => { setDesk(null); setConversation(null); setSettings(true); }} />
         <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
         <ViewSwitch view={view} onChange={next => { setView(next); if (next === "everything") setOpenedEverything(true); }} />
+        {view === "strategy" && !hidden && (startup.state === "ready" ?
+          <Strategy drafts={drafts} selected={outcome} choose={chooseOutcome} items={state.view?.items ?? []} queue={queue}
+            openDay={key => { pull(key); setView("day"); }} /> :
+          <p role="status">{t(startup.state === "failed" ? "wall.connection.failed" : "wall.connection.checking")}</p>)}
+        {view === "day" && outcome && <button type="button" className="btn trial-back" onClick={() => { setView("strategy"); }}>{t("trial.back")}</button>}
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
