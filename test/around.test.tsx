@@ -92,8 +92,9 @@ describe("the lines around the card", () => {
     expect(html).toContain('<button type="button" class="lk">Invoice</button>');
     expect(html).toContain("and 1 more");
     expect(html).toContain("Newsletters: archive 3?");
-    expect(html.indexOf("Why now:")).toBeLessThan(html.indexOf("Team standup"));
-    expect(html.indexOf("Team standup")).toBeLessThan(html.indexOf('class="nextline"'));
+    const cardTitle = html.indexOf('<span class="q">Team standup</span>');
+    expect(html.indexOf("Why now:")).toBeLessThan(cardTitle);
+    expect(cardTitle).toBeLessThan(html.indexOf('class="nextline"'));
   });
 
   test("a group without a category phrase is worded by what its mails share", () => {
@@ -137,6 +138,6 @@ describe("the lines around the card", () => {
     const html = render(view());
     expect(html).not.toContain("Why now:");
     expect(html).not.toContain('class="nextline"');
-    expect(html).toContain("Nothing needs you right now.");
+    expect(html).toContain("No cards in this queue.");
   });
 });

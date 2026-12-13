@@ -251,6 +251,15 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .stq{margin:2px 0 0;font-size:20px;max-width:60ch}
 .sttog{flex-direction:row;align-items:center;gap:6px;font-weight:500}
 .barlabel{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
+.day-brief{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:14px;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--dim);font-size:14px;overflow-wrap:anywhere}
+.day-brief-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:13px}
+.day-brief .eyebrow{color:var(--local)}
+.day-brief b,.day-brief button{color:var(--fg);font-weight:600}
+.day-brief button{background:none;color:var(--accent);border:0;padding:0;min-height:24px;max-width:100%;text-align:start;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.day-brief button:hover{color:var(--fg)}
+.day-brief summary{cursor:pointer;color:var(--accent)}
+.day-brief details,.day-brief-why,.day-brief-gap{font-size:13px}
+.day-brief-gap{padding-top:6px;border-top:1px solid var(--line);color:var(--wait)}
 .whyline{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;font-size:13px;color:var(--dim);padding:0 2px 4px}
 .whyline b{font-weight:600;color:var(--text,inherit)}
 .whypanel{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}

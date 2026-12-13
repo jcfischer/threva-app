@@ -185,7 +185,7 @@ describe("queue rendering", () => {
   });
 
   test("shows the empty state in German", () => {
-    expect(render({ view: view(), studio: null, error: null }, "de")).toContain("Nichts braucht dich gerade.");
+    expect(render({ view: view(), studio: null, error: null }, "de")).toContain("Keine Karten in dieser Liste.");
   });
 
   test("shows Cortex's error and keeps the cards", () => {

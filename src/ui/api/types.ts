@@ -91,7 +91,7 @@ export type DeskItem = Omit<CortexDeskItem, "detail" | "interrupt"> & {
   interrupt?: DeskInterrupt;
 };
 
-export type DeskEvent = Pick<CortexDeskEvent, "key" | "at" | "end" | "title" | "kind" | "note" | "url" | "online">;
+export type DeskEvent = Pick<CortexDeskEvent, "source" | "key" | "at" | "end" | "title" | "kind" | "note" | "url" | "online">;
 
 export type DeskAgents = CortexDeskView["agents"];
 export type DoneEntry = DeskAutonomy["done"][number];
@@ -150,6 +150,8 @@ export type DeskView =
     timeZone?: CortexDeskView["timeZone"];
     assistantName?: CortexDeskView["assistantName"];
     ahead?: DeskEvent[];
+    calendarAvailability?: CortexDeskView["calendarAvailability"];
+    deferred?: CortexDeskView["deferred"];
     myDay?: DeskDay;
     mailSweeps?: MailSweep[];
     mailDigests?: MailSweep[];
