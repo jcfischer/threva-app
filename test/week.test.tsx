@@ -43,7 +43,7 @@ describe("rolling Week", () => {
       const i18n = createI18n(locale);
       const html = renderToStaticMarkup(<I18nProvider value={i18n}><WeekGrid columns={weekColumns(null, outlineFixture(), DATE, i18n)} onOpenRow={() => {}} /></I18nProvider>);
       expect(html.match(/data-week-date=/g)).toHaveLength(7);
-      expect(html).toContain(locale === "en" ? "Nothing booked" : "Nichts geplant");
+      expect(html).toContain(locale === "en" ? "Coverage incomplete" : "Kalender unvollständig");
       expect(html).toContain("Write the script");
       expect(html).not.toContain("Book the room");
     }

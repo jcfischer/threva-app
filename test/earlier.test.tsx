@@ -170,7 +170,7 @@ describe("the timeline with earlier today", () => {
       view({ today: day, autonomy: { done: [done("d1", "09:05"), done("d2", "09:15"), done("d3", "09:25"), done("d4", "09:35")] } }),
       null,
     );
-    const [visible, folded] = html.split("<details");
+    const [visible, folded] = html.split('<details class="more">');
     expect(visible).toContain('class="happened"');
     for (const key of ["d2", "d3", "d4"]) expect(visible).toContain(`Message ${key}`);
     expect(visible).not.toContain("Message d1");
@@ -180,7 +180,7 @@ describe("the timeline with earlier today", () => {
 
   test("three entries under one row are shown without a more line", () => {
     const html = render(view({ today: day, autonomy: { done: [done("d1", "09:05"), done("d2", "09:15"), done("d3", "09:25")] } }), null);
-    expect(html).not.toContain("<details");
+    expect(html).not.toContain('<details class="more">');
     for (const key of ["d1", "d2", "d3"]) expect(html).toContain(`Message ${key}`);
   });
 
