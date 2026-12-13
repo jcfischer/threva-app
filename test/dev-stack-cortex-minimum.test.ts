@@ -62,22 +62,22 @@ describe("checkCortexMinimum", () => {
     expect(MIN_CORTEX_TAG).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
-  test("pins the published Cortex v6.60.0 release that supplies private capacity planning", () => {
-    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.60.0");
-    expect(MIN_CORTEX_TAG).toBe("v6.60.0");
+  test("pins the published Cortex v6.61.0 release that supplies approved audience-specific project progress", () => {
+    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.61.0");
+    expect(MIN_CORTEX_TAG).toBe("v6.61.0");
   });
 
   test("the default minimum refuses the older checkout and accepts the required tag", () => {
     const dir = repo();
     git(dir, "init", "-q");
     commit(dir, "before-feature");
-    git(dir, "tag", "v6.59.0");
-    commit(dir, "with-feature");
     git(dir, "tag", "v6.60.0");
-    git(dir, "checkout", "-q", "v6.59.0");
-    expect(checkCortexMinimum(dir).ok).toBe(false);
+    commit(dir, "with-feature");
+    git(dir, "tag", "v6.61.0");
     git(dir, "checkout", "-q", "v6.60.0");
-    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.60.0" });
+    expect(checkCortexMinimum(dir).ok).toBe(false);
+    git(dir, "checkout", "-q", "v6.61.0");
+    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.61.0" });
   });
 });
 
