@@ -66,7 +66,7 @@ try {
             handoff: { version: 1, observedAt: startAt, expiresAt: endAt, currency: "CHF",
               entries: [{ startAt, endAt, priority: true, approvalId, workIds: [version], preview: {
                 version: 1, policyId: scenario.policyId, periodId: period.id, projectId: "P1",
-                targetBps: 6000, actualBps: 10000, protectedTime: false,
+                targetBps: 6000, actualBps: 10000, measure: "humanMinutes", protectedTime: false,
                 budgets: { humanMinutes: { ...limit, used: 20 }, agentMinutes: limit, attentionMinutes: limit, costMinor: limit },
               } }] } };
           return route.fulfill({ json: preview });
@@ -107,7 +107,7 @@ try {
   await page.reload();
   await button("Balance & planning").click();
   await page.getByText("How Ranger uses a plan").click();
-  await page.getByText(/Sets priority/).waitFor();
+  await page.getByText(/Your time \(min\) · Sets priority/).waitFor();
   invalid = true;
   await page.reload();
   await button("Balance & planning").click();

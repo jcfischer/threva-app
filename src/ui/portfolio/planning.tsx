@@ -186,7 +186,7 @@ export function PortfolioPlanning({ portfolio }: Props) {
           const period = view.approved?.periods.find(row => row.id === preview.periodId);
           const project = portfolio.projects.find(row => row.id === preview.projectId);
           return period && <p key={JSON.stringify([preview.periodId, preview.projectId])}>
-            <b>{project?.title ?? preview.projectId}</b> · {t(`planning.${period.horizon}`)} · {t(priority ? "planning.priority" : "planning.limitOnly")}
+            <b>{project?.title ?? preview.projectId}</b> · {t(`planning.${period.horizon}`)} · {t(`planning.${preview.measure}`)} · {t(priority ? "planning.priority" : "planning.limitOnly")}
             {preview.protectedTime && <> · {t("planning.protected")}</>}
           </p>;
         })}

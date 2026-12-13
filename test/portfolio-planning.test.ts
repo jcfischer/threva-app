@@ -37,6 +37,23 @@ test("plan client keeps scenarios same-origin and refuses altered, incomplete or
   ]) expect((await client(bad).submit(input, id)).ok).toBeFalse();
 });
 
+test("Ranger preview must identify its approved measure", async () => {
+  const limit = { soft: 15, hard: 30, used: null };
+  const read = (measure?: string) => planningClient(async () => Response.json({
+    ...base, approved: draft, actuals: preview.comparison,
+    handoff: { version: 1, observedAt: 1, expiresAt: 2, currency: draft.currency,
+      entries: [{ startAt: 1, endAt: 2, priority: true, approvalId: version, workIds: [version], preview: {
+        version: 1, policyId: draft.policyId, periodId, projectId: "P1", measure,
+        targetBps: 10000, actualBps: null, protectedTime: false,
+        budgets: { humanMinutes: limit, agentMinutes: limit, costMinor: limit, attentionMinutes: limit },
+      } }] },
+  })).read();
+  expect((await read("humanMinutes")).ok).toBeTrue();
+  expect((await read("agentMinutes")).ok).toBeFalse();
+  expect((await read("unrecognized")).ok).toBeFalse();
+  expect((await read()).ok).toBeFalse();
+});
+
 test("plan approval and reading receipts must match the submitted subject and UUID", async () => {
   const id = newRequestId();
   const inputs = [{ kind: "approve" as const, plan: draft }, { kind: "observe" as const, observation: {

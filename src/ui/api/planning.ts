@@ -22,9 +22,10 @@ const range = { startAt: instant, endAt: instant };
 const limits = { soft: time, hard: time };
 const dimensions = (check: Validator) => ({ humanMinutes: check, agentMinutes: check, costMinor: check, attentionMinutes: check });
 const usage = shape({ ...dimensions(nullable(time)), outcomes: nullable(time) });
+const measure = oneOf({ humanMinutes: true, agentMinutes: true, costMinor: true, attentionMinutes: true, outcomes: true });
 const allocation = shape<PlanAllocation>({
   projectId: key, areaId: nullable(text), targetBps: basis, driftBps: basis,
-  measure: oneOf({ humanMinutes: true, agentMinutes: true, costMinor: true, attentionMinutes: true, outcomes: true }),
+  measure,
   limits: shape(dimensions(shape(limits))),
 });
 const period = shape<PlanPeriod>({
@@ -41,7 +42,7 @@ const assessment = shape<Assessment>({
   rows: arrayOf(actual), periods: arrayOf(shape({ periodId: key, active: bool, reviewDue: bool, protectedTime: bool, totals: usage })),
 });
 const preview = shape<PlanHandoff>({
-  version: one, policyId: key, periodId: key, projectId: key, protectedTime: bool, targetBps: basis, actualBps: nullable(basis),
+  version: one, policyId: key, periodId: key, projectId: key, protectedTime: bool, measure, targetBps: basis, actualBps: nullable(basis),
   budgets: shape(dimensions(shape({ ...limits, used: nullable(time) }))),
 });
 const handoff = shape<PlanExport>({
@@ -88,6 +89,15 @@ function complete(input: PortfolioPlan | null, facts: Assessment | null) {
 
 function consistent(value: PlanningView, write?: { input: Request; id: RequestId }) {
   if (!complete(value.approved, value.actuals) || !complete(value.scenario, value.comparison) || (value.handoff && !value.approved)) return false;
+  if (value.handoff && value.approved) {
+    if (value.handoff.currency !== value.approved.currency) return false;
+    const periods = new Map(value.approved.periods.map(period => [period.id, period]));
+    for (const { preview } of value.handoff.entries) {
+      const allocation = periods.get(preview.periodId)?.allocations.find(row => row.projectId === preview.projectId);
+      if (!allocation || value.approved.policyId !== preview.policyId ||
+          allocation.measure !== preview.measure || allocation.targetBps !== preview.targetBps) return false;
+    }
+  }
   if (!write) return !value.receipt && !value.scenario;
   const { input, id } = write;
   if (input.action.kind === "compare") return !value.receipt && value.version === input.expectedVersion &&
