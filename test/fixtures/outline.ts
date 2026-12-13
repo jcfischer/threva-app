@@ -45,3 +45,17 @@ export function outlineClient() {
   });
   return { day, commands, client };
 }
+
+export function openTasksFixture() {
+  const day = outlineFixture();
+  const room = row("room", { title: "Book the room" });
+  day.outline.children.push(row("area:club", { title: "Club", children: [
+    row("group", { title: "Committee", children: [
+      room,
+      row("list", { title: "Check the guest list" }),
+      row("tables", { title: "Arrange tables" }),
+      row("keys", { title: "Collect keys" }),
+    ] }),
+  ] }));
+  return { day, room };
+}

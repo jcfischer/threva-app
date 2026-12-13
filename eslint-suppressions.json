@@ -167,9 +167,6 @@
     }
   },
   "src/ui/everything/view.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 8
-    },
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
     },
