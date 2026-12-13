@@ -504,7 +504,7 @@ test.each([
   expect(writes).toBe(0);
 });
 
-test("review keeps its project for the active interval and distinguishes rule fields and unavailable work", async () => {
+async function openReview() {
   const sample = reviewCatalog();
   const portfolio = sample.portfolio!;
   portfolio.projects.push({ ...portfolio.projects[0], id: "P2", title: "Office" });
@@ -514,18 +514,31 @@ test("review keeps its project for the active interval and distinguishes rule fi
   const browser = portfolioClient(async () => { reads++; return Response.json(sample); });
   await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
   await click("Work review · 1");
-  expect(dom.container.textContent).not.toContain("No observed work");
-  expect(dom.container.querySelector(".work-review")!.textContent).toContain("Source unavailable");
+  return { portfolio, reads: () => reads };
+}
+
+test("reselecting the active review interval keeps the project and skips the request", async () => {
+  const { reads } = await openReview();
   await choose("targetProject", "P2");
   await click("7 days");
-  expect(reads).toBe(1);
+  expect(reads()).toBe(1);
   expect(dom.container.textContent).toContain("Accept P2");
+});
+
+test("rule removal distinguishes a path from a label with the same value", async () => {
+  await openReview();
   for (const [index, label] of ["Exact label", "Path prefix"].entries()) {
     const remove = Array.from(dom.container.querySelectorAll("button")).filter(b => b.textContent === "Remove rule");
     await act(async () => { remove[index].click(); });
     expect(dom.container.querySelector(".project-preview")!.textContent).toContain(label + " desk");
     await click("Cancel");
   }
+});
+
+test("unavailable work is distinct from no observed work after reload", async () => {
+  const { portfolio } = await openReview();
+  expect(dom.container.textContent).not.toContain("No observed work");
+  expect(dom.container.querySelector(".work-review")!.textContent).toContain("Source unavailable");
   portfolio.work = [];
   await click("Reload");
   expect(dom.container.textContent).toContain("No observed work");
