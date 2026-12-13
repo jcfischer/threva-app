@@ -9,7 +9,7 @@ const origin = "http://127.0.0.1:20937";
 try {
   for (const width of [390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "en" });
-    const fixture = openTasksFixture();
+    const { day: fixture, room } = openTasksFixture();
     const errors: string[] = [];
     let offline = false;
     page.setDefaultTimeout(5000);
@@ -48,14 +48,17 @@ try {
     await page.getByRole("heading", { name: "Book the room" }).waitFor();
     await click("‹ Committee");
     await page.getByRole("heading", { name: "Committee" }).waitFor();
+    room.title = "Confirm the room";
+    fixture.revision++;
     await click("Open tasks");
+    await page.locator('[data-open-task="room"]').filter({ hasText: room.title }).waitFor();
     await count(7);
-    const task = fixture.outline.children[2].children[0].children[0];
-    task.done = true;
+    room.done = true;
     fixture.revision++;
     await page.clock.fastForward(POLL_MS + 100);
     await count(6);
-    task.done = false;
+    assert.equal(await page.locator('[data-open-task="room"]').count(), 0);
+    room.done = false;
     fixture.revision++;
     await click("Reload");
     await count(7);

@@ -78,6 +78,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const readVersion = useRef(0);
+  const pendingRead = useRef<number | null>(null);
   const dragging = useRef<{ id: string; day: MyDayOutline } | null>(null);
   const [drop, setDrop] = useState<{ id: string; zone: "before" | "after" | "into" } | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
@@ -136,7 +137,10 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const retry = useCallback(async () => {
     if (writing.current) return;
     const version = ++readVersion.current;
-    const result = await client.myDay();
+    pendingRead.current = version;
+    const result = await client.myDay().finally(() => {
+      if (pendingRead.current === version) pendingRead.current = null;
+    });
     if (version !== readVersion.current) return;
     if (result.ok) {
       const previous = outline.current;
@@ -152,11 +156,15 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   useEffect(() => {
     if (!active || initialDay) return;
     void retry();
-    const timer = showingList ? setInterval(() => { void retry(); }, POLL_MS) : undefined;
-    return () => {
-      ++readVersion.current;
-      clearInterval(timer);
-    };
+    return () => { ++readVersion.current; };
+  }, [active, initialDay, retry]);
+
+  useEffect(() => {
+    if (!active || initialDay || !showingList) return;
+    const timer = setInterval(() => {
+      if (pendingRead.current !== readVersion.current) void retry();
+    }, POLL_MS);
+    return () => { clearInterval(timer); };
   }, [active, initialDay, retry, showingList]);
 
   const change = async (snapshot: MyDayOutline, command: OutlineCommand): Promise<boolean> => {
@@ -224,6 +232,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const path = (selected && pathTo(root, selected)) || [root];
   const switchView = (list: boolean) => {
     void saver.flush();
+    if (list && !showingList && active && !initialDay) void retry();
     setListing(list);
     setDetail(null);
   };
