@@ -31,6 +31,10 @@ export function HandoffCard({ item }: { item: DeskItem }) {
   const [done, setDone] = useState<string | null>(null);
   const offered = wiredActions<HandoffAction>(item, failed ? FAILED_ACTIONS : READY_ACTIONS);
 
+  if ((panel === "edit" && !offered.includes("assistant.edit")) || (panel === "discard" && !offered.includes("assistant.discard"))) {
+    setPanel(null);
+  }
+
   const send = async (request: Record<string, unknown>) => {
     setDone(null);
     const result = await card.act<{ message?: string }>({ mail: request }, () => client.mail.send<{ message?: string }>(request));

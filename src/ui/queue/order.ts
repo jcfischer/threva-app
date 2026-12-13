@@ -138,11 +138,15 @@ export function buildQueue(
     : [];
   const sweeps = round ? [] : servedSweeps(view);
 
+  const handoffs = items.filter(isMailHandoff);
+  const waiting = (item: DeskItem) => item.attention === "update" || item.urgency === "waiting";
+  const handoff = (item: DeskItem): Entry => ({ k: `i:${item.key}`, type: "handoff", item });
+  const day = dayEntries(view.myDay, pick);
   const queue: Entry[] = [
     ...items.filter(isMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "soon", item, event: eventFor(item) })),
     ...items.filter(isAfterMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "after", item })),
     ...items.filter(isAgentItem).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item })),
-    ...items.filter(isMailHandoff).map((item): Entry => ({ k: `i:${item.key}`, type: "handoff", item })),
+    ...handoffs.filter(item => !waiting(item)).map(handoff),
     ...roundEntries,
     ...sweeps.map((sweep): Entry => ({ k: `s:${sweep.id}`, type: "sweep", sweep })),
     ...items.filter((i) => isMailItem(i) && outsideRound(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "mail", item, learning })),
@@ -150,7 +154,9 @@ export function buildQueue(
     ...(studio?.studio?.active ?? []).filter(waitsOnYou).map((thread): Entry => ({ k: `t:${thread.slug}`, type: "thread", thread, waits: true })),
     ...items.filter((i) => other(i) && isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: true })),
     ...items.filter((i) => other(i) && !isFresh(i)).map((item): Entry => ({ k: `i:${item.key}`, type: "item", item, fresh: false })),
-    ...dayEntries(view.myDay, pick),
+    ...day.filter(entry => entry.type !== "close"),
+    ...handoffs.filter(waiting).map(handoff),
+    ...day.filter(entry => entry.type === "close"),
   ];
 
   const arranged = dayOff ? orderCards(queue, dayOff.order, dayOff.showAll) : queue;

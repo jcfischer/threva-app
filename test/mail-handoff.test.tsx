@@ -245,3 +245,21 @@ describe("the hand-off card", () => {
     expect(refreshed).toBe(0);
   });
 });
+
+test("the latest handoff offers govern an open editor and preserve the review warning", async () => {
+  await mount(<HandoffCard item={ready()} />);
+  await click("Edit");
+  const update = ready({
+    urgency: "waiting", attention: "update", actions: [action("assistant.discard")],
+    handoff: { id: "h1", state: "ready", since: NOW, line: "Review", findings: ["A later reply supersedes this draft."], draft: "Earlier reply" },
+  });
+  await mount(<HandoffCard item={update} />);
+  expect(dom.container.textContent).toContain("A later reply supersedes this draft.");
+  expect(buttons()).toEqual(["Discard"]);
+  expect(dom.container.querySelector("textarea")).toBeNull();
+  await mount(<HandoffCard item={{ ...update, actions: [action("assistant.edit"), action("assistant.discard")] }} />);
+  expect(buttons()).toEqual(["Edit", "Discard"]);
+  await click("Edit");
+  expect(dom.container.querySelector("textarea")?.value).toBe("Earlier reply");
+  expect(sends()).toEqual([]);
+});

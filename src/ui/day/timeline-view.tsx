@@ -125,12 +125,12 @@ function Row({ row, time, now, lines, queue, onPull }: { time: I18n["time"]; row
   );
 }
 
-export function TimelineView({ view, studio = null, clock, queue = [], onPull }: { view: DeskView; studio?: StudioList | null; clock?: Clock; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+export function TimelineView({ view, studio = null, clock, queue = [], onPull, briefed }: { view: DeskView; briefed?: boolean; studio?: StudioList | null; clock?: Clock; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
   const { t, locale } = useI18n();
   const formatter = new Intl.DateTimeFormat(locale, { timeZone: view.timeZone, hour: "2-digit", minute: "2-digit" });
   const time = (date: Date) => formatter.format(date);
   const report = calendarReport(view);
-  const hasGap = report.hasGap(view.myDay?.date ?? dateInZone(view.generatedAt, view.timeZone));
+  const hasGap = (briefed ? report.partial : report.hasGap)(view.myDay?.date ?? dateInZone(view.generatedAt, view.timeZone));
   const c = clock ?? clockAt(Date.now());
   const today = visibleEvents(view, view.today);
   const { timeline, rows, block } = buildEarlier({ ...view, today }, studio, c);
@@ -138,7 +138,7 @@ export function TimelineView({ view, studio = null, clock, queue = [], onPull }:
   return (
     <section className="rail timeline" aria-label={t("day.label")}>
       <span className="eyebrow">{t("day.label")}</span>
-      <CalendarStatus report={report} />
+      <CalendarStatus report={report} briefed={briefed} />
       {hasGap && <p className="calendar-gap">{t("calendar.gap")}</p>}
       <EarlierToday lines={block} />
       {[...timeline.allDay, ...starts].map(event => (

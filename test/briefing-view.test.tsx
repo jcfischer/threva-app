@@ -103,3 +103,40 @@ test("the briefing names a different Desk zone only when displaying a time", () 
   expect(due("2026-11-14")).not.toContain("Times in ");
   expect(due("invalidT")).not.toContain("Times in ");
 });
+
+test("today’s explicit all-day commitments accompany the next timed event without inventing times", () => {
+  const desk = view({
+    timeZone: "Europe/Zurich",
+    today: [
+      { key: "family", kind: "all-day", title: "Family visit", at: NOW - 36000000 },
+      { key: "old", kind: "all-day", title: "Yesterday", at: NOW - 86400000, end: NOW - 1000 },
+      { key: "call", kind: "meeting", title: "Call", at: NOW + 60000 },
+    ],
+  });
+  expect(renderBrief(desk)).toContain("On your calendar · all day");
+  expect(renderBrief(desk, "de")).toContain("Im Kalender · ganztägig");
+  expect(renderBrief(desk)).toContain("Family visit");
+  expect(renderBrief(desk)).toContain("Call");
+  expect(renderBrief(desk)).not.toContain("Yesterday");
+});
+
+test("task readers and unclassified capability do not imply missed appointments, even when an optional explainer fails", () => {
+  const desk = view({
+    today: [{ key: "task", kind: "reminder", title: "Reminder", source: "list", at: NOW }],
+    sources: Array.from({ length: 2 }, () => ({ id: "helper", ok: false, error: "private error" })),
+    calendarAvailability: { events: [], sources: [
+      { id: "list", kind: "attention" },
+      { id: "unclassified", kind: "unknown", reasonPhrase: { code: "calendar.capability-unknown", params: { source: "unclassified" } } },
+    ] },
+  });
+  const html = renderBrief(desk);
+  expect(html).not.toContain("Calendar coverage");
+  expect(html).toContain("<summary>Source status</summary>");
+  expect(html.match(/helper/g)).toHaveLength(1);
+  expect(html).toContain("Calendar capability unknown · unclassified");
+  expect(html).not.toContain("private error");
+  expect(renderBrief(desk, "de")).toContain("Quellenstatus");
+  desk.calendarAvailability!.sources.push({ id: "helper", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "helper" } } });
+  expect(renderBrief(desk).match(/helper/g)).toHaveLength(1);
+  expect(renderBrief(desk)).toContain("Calendar data is out of date for helper.");
+});
