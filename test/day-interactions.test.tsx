@@ -69,3 +69,39 @@ describe("the day around the card", () => {
     expect(render(view())).toContain('<div class="slot" style="grid-template-columns:minmax(0,1fr)"><span><b>Inbox</b>');
   });
 });
+
+describe("Day inbox health", () => {
+  const failed = (id: string) => ({ id, ok: false, error: "private-stderr: subject" });
+  const healthy = (id: string) => ({ id, ok: true });
+  const current = item({ key: "mail:fresh", kind: "mail", source: "mail-home", title: "Current letter", freshness: "fresh" });
+
+  test("an unavailable inbox never looks clear and recovery restores a true empty state", () => {
+    const html = render(view({ sources: [failed("mail-home"), failed("office-mail")] }));
+    expect(html).not.toContain("The inbox is clear.");
+    expect(html).not.toContain("Nothing needs you right now.");
+    expect(html).toContain("Could not refresh mail-home");
+    expect(html).toContain("Could not refresh office-mail");
+    expect(html).toContain("Check your inbox directly");
+    expect(html).not.toContain("private-stderr");
+    const recovered = render(view({ sources: [healthy("mail-home"), healthy("office-mail"), failed("ruling-explainer")] }));
+    expect(recovered).toContain("The inbox is clear.");
+    expect(recovered).not.toContain("Could not refresh");
+  });
+
+  test("a healthy card remains available while cached mail is labelled beside the queue and inbox", () => {
+    const cached = item({ key: "mail:cached", kind: "mail", source: "second", title: "Private letter", freshness: "stale" });
+    const html = render(view({ sources: [healthy("mail-home"), failed("second")], items: [current, cached] }));
+    expect(html).toContain("Current letter");
+    expect(html).toContain("Could not refresh second");
+    expect(html).toContain("Showing saved mail");
+    expect(html).toContain("Incomplete");
+    expect(html).not.toContain("private-stderr");
+    expect(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1]).not.toContain("Private letter");
+  });
+
+  test("freshness alone can mark saved mail, with no stale warning on a fresh read", () => {
+    const html = render(view({ items: [{ ...current, freshness: "stale" }] }));
+    expect(html).toContain("Showing saved mail");
+    expect(render(view({ items: [current] }))).not.toContain("Showing saved mail");
+  });
+});
