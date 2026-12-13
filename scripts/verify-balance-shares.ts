@@ -73,7 +73,9 @@ try {
     await page.getByText("This week’s share is unavailable.").waitFor();
     assert.equal(await page.locator(".cur .plan-share").count(), 0);
     await refresh(balanceRows);
-    await verify(page.locator(".cur"), balanceRows.find(area => area.areaId === "area:work")!);
+    const work = balanceRows.find(area => area.areaId === "area:work");
+    assert(work);
+    await verify(page.locator(".cur"), work);
     await navigation("Portfolio");
     await button("Balance & planning").click();
     const plan = page.locator(".portfolio-planning");
