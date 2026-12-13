@@ -123,7 +123,47 @@ try {
     await click(t("everything.tasks"));
     assert.equal(await search.inputValue(), "");
     await checkQuery();
+    const delegated = page.getByRole("region", { name: t("footer.delegated"), exact: true });
+    assert.equal(await delegated.count(), 0);
+    room.title = "Book the room";
+    fixture.handoffs = {
+      plain: { state: "ready", line: "Aster has an answer." },
+      room: { state: "working", line: "With Iris" },
+      keys: { state: "failed", line: "Missing address" },
+      absent: { state: "working", line: "Unknown task" },
+    };
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="room"]').filter({ hasText: room.title }).waitFor();
+    await count(7);
+    assert.equal(await delegated.locator('[data-open-task="room"]').count(), 1);
+    assert.equal(await delegated.locator("[data-open-task]").count(), 1);
+    assert.match(await delegated.innerText(), /With Iris/);
+    assert.match(await page.locator('[data-open-task="plain"]').innerText(), /Aster has an answer/);
+    assert.match(await page.locator('[data-open-task="keys"]').innerText(), /Missing address/);
+    await search.fill("room");
+    assert.deepEqual(await results(), ["plain", "room"]);
+    await delegated.getByRole("button").click();
+    await page.getByRole("heading", { name: "Book the room" }).waitFor();
+    await click("‹ Committee");
+    await click(t("everything.tasks"));
+    assert.equal(await search.inputValue(), "room");
+    await reloadOffline();
+    assert.match(await delegated.innerText(), /With Iris/);
+    offline = false;
+    fixture.handoffs = { room: { state: "ready", line: "Iris has an answer." } };
+    await click(t("everything.reload"));
+    await page.getByText("Iris has an answer.", { exact: true }).waitFor();
+    assert.equal(await delegated.count(), 0);
+    assert.deepEqual(await results(), ["plain", "room"]);
+    assert.equal(await page.getByText("Aster has an answer.").count(), 0);
+    delete fixture.handoffs;
+    room.done = true;
+    fixture.revision++;
+    await click(t("everything.reload"));
+    await page.getByText(tn("everything.matches", 1)).waitFor();
+    assert.deepEqual(await results(), ["plain"]);
     assert.deepEqual(errors, []);
+    console.log(width, locale, "delegated group / ready and failed / duplicate titles / search and return / stale / keep open and done / GET only");
     console.log(width, locale, "7 open / title and path / detail and return / partial and stale / recovery / clear / 6 / 7 / hierarchy / sentinel absent from localStorage, sessionStorage, page URL and intercepted requests / GET only");
     await page.close();
   }

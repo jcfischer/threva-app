@@ -11,14 +11,15 @@ function fold(value: string, locale: string) {
 function openTasks(day: MyDayOutline, locale: string) {
   const projects = new Map(day.studioProjects?.map(project => [project.id, project.state]));
   const unavailable = new Set(day.studioStatus === "unavailable" ? day.studioTasks?.map(task => task.id) : []);
-  const tasks = new Map<string, { row: OutlineRow; path: string; text: string }>();
+  const handoffs = new Map(Object.entries(day.handoffs ?? {}));
+  const tasks = new Map<string, { row: OutlineRow; path: string; text: string; handoff?: NonNullable<MyDayOutline["handoffs"]>[string] }>();
   function visit(row: OutlineRow, path: string) {
     if (unavailable.has(row.id)) return;
     if (projects.has(row.id) ? projects.get(row.id) !== "active" : rowState(row, day.date).state !== "open") return;
     if (row.children.length) {
       for (const child of row.children) visit(child, `${path} › ${row.title}`);
     } else if (!projects.has(row.id) && !tasks.has(row.id)) {
-      tasks.set(row.id, { row, path, text: fold(row.title + " " + path, locale) });
+      tasks.set(row.id, { row, path, handoff: handoffs.get(row.id), text: fold(row.title + " " + path, locale) });
     }
   }
   for (const area of day.outline.children) {
@@ -42,6 +43,19 @@ export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
   const words = fold(query, locale).split(/\s+/).filter(Boolean);
   const matches = words.length ? tasks.filter(({ text }) => words.every(word => text.includes(word))) : tasks;
   const missing = day.studioStatus === "unavailable" || day.studioProjects?.some(project => project.state === null);
+  const personal = matches.filter(task => task.handoff?.state !== "working");
+  const delegated = matches.filter(task => task.handoff?.state === "working");
+  function renderTask({ row, path, handoff }: typeof matches[number]) {
+    const time = rowTime(row, day.date, i18n);
+    return <button key={row.id} type="button" className="open-task" data-open-task={row.id} onClick={() => { onOpen(row.id); }}>
+      <span>{row.title}{row.external && <SourceMark external={row.external} />}</span>
+      <span className="faint">{path}</span>
+      {handoff?.state === "ready" && <strong>{t("everything.review")}</strong>}
+      {handoff?.state === "failed" && <strong className="outline-warning">{t("everything.failed")}</strong>}
+      {handoff && (handoff.state === "ready" || handoff.state === "failed" || handoff.state === "working") && <span>{handoff.line}</span>}
+      {time.margin && <span className={time.warning ? "outline-warning" : "faint"}>{time.margin}</span>}
+    </button>;
+  }
   return <div className="cur">
     <h2>{t("everything.tasks")}{!stale && !missing && ` · ${tn("everything.openCount", tasks.length)}`}</h2>
     {missing && <p role="alert">{t("everything.partial")}</p>}
@@ -53,13 +67,10 @@ export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
     <div role="status">{words.length
       ? matches.length ? tn("everything.matches", matches.length) : t("everything.noMatches")
       : !stale && !missing && !tasks.length && t("everything.noTasks")}</div>
-    {matches.map(({ row, path }) => {
-      const time = rowTime(row, day.date, i18n);
-      return <button key={row.id} type="button" className="open-task" data-open-task={row.id} onClick={() => { onOpen(row.id); }}>
-        <span>{row.title}{row.external && <SourceMark external={row.external} />}</span>
-        <span className="faint">{path}</span>
-        {time.margin && <span className={time.warning ? "outline-warning" : "faint"}>{time.margin}</span>}
-      </button>;
-    })}
+    {personal.map(renderTask)}
+    {delegated.length > 0 && <section className="delegated-tasks" aria-label={t("footer.delegated")}>
+      <h3>{t("footer.delegated")}</h3>
+      {delegated.map(renderTask)}
+    </section>}
   </div>;
 }

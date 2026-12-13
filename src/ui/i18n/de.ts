@@ -645,6 +645,8 @@ export const de: Messages = {
   "thread.added": "An das Thema angehängt. {name} liest es beim nächsten Nachdenken.",
   "everything.tree": "Hierarchie",
   "everything.tasks": "Offene Aufgaben",
+  "everything.review": "Bereit zur Prüfung",
+  "everything.failed": "Übergabe fehlgeschlagen",
   "everything.filter": "Nach Aufgabentitel oder übergeordnetem Pfad filtern",
   "everything.clear": "Filter löschen",
   "everything.matches": { one: "{count} Treffer in dieser Liste", other: "{count} Treffer in dieser Liste" },
