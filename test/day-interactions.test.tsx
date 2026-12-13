@@ -69,3 +69,81 @@ describe("the day around the card", () => {
     expect(render(view())).toContain('<div class="slot" style="grid-template-columns:minmax(0,1fr)"><span><b>Inbox</b>');
   });
 });
+
+describe("Day inbox health", () => {
+  const failed = (id: string) => ({ id, ok: false, error: "private-stderr: subject" });
+  const healthy = (id: string) => ({ id, ok: true });
+  const current = item({ key: "mail:fresh", kind: "mail", source: "mail-home", title: "Current letter", freshness: "fresh" });
+
+  const round = (mail: string[], calendar: string[] = []) => ({
+    id: null, revision: 0, due: false, waiting: 0, groups: [], mails: [],
+    nextScheduledAt: "2026-11-13T12:30:00Z", unavailable: { mail, calendar },
+  });
+
+  test("calendar-only failures never imply an inbox outage, regardless of the source name", () => {
+    for (const id of ["mail", "office-mail", "mail-home"]) {
+      const html = render(view({ sources: [failed(id)], mailRound: round([], [id]) }));
+      expect(html).toContain("The inbox is clear.");
+      expect(html).not.toContain("Check your inbox directly");
+      expect(html).not.toContain("Could not refresh");
+    }
+  });
+
+  test("a calendar-only failure leaves fresh mail from the same source available", () => {
+    const mailRound = {
+      ...round([], [current.source]), id: "open", due: true,
+      mails: [{ key: current.key, subject: current.title, from: "Example" }],
+    };
+    const data = { sources: [failed(current.source)], mailRound };
+    const html = render(view({ ...data, items: [current] }));
+    expect(html).toContain("Current letter");
+    expect(html).toContain("1 open mail · 0 groups to let go");
+    expect(html).not.toContain("Incomplete");
+    expect(html).not.toContain("Check your inbox directly");
+    expect(render(view({ ...data, items: [{ ...current, freshness: "stale" }] }))).toContain("Showing saved mail");
+    expect(render(view({ ...data, items: [{ ...current, freshness: "unavailable" }] }))).toContain("Incomplete");
+    expect(render(view({ sources: data.sources, items: [current] }))).toContain("Incomplete");
+  });
+
+  test("without a round or mail cards, an unidentified outage leaves status unknown", () => {
+    for (const id of ["reader", "mail-home", "office-mail"]) {
+      const html = render(view({ sources: [failed(id)] }));
+      expect(html).toContain("Some sources could not be refreshed.");
+      expect(html).toContain("Status unknown");
+      expect(html).not.toContain("The inbox is clear.");
+      expect(html).not.toContain("Nothing needs you right now.");
+      expect(html).not.toContain("Check your inbox directly");
+      expect(html).not.toContain("private-stderr");
+    }
+  });
+
+  test("an unavailable inbox never looks clear and recovery restores a true empty state", () => {
+    const html = render(view({ sources: [failed("mail-home"), failed("office-mail")], mailRound: round(["mail-home", "office-mail"]) }));
+    expect(html).not.toContain("The inbox is clear.");
+    expect(html).not.toContain("Nothing needs you right now.");
+    expect(html).toContain("Could not refresh mail-home");
+    expect(html).toContain("Could not refresh office-mail");
+    expect(html).toContain("Check your inbox directly");
+    expect(html).not.toContain("private-stderr");
+    const recovered = render(view({ sources: [healthy("mail-home"), healthy("office-mail"), failed("ruling-explainer")], mailRound: round([]) }));
+    expect(recovered).toContain("The inbox is clear.");
+    expect(recovered).not.toContain("Could not refresh");
+  });
+
+  test("a healthy card remains available while cached mail is labelled beside the queue and inbox", () => {
+    const cached = item({ key: "mail:cached", kind: "mail", source: "second", title: "Private letter", freshness: "stale" });
+    const html = render(view({ sources: [healthy("mail-home"), failed("second")], items: [current, cached] }));
+    expect(html).toContain("Current letter");
+    expect(html).toContain("Could not refresh second");
+    expect(html).toContain("Showing saved mail");
+    expect(html).toContain("Incomplete · 2 open mails · 0 groups to let go");
+    expect(html).not.toContain("private-stderr");
+    expect(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1]).not.toContain("Private letter");
+  });
+
+  test("freshness alone can mark saved mail, with no stale warning on a fresh read", () => {
+    const html = render(view({ items: [{ ...current, freshness: "stale" }] }));
+    expect(html).toContain("Showing saved mail");
+    expect(render(view({ items: [current] }))).not.toContain("Showing saved mail");
+  });
+});

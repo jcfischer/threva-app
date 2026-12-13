@@ -144,6 +144,7 @@ export type DeskView =
   Pick<CortexDeskView, "generatedAt" | "displayName"> & {
     items: DeskItem[];
     notes?: CortexDeskView["notes"];
+    sources?: CortexDeskView["sources"];
     mailLearning?: boolean;
     today: DeskEvent[];
     timeZone?: CortexDeskView["timeZone"];

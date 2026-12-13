@@ -222,6 +222,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
 
   return (
     <Card eyebrow={t("card.mail.eyebrow")} pill={item.suspicious ? <span className="pill wait">{t("card.mail.suspicious")}</span> : undefined}>
+      {item.freshness === "stale" && <span className="pill wait">{t("card.mail.saved", { source: item.source })}</span>}
       <span className="q">{item.title}</span>
       {(item.excerpt || item.detail.summary) && <span className="sub">{item.excerpt || item.detail.summary}</span>}
       <span className="faint">{item.why}</span>

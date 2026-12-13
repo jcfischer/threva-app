@@ -236,6 +236,18 @@ describe("when no round is open", () => {
     expect(text()).toContain("Some mail could not be read, so this round may be incomplete.");
   });
 
+  test("keeps an arbitrary mailbox visible when both unavailable lists include its reader", async () => {
+    await mount(desk(round({ mails: [], unavailable: { mail: ["letters"], calendar: ["letters"] } })));
+    expect(text()).toContain("Could not refresh letters.");
+    expect(text()).not.toContain("Nothing needs you right now.");
+  });
+
+  test("a calendar-only failure does not mark the inbox unavailable", async () => {
+    await mount(desk(round({ mails: [], unavailable: { mail: [], calendar: ["events"] } })));
+    expect(text()).not.toContain("Check your inbox directly");
+    expect(text()).toContain("The calendar could not be read");
+  });
+
   test("an older Cortex without rounds shows no next-round line", async () => {
     await mount(desk(undefined));
     expect(text()).not.toContain("Next round");
