@@ -464,3 +464,119 @@ test("a rootless parent cycle cannot vanish into a seemingly empty tree", async 
   } }));
   expect((await browser.read()).ok).toBe(false);
 });
+
+function reviewCatalog(): Catalog {
+  return { ...catalog, portfolio: { status: "ready", editor: { revision: "c".repeat(64) },
+    projects: [{ id: "P1", title: "Garden", lifecycle: "active", parent: null, contributesTo: [], effectiveGoals: [], addGoals: [], excludeGoals: [] }],
+    work: null,
+    discovery: { version: "a".repeat(64), sources: [], rules: [], overrides: [], decisions: [],
+      inbox: [{ kind: "assignment", id: "match", source: "desk", work: "item", title: "Review draft" }] },
+    health: {
+      preferences: [], events: [], history: [], rollups: null,
+      current: [{ id: "P1", status: "unknown", progress: null, signals: [{ kind: "goals", value: null, threshold: 1, status: "unknown" }] }],
+      comparison: { from: 1, to: 2, changes: [{ id: "P1", before: "at-risk", after: "unknown", delta: null }] },
+    },
+  } };
+}
+
+const repository = "github:github.com/example/repo";
+test.each([
+  ["empty", ""],
+  ["duplicate", repository + "\n" + repository],
+  ["excessive", [1, 2, 3, 4, 5].map(id => repository + String(id)).join("\n")],
+])("review explains %s source selections before requesting approval", async (_, entries) => {
+  let writes = 0;
+  const browser = portfolioClient(async (_, init) => {
+    if (init?.method === "POST") writes++;
+    return Response.json(reviewCatalog());
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  const repos = dom.container.querySelector<HTMLTextAreaElement>('textarea[name="repositories"]')!;
+  repos.value = entries;
+  await click("Refresh selected sources");
+  expect(dom.container.textContent).toContain("Choose Balance tasks or enter up to four different repositories.");
+  expect(dom.container.textContent).not.toContain("Confirm changes");
+  repos.value = "";
+  field("desk").checked = true;
+  await click("Refresh selected sources");
+  expect(dom.container.textContent).toContain("Confirm changes");
+  expect(writes).toBe(0);
+});
+
+async function openReview() {
+  const sample = reviewCatalog();
+  const portfolio = sample.portfolio!;
+  portfolio.projects.push({ ...portfolio.projects[0], id: "P2", title: "Office" });
+  const rule = { project: "P1", source: "github:github.com/example/repo" };
+  portfolio.discovery!.rules.push({ ...rule, label: "desk" }, { ...rule, pathPrefix: "desk" });
+  let reads = 0;
+  const browser = portfolioClient(async () => { reads++; return Response.json(sample); });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  return { portfolio, reads: () => reads };
+}
+
+test("reselecting the active review interval keeps the project and skips the request", async () => {
+  const { reads } = await openReview();
+  await choose("targetProject", "P2");
+  await click("7 days");
+  expect(reads()).toBe(1);
+  expect(dom.container.textContent).toContain("Accept P2");
+});
+
+test("rule removal distinguishes a path from a label with the same value", async () => {
+  await openReview();
+  for (const [index, label] of ["Exact label", "Path prefix"].entries()) {
+    const remove = Array.from(dom.container.querySelectorAll("button")).filter(b => b.textContent === "Remove rule");
+    await act(async () => { remove[index].click(); });
+    expect(dom.container.querySelector(".project-preview")!.textContent).toContain(label + " desk");
+    await click("Cancel");
+  }
+});
+
+test("unavailable work is distinct from no observed work after reload", async () => {
+  const { portfolio } = await openReview();
+  expect(dom.container.textContent).not.toContain("No observed work");
+  expect(dom.container.querySelector(".work-review")!.textContent).toContain("Source unavailable");
+  portfolio.work = [];
+  await click("Reload");
+  expect(dom.container.textContent).toContain("No observed work");
+});
+
+test("review decisions require confirmation and reject a stale version without retaining the inbox", async () => {
+  const writes: unknown[] = [];
+  const browser = portfolioClient(async (path, init) => {
+    const headers = new Headers(init?.headers);
+    expect(headers.get("X-Desk-Discovery")).toBe("1");
+    expect(headers.get("X-Desk-Health")).toBe("7");
+    if (init?.method !== "POST") return Response.json(reviewCatalog());
+    expect(path).toBe("/api/desk/portfolio/discovery");
+    expect(headers.get("X-Request-Id")).toBeTruthy();
+    if (typeof init.body !== "string") throw Error("Expected JSON");
+    writes.push(JSON.parse(init.body));
+    return new Response(null, { status: 409 });
+  });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  expect(dom.container.textContent).toContain("At risk → Unknown · Unknown");
+  await click("Reject");
+  await click("Cancel");
+  await click("Accept P1");
+  expect(writes).toEqual([]);
+  await click("Confirm changes");
+  expect(writes).toEqual([{ expectedVersion: "a".repeat(64), approved: true, action: { kind: "review", decision: "accept", id: "match", project: "P1" } }]);
+  expect(dom.container.textContent).not.toContain("Review draft");
+  expect(dom.container.textContent).toContain("The catalog changed");
+});
+
+test("discovery requires an editor and validates nested signals and the returned receipt", async () => {
+  const sample = reviewCatalog().portfolio!;
+  for (const portfolio of [{ ...sample, editor: undefined }, { ...sample, health: { ...sample.health, current: [{}] } }]) {
+    const browser = portfolioClient(async () => Response.json({ ...catalog, portfolio }));
+    expect((await browser.read()).ok).toBe(false);
+  }
+  const browser = portfolioClient(async () => Response.json({ discovery: sample.discovery, work: null,
+    receipt: { requestId: "other", at: 123, replayed: false } }));
+  expect(await browser.discover({ kind: "refresh", repositories: [], desk: true }, "a".repeat(64), 1, newRequestId())).toBe(0);
+});
