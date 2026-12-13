@@ -141,7 +141,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
         <ViewSwitch view={view} onChange={next => {
           setView(next);
-          if (next === "week") state.refresh();
+          if (next === "week") state.refreshOutline();
           if (next === "everything") setOpenedEverything(true);
         }} />
         {view === "strategy" && !hidden && (startup.state === "ready" ?
