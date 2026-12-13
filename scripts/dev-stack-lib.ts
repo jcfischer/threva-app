@@ -6,7 +6,7 @@ import { STUDIO_AREA } from "./dev-stack-studio";
 
 export const DEFAULT_PORT = 8790;
 
-export const MIN_CORTEX_TAG = "v6.62.0";
+export const MIN_CORTEX_TAG = "v6.63.0";
 
 export const CORTEX_ADAPTERS_TAG = "v0.3.0";
 

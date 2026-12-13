@@ -14,6 +14,8 @@ import { mailHealth } from "../day/mail-health";
 import { StudioCard } from "../studio/card";
 import { useI18n, type I18n } from "../i18n";
 import { sweepText } from "../i18n/served";
+import { dayOrder } from "./day-off";
+import { DayOff } from "../day/day-off";
 import { BriefingView } from "../day/briefing-view";
 import { around, interruptionReasonMessage, type ThenLine, type WhyNow } from "./around";
 import { allowsCardKey, keyMap } from "./keys";
@@ -116,20 +118,24 @@ function ThenLineView({ then, onPull }: { then: ThenLine; onPull: (k: string) =>
 
 export interface QueueBodyProps {
   state: DeskState;
+  fullQueue?: readonly Entry[];
   session: Session;
   setSession: (s: Session) => void;
   now: number;
   onOpenDesk?: (slug: string) => void;
 }
 
-export function QueueBody({ state, session, setSession, now, onOpenDesk }: QueueBodyProps) {
+export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDesk }: QueueBodyProps) {
   const i18n = useI18n();
   const { t, tn } = i18n;
   const outer = useQueue();
   const [added, setAdded] = useState<{ text: string; next?: string } | null>(null);
   const [receipt, setReceipt] = useState<{ id: number; receipt: MailReceipt } | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, "yes" | "no">>(() => new Map());
-  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
+  const order = state.view && dayOrder(state.view, session.pin);
+  const [allDate, setAllDate] = useState<string | null>(null);
+  const showAll = order?.date === allDate;
+  const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick, showAll ? "all" : "focus") : [];
   const first = queue.at(0);
   const front = first?.k ?? "";
   const cardStart = useRef<HTMLDivElement>(null);
@@ -188,6 +194,8 @@ export function QueueBody({ state, session, setSession, now, onOpenDesk }: Queue
             {t("mail.check")}
           </p>
         )}
+        {state.view.dayOff && state.view.dayOff.date !== state.view.myDay?.date && <p role="status" className="mail-warning">{t("dayOff.mismatch")}</p>}
+        {order && <DayOff key={order.date} order={order} showAll={showAll} toggle={() => { setAllDate(showAll ? null : order.date); }} queue={fullQueue ?? queue} onPull={openFromBriefing} />}
         {added !== null && (
           <div className="toast row" role="status">
             <span>{added.text}</span>
