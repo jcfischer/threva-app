@@ -643,6 +643,8 @@ export const en = {
   "thread.added": "Added to the topic. {name} reads it the next time they think.",
   "everything.tree": "Hierarchy",
   "everything.tasks": "Open tasks",
+  "everything.review": "Ready for review",
+  "everything.failed": "Hand-off failed",
   "everything.filter": "Filter by task title or parent path",
   "everything.clear": "Clear filter",
   "everything.matches": { one: "{count} match in this list", other: "{count} matches in this list" },

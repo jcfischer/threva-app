@@ -199,3 +199,36 @@ test("filtering reuses titles until a fresh snapshot arrives, even at the same r
     await cleanup();
   }
 });
+
+test("working hand-offs group by task identity while ready and failed tasks stay with me", async () => surface(async (container, { day }) => {
+  await click(container, "Open tasks");
+  const delegated = () => container.querySelector('section[aria-label="Delegated"]');
+  const task = (id: string) => container.querySelector(`[data-open-task="${id}"]`);
+  expect(delegated()).toBeNull();
+  day.handoffs = {
+    room: { state: "working", line: "With Iris" },
+    plain: { state: "ready", line: "Aster has an answer." },
+    keys: { state: "failed", line: "Missing address" },
+    done: { state: "working", line: "Old hand-off" },
+    missing: { state: "working", line: "Unlinked hand-off" },
+  };
+  await click(container, "Reload");
+  expect(delegated()?.querySelectorAll("[data-open-task]")).toHaveLength(1);
+  expect(delegated()?.contains(task("room"))).toBe(true);
+  expect(task("room")?.textContent).toContain("With Iris");
+  expect(task("plain")?.textContent).toContain("Ready for review");
+  expect(task("keys")?.textContent).toContain("Hand-off failed");
+  expect(container.querySelectorAll("[data-open-task]")).toHaveLength(7);
+  expect(container.textContent).not.toContain("Old hand-off");
+  expect(container.textContent).not.toContain("Unlinked hand-off");
+  const field = searchField(container);
+  await inputText(field, "work");
+  expect(delegated()).toBeNull();
+  await inputText(field, "club room");
+  expect(delegated()?.contains(task("room"))).toBe(true);
+  day.handoffs = {};
+  await click(container, "Reload");
+  expect(delegated()).toBeNull();
+  expect(task("room")?.textContent).not.toContain("With Iris");
+  expect(task("room")?.textContent).toContain("Book the room");
+}));
