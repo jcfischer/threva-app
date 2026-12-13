@@ -4,6 +4,13 @@ import { useI18n } from "../i18n";
 import { SourceMark } from "../source-mark";
 import { rowState, rowTime } from "./time";
 
+const reasonKeys = {
+  manual: "everything.priorityManual",
+  due: "everything.priorityDue",
+  focus: "everything.priorityFocus",
+  balance: "everything.priorityBalance",
+} as const;
+
 function fold(value: string, locale: string) {
   return value.normalize().toLocaleLowerCase(locale);
 }
@@ -28,9 +35,11 @@ function openTasks(day: MyDayOutline, locale: string) {
   return [...tasks.values()];
 }
 
-export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
+export function OpenTasks({ day, stale, byPriority, onOrder, query, onQuery, onOpen }: {
   day: MyDayOutline;
   stale: boolean;
+  byPriority: boolean;
+  onOrder: (byPriority: boolean) => void;
   query: string;
   onQuery: (value: string) => void;
   onOpen: (id: string) => void;
@@ -40,16 +49,24 @@ export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
   const i18n = useI18n();
   const { t, tn, locale } = i18n;
   const tasks = useMemo(() => openTasks(day, locale), [day, locale]);
+  const priority = !stale && day.priority?.date === day.date && day.priority.revision === day.revision ? day.priority : undefined;
+  const ranks = byPriority && priority ? new Map(priority.items.map(({ id, reason }, index) => [id, { reason, index }])) : null;
   const words = fold(query, locale).split(/\s+/).filter(Boolean);
-  const matches = words.length ? tasks.filter(({ text }) => words.every(word => text.includes(word))) : tasks;
+  const matches = words.length ? tasks.filter(({ text }) => words.every(word => text.includes(word))) : [...tasks];
   const missing = day.studioStatus === "unavailable" || day.studioProjects?.some(project => project.state === null);
+  if (ranks) {
+    const position = (id: string) => ranks.get(id)?.index ?? Number.MAX_SAFE_INTEGER;
+    matches.sort((a, b) => position(a.row.id) - position(b.row.id));
+  }
   const personal = matches.filter(task => task.handoff?.state !== "working");
   const delegated = matches.filter(task => task.handoff?.state === "working");
   function renderTask({ row, path, handoff }: typeof matches[number]) {
+    const reason = ranks?.get(row.id)?.reason;
     const time = rowTime(row, day.date, i18n);
     return <button key={row.id} type="button" className="open-task" data-open-task={row.id} onClick={() => { onOpen(row.id); }}>
       <span>{row.title}{row.external && <SourceMark external={row.external} />}</span>
       <span className="faint">{path}</span>
+      {ranks && <span className="faint">{t(reason ? reasonKeys[reason] : "everything.unranked")}</span>}
       {handoff?.state === "ready" && <strong>{t("everything.review")}</strong>}
       {handoff?.state === "failed" && <strong className="outline-warning">{t("everything.failed")}</strong>}
       {handoff && (handoff.state === "ready" || handoff.state === "failed" || handoff.state === "working") && <span>{handoff.line}</span>}
@@ -59,6 +76,12 @@ export function OpenTasks({ day, stale, query, onQuery, onOpen }: {
   return <div className="cur">
     <h2>{t("everything.tasks")}{!stale && !missing && ` · ${tn("everything.openCount", tasks.length)}`}</h2>
     {missing && <p role="alert">{t("everything.partial")}</p>}
+    <div className="seg task-order" role="group" aria-label={t("everything.taskOrder")}>
+      <button type="button" aria-pressed={!!ranks} disabled={!priority} onClick={() => { onOrder(true); }}>{t("everything.priority")}</button>
+      <button type="button" aria-pressed={!ranks} onClick={() => { onOrder(false); }}>{t("everything.outlineOrder")}</button>
+    </div>
+    {!priority && <p className="faint">{t("everything.priorityMissing")}</p>}
+    {ranks && priority?.coverage === "partial" && <p role="alert">{t("everything.priorityPartial")}</p>}
     <label htmlFor={id}>{t("everything.filter")}</label>
     <div className="row task-filter">
       <input ref={field} id={id} type="search" autoComplete="off" value={query} onInput={event => { onQuery(event.currentTarget.value); }} />
