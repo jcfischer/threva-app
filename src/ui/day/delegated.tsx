@@ -37,7 +37,16 @@ function useDelegated(client: DeskClient) {
   return snapshot;
 }
 
-function WorkRow({ run, card, clock }: { run: LiveWorkRun; card?: DeskItem; clock: Intl.DateTimeFormat }) {
+function taskEvidence(run: LiveWorkRun, cards: ReadonlyMap<string, DeskItem> | null) {
+  if (run.source !== "ranger" || run.state !== "waiting" || run.waitingOn !== "principal" || !run.attentionKey) return {};
+  if (!cards) return { notice: "delegated.unavailable" } as const;
+  const card = cards.get(run.attentionKey);
+  if (card?.freshness === "stale") return { notice: "delegated.stale" } as const;
+  if (card?.freshness && card.freshness !== "fresh") return { notice: "delegated.unavailable" } as const;
+  return { card };
+}
+
+function WorkRow({ run, card, notice, clock }: { run: LiveWorkRun; card?: DeskItem; notice?: "delegated.unavailable" | "delegated.stale"; clock: Intl.DateTimeFormat }) {
   const i18n = useI18n();
   const { t } = i18n;
   const source = t(`wall.live.${run.source}`);
@@ -53,7 +62,7 @@ function WorkRow({ run, card, clock }: { run: LiveWorkRun; card?: DeskItem; cloc
     {run.lastEvidenceAt !== undefined && <p>{t("delegated.evidence", { when: clock.format(run.lastEvidenceAt) })}</p>}
     {run.activity && <p>{run.activity}</p>}
     {run.state === "waiting" && run.waitingOn === "other" && <p>{t("delegated.other")}</p>}
-    {run.state === "waiting" && !card && !run.activity && <p>{t("delegated.noReason")}</p>}
+    {notice ? <p role="status">{t(notice)}</p> : run.state === "waiting" && !card && !run.activity && <p>{t("delegated.noReason")}</p>}
     {card && <>
       <p>{card.why}</p>
       {card.detail.summary && card.detail.summary !== card.why && <p>{card.detail.summary}</p>}
@@ -74,25 +83,22 @@ function WorkRow({ run, card, clock }: { run: LiveWorkRun; card?: DeskItem; cloc
   </RunDisclosure>;
 }
 
-function Readings({ client, items }: { client: DeskClient; items: readonly DeskItem[] }) {
+function Readings({ client, items }: { client: DeskClient; items: readonly DeskItem[] | null }) {
   const { t, locale } = useI18n();
   const snapshot = useDelegated(client);
   if (!snapshot) return <p role="status">{t(snapshot === null ? "delegated.failed" : "wall.live.checking")}</p>;
   const clock = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const missing = snapshot.sources.filter(row => row.state === "unavailable").map(row => t(`wall.live.${row.source}`));
-  const cards = new Map(items.filter(item => item.source === "ranger" && isAgentItem(item) && (!item.freshness || item.freshness === "fresh")).map(item => [item.key, item]));
+  const cards = items && new Map(items.filter(item => item.source === "ranger" && isAgentItem(item)).map(item => [item.key, item]));
   return <>
     <p className="faint">{t("delegated.observed", { when: clock.format(snapshot.observedAt) })}</p>
     {missing.length > 0 && <p role="status">{t("delegated.missing", { sources: missing.join(", ") })}</p>}
     {snapshot.runs.length === 0 && !missing.length && <p>{t("wall.live.noRuns")}</p>}
-    {snapshot.runs.map(run => {
-      const card = run.source === "ranger" && run.state === "waiting" && run.waitingOn === "principal" && run.attentionKey ? cards.get(run.attentionKey) : undefined;
-      return <WorkRow key={run.id} run={run} card={card} clock={clock} />;
-    })}
+    {snapshot.runs.map(run => <WorkRow key={run.id} run={run} {...taskEvidence(run, cards)} clock={clock} />)}
   </>;
 }
 
-export function Delegated({ client, items }: { client: DeskClient; items: readonly DeskItem[] }) {
+export function Delegated({ client, items }: { client: DeskClient; items: readonly DeskItem[] | null }) {
   const [open, setOpen] = useState(false);
   const { t } = useI18n();
   return <div className="delegated">

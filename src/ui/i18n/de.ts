@@ -1125,6 +1125,8 @@ export const de: Messages = {
   "delegated.blocked": "Blockiert",
   "delegated.other": "Wartet auf jemand anderen.",
   "delegated.evidence": "Letzter Nachweis · {when}",
+  "delegated.stale": "Die Aufgabendetails sind veraltet. Die Tagesansicht versucht es erneut.",
+  "delegated.unavailable": "Die Aufgabendetails sind nicht verfügbar. Die Tagesansicht versucht es erneut.",
   "delegated.noReason": "Kein Grund angegeben. Prüfe die ursprüngliche Aufgabe.",
   "delegated.missing": "Nicht verfügbar oder veraltet · {sources}. Manche Aufgaben fehlen möglicherweise.",
   "delegated.failed": "Delegierte Arbeit konnte nicht geladen werden. Die Tagesansicht versucht es erneut.",

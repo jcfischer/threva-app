@@ -14,6 +14,7 @@ try {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     let reading: typeof delegatedWork | null = delegatedWork;
+    let desk: typeof delegatedDesk | null = delegatedDesk;
     let reads = 0;
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -24,7 +25,7 @@ try {
       switch (url.pathname) {
         case "/": return route.fulfill({ path: "dist/ui/index.html" });
         case "/api/desk/contract": return route.fulfill({ json: { version: "2.14.0" } });
-        case "/api/desk": return route.fulfill({ json: delegatedDesk });
+        case "/api/desk": return desk ? route.fulfill({ json: desk }) : route.fulfill({ status: 503 });
         case "/api/desk/studio": return route.fulfill({ json: { studio: null } });
         case "/api/desk/live-work":
           reads++;
@@ -45,6 +46,17 @@ try {
     await panel.getByText(/Ask the owner/).waitFor();
     assert.equal(await panel.getByRole("link").getAttribute("href"), "https://github.com/example/demo/issues/24");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    desk = { ...delegatedDesk, items: delegatedDesk.items.map(item => ({ ...item, freshness: "stale" })) };
+    await page.clock.fastForward(POLL_MS + 100);
+    await panel.getByText(/Task details are out of date/).waitFor();
+    assert.equal(await panel.getByRole("link").count(), 0);
+    desk = null;
+    await page.clock.fastForward(POLL_MS + 100);
+    await panel.getByText(/Task details are unavailable/).waitFor();
+    assert.equal(await panel.getByText(/No reason was supplied/).count(), 0);
+    desk = delegatedDesk;
+    await page.clock.fastForward(POLL_MS + 100);
+    await panel.getByText(/Ask the owner/).waitFor();
     await page.getByRole("button", { name: "Back to Day", exact: true }).click();
     assert.equal(await panel.count(), 0);
     await open.click();

@@ -195,7 +195,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
     <>
-      {state.view && <Delegated client={client} items={state.error ? [] : state.view.items} />}
+      {state.view && <Delegated client={client} items={state.error ? null : state.view.items} />}
       <div className="daygrid one">
         <QueueView client={client} state={state} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
         {state.view && <aside className="rail">

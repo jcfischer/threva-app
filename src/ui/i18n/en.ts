@@ -1123,6 +1123,8 @@ export const en = {
   "delegated.blocked": "Blocked",
   "delegated.other": "Waiting for someone else.",
   "delegated.evidence": "Last evidence · {when}",
+  "delegated.stale": "Task details are out of date. Day will check again.",
+  "delegated.unavailable": "Task details are unavailable. Day will check again.",
   "delegated.noReason": "No reason was supplied. Check the original task.",
   "delegated.missing": "Missing or out of date · {sources}. Some work may be missing.",
   "delegated.failed": "Could not read delegated work. Day will check again.",

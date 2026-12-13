@@ -1,19 +1,19 @@
 import { expect, test } from "bun:test";
 import { act } from "react";
 import { createMemoryClient } from "@desk/memory-client";
-import type { LiveWorkSnapshot } from "@desk/types";
+import type { DeskView, LiveWorkSnapshot } from "@desk/types";
 import { DayView } from "../src/ui/app";
 import { EMPTY_SESSION } from "../src/ui/queue/order";
 import { mountDom } from "./fixtures/dom";
 import { delegatedDesk, delegatedWork } from "./fixtures/delegated";
 import { readyEmptySnapshot, uncoveredSnapshot } from "./fixtures/wall-live-work";
 
-async function inspect(snapshot: LiveWorkSnapshot | null, check: (panel: HTMLElement) => void) {
+async function inspect(snapshot: LiveWorkSnapshot | null, check: (panel: HTMLElement) => void, view: DeskView = delegatedDesk, failed = false) {
   const { root, container, cleanup } = mountDom();
   const client = createMemoryClient();
   if (snapshot) client.seed("liveWork", { ok: true, data: snapshot });
   try {
-    await act(async () => root.render(<DayView client={client} state={{ view: delegatedDesk, studio: null, error: null, refresh: () => {} }}
+    await act(async () => root.render(<DayView client={client} state={{ view, studio: null, error: failed ? { message: null } : null, refresh: () => {} }}
       session={EMPTY_SESSION} setSession={() => {}} now={delegatedWork.observedAt} />));
     const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Delegated work");
     expect(button).toBeDefined();
@@ -61,4 +61,26 @@ test("a wait without a matching attention key cannot borrow an issue or its next
     expect(panel.textContent).not.toContain("Ask the owner");
     expect(panel.querySelector("a")).toBeNull();
   });
+});
+
+function withheld(panel: HTMLElement) {
+  expect(panel.textContent).toContain("Waiting for you");
+  expect(panel.textContent).not.toContain("No reason was supplied");
+  expect(panel.textContent).not.toContain("The checkout is missing.");
+  expect(panel.textContent).not.toContain("Ask the owner");
+  expect(panel.querySelector("a")).toBeNull();
+}
+
+test("a failed Desk refresh cannot turn a matching blocker into missing evidence", async () => {
+  await inspect(delegatedWork, panel => {
+    withheld(panel);
+    expect(panel.textContent).toContain("Task details are unavailable");
+  }, delegatedDesk, true);
+});
+
+test("a matching stale blocker never exposes old evidence or its issue link", async () => {
+  await inspect(delegatedWork, panel => {
+    withheld(panel);
+    expect(panel.textContent).toContain("Task details are out of date");
+  }, { ...delegatedDesk, items: delegatedDesk.items.map(item => ({ ...item, freshness: "stale" })) });
 });
