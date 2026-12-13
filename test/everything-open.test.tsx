@@ -5,7 +5,7 @@ import { act } from "react";
 import { createClient } from "@desk/client";
 import { EverythingView } from "../src/ui/everything/view";
 import { served } from "./fixtures/desk";
-import { mountDom } from "./fixtures/dom";
+import { inputText, mountDom } from "./fixtures/dom";
 import { openTasksFixture, row } from "./fixtures/outline";
 
 async function surface(run: (container: HTMLElement, fixture: ReturnType<typeof openTasksFixture>, fail: (value: boolean) => void) => Promise<void>) {
@@ -118,6 +118,83 @@ test("leaving the list keeps the current outline without reading it again", asyn
     const before = reads;
     await click(container, "Hierarchy");
     expect(reads).toBe(before);
+  } finally {
+    await cleanup();
+  }
+});
+
+function searchField(container: Element) {
+  const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+  expect(input).not.toBeNull();
+  return input!;
+}
+
+test("task search combines words in titles and parent paths without reordering or merging duplicate titles", async () => surface(async (container, { room }) => {
+  await click(container, "Open tasks");
+  const field = searchField(container);
+  const ids = () => Array.from(container.querySelectorAll("[data-open-task]"), row => row.getAttribute("data-open-task"));
+  await inputText(field, "  ROOM ");
+  expect(ids()).toEqual(["plain", "room"]);
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("2 matches");
+  await inputText(field, "club committee");
+  expect(ids()).toEqual(["room", "list", "tables", "keys"]);
+  await inputText(field, "Committee room");
+  expect(ids()).toEqual(["room"]);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-open-task="room"]')!.click());
+  expect(container.querySelector("h2")?.textContent).toBe("Book the room");
+  expect(container.textContent).toContain("Committee");
+  await click(container, "Open tasks");
+  expect(searchField(container).value).toBe("Committee room");
+  expect(ids()).toEqual(["room"]);
+  room.done = true;
+  await click(container, "Reload");
+  expect(ids()).toEqual([]);
+  expect(container.textContent).toContain("No matches in this list.");
+  await click(container, "Clear filter");
+  expect(searchField(container).value).toBe("");
+  expect(ids()).toEqual(["due", "plain", "late", "list", "tables", "keys"]);
+}));
+
+test("a search with no visible matches keeps partial and stale warnings through recovery", async () => surface(async (container, { day }, fail) => {
+  day.studioStatus = "unavailable";
+  day.studioTasks = [{ id: "room", slug: "topic" }];
+  await click(container, "Open tasks");
+  await inputText(searchField(container), "club room");
+  expect(container.textContent).toContain("Studio is unavailable");
+  expect(container.textContent).toContain("No matches in this list.");
+  expect(container.textContent).not.toContain("No open tasks");
+  expect(container.querySelectorAll("[data-open-task]")).toHaveLength(0);
+  fail(true);
+  await click(container, "Reload");
+  expect(container.textContent).toContain("out of date");
+  expect(container.textContent).toContain("No matches in this list.");
+  day.studioStatus = "synced";
+  fail(false);
+  await click(container, "Reload");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.querySelectorAll("[data-open-task]")).toHaveLength(1);
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("1 match");
+}));
+
+test("filtering reuses titles until a fresh snapshot arrives, even at the same revision", async () => {
+  const { root, container, cleanup } = mountDom();
+  const { day, room } = openTasksFixture();
+  let title = "Schedule meeting";
+  let reads = 0;
+  Object.defineProperty(room, "title", { get() { reads++; return title; } });
+  const client = createClient(async () => Response.json(served(day)));
+  try {
+    await act(async () => root.render(<EverythingView client={client} initialDay={day} />));
+    await click(container, "Open tasks");
+    const field = searchField(container);
+    await inputText(field, "updated");
+    const before = reads;
+    await inputText(field, "updated title");
+    expect(reads).toBe(before);
+    expect(container.textContent).toContain("No matches in this list.");
+    title = "Updated title";
+    await click(container, "Reload");
+    expect(container.querySelector('[data-open-task="room"]')?.textContent).toContain(title);
   } finally {
     await cleanup();
   }

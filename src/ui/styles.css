@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;white-space:nowrap}
 .pill.wait{background:var(--wait-soft);color:var(--wait)} .pill.think{background:var(--accent-soft);color:var(--accent)}
 .pill.calm{background:var(--sunk);color:var(--dim)} .pill.local{background:var(--local-soft);color:var(--local)} .pill.ok{background:var(--ok-soft);color:var(--ok)}
-input[type=text],input[type=date],textarea{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;min-width:0}
+input[type=text],input[type=date],.task-filter input,textarea{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;min-width:0}
 textarea{min-height:74px;resize:vertical}
 label{font-size:13px;font-weight:600;color:var(--dim);display:flex;flex-direction:column;gap:5px}
 .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px;background:var(--panel);text-align:left;width:100%}
@@ -181,6 +181,7 @@ button.chip{border:1px solid transparent;font-size:inherit}
 .view-switch{align-self:flex-start}
 .everything{min-width:0}
 .everything>.row{margin-bottom:12px}
+.task-filter input{flex:1 1 12ch}
 .open-task{font:inherit;display:flex;flex-direction:column;gap:3px;color:var(--fg);text-align:left;background:none;padding:10px 0;border:0;border-top:1px solid var(--line);overflow-wrap:anywhere;cursor:pointer}
 .open-task:hover{color:var(--accent)}
 .outline-row{grid-template-columns:24px minmax(0,1.2fr) minmax(0,1fr) auto auto}

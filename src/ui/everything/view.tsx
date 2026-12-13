@@ -70,6 +70,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   const i18n = useI18n();
   const { t, tn } = i18n;
   const [day, setDay] = useState(initialDay);
+  const [taskFilter, setTaskFilter] = useState("");
   const [listing, setListing] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const showingList = listing && !detail;
@@ -247,7 +248,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
   if (showingList) return <section className="everything" aria-label={t("everything.label")}>
     {controls}
     {error && <p role="alert">{t("everything.stale")}</p>}
-    <OpenTasks day={day} stale={!!error} onOpen={setDetail} />
+    <OpenTasks day={day} stale={!!error} query={taskFilter} onQuery={setTaskFilter} onOpen={setDetail} />
   </section>;
   const current = path.at(-1)!;
   const parents = path.slice(0, -1);
