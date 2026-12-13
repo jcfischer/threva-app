@@ -80,13 +80,24 @@ try {
     await button("Balance & planning").click();
     const plan = page.locator(".portfolio-planning");
     for (const area of balanceRows) await verify(plan, area);
-    await button("Draft a weekly plan").click();
-    areas = balanceRows.toReversed();
-    await button("Cancel").click();
-    for (const area of areas) await verify(plan, area);
-    assert.deepEqual(await plan.locator(".plan-share strong").allInnerTexts(), areas.map(area => area.areaTitle));
+    const refreshPlan = async (next: typeof balanceRows) => {
+      await button("Draft a weekly plan").click();
+      areas = next;
+      const response = page.waitForResponse(origin + "/api/desk/portfolio/plan");
+      await button("Cancel").click();
+      await response;
+      await button("Draft a weekly plan").waitFor();
+      for (const area of next) await verify(plan, area);
+      assert.deepEqual(await plan.locator(".plan-share strong").allInnerTexts(), next.map(area => area.areaTitle));
+    };
+    await refreshPlan(balanceRows.toReversed());
+    await refreshPlan(balanceRows.filter(area => area.areaId !== "area:me"));
+    assert.equal(await plan.locator('[data-balance-area="area:me"]').count(), 0);
+    assert.equal(await plan.getByRole("meter", { name: "Me", exact: true }).count(), 0);
+    assert.doesNotMatch(await plan.innerText(), /Actual 96%|Completed 24/);
+    await refreshPlan(balanceRows);
     assert.deepEqual(errors, []);
-    console.log(width, "Everything and Portfolio matched 4%, 0%, 96% by ID in both orders");
+    console.log(width, "Everything and Portfolio matched 4%, 0%, 96% by ID in both orders, through loss and recovery");
     await page.close();
   }
 } finally {
