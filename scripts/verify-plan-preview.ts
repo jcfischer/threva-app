@@ -67,7 +67,7 @@ try {
     await enter();
     await button("Compare a variation").click();
     const target = page.getByLabel("Target (%)");
-    for (const value of ["101", "100.001", "-1", ""]) {
+    for (const value of ["101", "50.001", "100.001", "-1", ""]) {
       await target.fill(value);
       await button("Preview changes").click();
       assert.equal(await target.getAttribute("aria-invalid"), "true");

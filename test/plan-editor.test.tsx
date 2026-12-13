@@ -19,7 +19,7 @@ test("draft explains the selected period, measure, recorded share and protected 
 });
 
 test("invalid percentages have inline guidance and exact endpoints remain valid", () => {
-  for (const html of [editor(10100), editor(6000, -1)]) {
+  for (const html of [editor(10100), editor(5000.1), editor(6000, 25.5), editor(6000, -1)]) {
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain("Enter 0 to 100 with up to two decimal places.");
   }

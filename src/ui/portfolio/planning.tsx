@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PlanObservation, PortfolioPlan, PortfolioPlanRequest } from "@the-metafactory/cortex/desk-api";
+import type { PlanAllocation, PlanObservation, PlanPeriod, PortfolioPlan, PortfolioPlanRequest } from "@the-metafactory/cortex/desk-api";
 import type { HierarchyData } from "@desk/portfolio";
 import { planningClient, type PlanningView } from "@desk/planning";
 import { newRequestId, type RequestId } from "@desk/request-id";
@@ -12,14 +12,27 @@ interface Props { portfolio: HierarchyData }
 type Assessment = NonNullable<PlanningView["actuals"]>;
 interface Pending { input: PortfolioPlanRequest; id: RequestId }
 
-function AssessmentView({ plan, facts, portfolio, balance, saved }: Props & Pick<PlanningView, "balance"> & { saved?: PortfolioPlan | null } & { plan: PortfolioPlan; facts: Assessment }) {
+export function savedTargets(saved: PortfolioPlan | null | undefined, currency: string) {
+  const targets = new Map<string, number>();
+  const key = (period: PlanPeriod, row: PlanAllocation) =>
+    JSON.stringify([period.id, period.startAt, period.endAt, row.projectId, row.measure]);
+  for (const period of saved?.periods ?? []) {
+    for (const row of period.allocations) {
+      if (row.measure === "costMinor" && saved?.currency !== currency) continue;
+      targets.set(key(period, row), row.targetBps);
+    }
+  }
+  return (period: PlanPeriod, row: PlanAllocation) => targets.get(key(period, row));
+}
+
+function AssessmentView({ plan, facts, portfolio, balance, saved }: Props & Pick<PlanningView, "balance"> & { saved?: PortfolioPlan | null; plan: PortfolioPlan; facts: Assessment }) {
   const { locale, t, number } = useI18n();
   const pct = (n: number | null) => n === null ? t("planning.unknown") : number(n / 100) + "%";
   const date = (ms: number) => new Date(ms).toLocaleString(locale);
+  const savedTarget = savedTargets(saved, plan.currency);
   const readings = new Map(facts.rows.map(row => [JSON.stringify([row.periodId, row.projectId]), row]));
   const projects = new Map(portfolio.projects.map(row => [row.id, row]));
   return <PeriodTree plan={plan} render={item => {
-    const previous = saved?.periods.find(period => period.id === item.id && period.startAt === item.startAt && period.endAt === item.endAt);
     const summary = facts.periods.find(p => p.periodId === item.id);
     return <>
       <h4>{t(`planning.${item.horizon}`)} {summary?.active && <small>{t("planning.active")}</small>}</h4>
@@ -30,8 +43,7 @@ function AssessmentView({ plan, facts, portfolio, balance, saved }: Props & Pick
       {item.allocations.map(row => {
         const reading = readings.get(JSON.stringify([item.id, row.projectId]));
         const project = projects.get(row.projectId);
-        const before = previous?.allocations.find(old => old.projectId === row.projectId && old.measure === row.measure &&
-          (row.measure !== "costMinor" || saved?.currency === plan.currency))?.targetBps;
+        const before = savedTarget(item, row);
         return <section key={row.projectId} className="plan-record">
           <h4>{project?.title ?? row.projectId} · {t(`planning.${row.measure}`)}</h4>
           {saved !== undefined && <p>{t(before === undefined ? "planning.targetProposal" :
