@@ -95,7 +95,7 @@ export type DeskEvent = Pick<CortexDeskEvent, "key" | "at" | "end" | "title" | "
 
 export type DeskAgents = CortexDeskView["agents"];
 export type DoneEntry = DeskAutonomy["done"][number];
-export type AreaShare = Pick<AreaReview, "areaId" | "targetShare" | "actualShare">;
+export type AreaShare = AreaReview;
 export interface TodayTask {
   task: Pick<OutlineNode, "id" | "title" | "external">;
   areaTitle: string;

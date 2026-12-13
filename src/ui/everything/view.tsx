@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNod
 import { newRequestId, type DeskClient } from "@desk/client";
 import type { SafeHref } from "@desk/safe-link";
 import type { AreaShare, MyDayOutline, OutlineCommand, OutlineRow } from "@desk/types";
+import { BalanceShares } from "../balance-shares";
 import { useI18n } from "../i18n";
 import { destinations, dropMove, moveTo, pathTo, stepMove, type Move } from "./moves";
 import { detailsOf, keepPlace, keptPlace, NoteSaver, pageLine, type NoteNotice, type PlaceStore } from "./note";
@@ -327,7 +328,7 @@ export function EverythingView({ client, active = true, initialDay = null, openR
     <h2>{titleParts(current.title).map((part, index) => part.href ? <TitleLink key={index} href={part.href} text={part.text} /> : part.text)}</h2>
     {isArea(current.id) && <div className="stack">
       <span className="faint">{t("everything.importance", { value: current.weight })}</span>
-      {share ? <><div className="balbar" aria-hidden="true"><i style={{ width: `${Math.round(share.actualShare * 100)}%` }} /><b style={{ left: `${Math.round(share.targetShare * 100)}%` }} /></div><span className="faint">{t("everything.share", { actual: Math.round(share.actualShare * 100), target: Math.round(share.targetShare * 100) })}</span></> : <span className="faint">{t("everything.shareUnavailable")}</span>}
+      {share ? <BalanceShares areas={[share]} /> : <span className="faint">{t("everything.shareUnavailable")}</span>}
     </div>}
     {current.external && <p className="source-line"><SourceMark external={current.external} /><SourceLink external={current.external} /></p>}
     {hasPage && <TimeSection key={`time-${current.id}`} row={current} onSave={saveTime(current)} />}

@@ -678,7 +678,6 @@ export const en = {
   "everything.addPlaceholder": "A new row",
   "everything.add": "Add",
   "everything.importance": "Importance: {value}",
-  "everything.share": "{actual}% of your time this week. The mark is the {target}% you want.",
   "everything.shareUnavailable": "This week’s share is unavailable.",
   "everything.pageWords": { one: "page · {count} word", other: "page · {count} words" },
 
@@ -1146,7 +1145,7 @@ export const en = {
   "ranking.reset": "Rank by the usual rules again",
   "planning.title": "Balance & planning",
   "planning.scope": "Compare project allocations without scheduling work. Approval saves a private plan. Saving leaves Ranger scheduling unchanged.",
-  "planning.areas": "Balance this week",
+  "planning.areas": "Task completions this week · shares weighted by effort",
   "planning.completions": "Completed",
   "planning.target": "Target",
   "planning.actual": "Actual",
