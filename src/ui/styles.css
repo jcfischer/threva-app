@@ -817,3 +817,10 @@ span.open-wall small { max-width:28ch }
   .trial-columns{grid-template-columns:minmax(0,1fr);gap:16px}
   .trial-instructions,.trial-form,.trial-now,.trial-history{padding:14px}
 }
+.delegated{margin:8px 0;overflow-wrap:anywhere}
+.delegated section{padding:8px 14px;background:var(--sunk);border-radius:10px}
+.delegated details{padding:10px 0}
+.delegated details+details{border-top:1px solid var(--line)}
+.delegated summary{cursor:pointer}
+.delegated p{margin:6px 0}
+.delegated a{margin-right:12px}
