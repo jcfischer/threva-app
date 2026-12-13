@@ -12,6 +12,9 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "en", timezoneId: "America/Los_Angeles" });
     page.setDefaultTimeout(4500);
     let desk = calendarDesk();
+    assert(desk.calendarAvailability);
+    desk.calendarAvailability.sources.push({ kind: "unknown", id: "other", reasonPhrase: { code: "calendar.capability-unknown", params: { source: "other" } } });
+    desk.today.push({ ...desk.today[0], source: "third", key: "third:one", title: "Lunch" });
     await page.clock.install({ time: new Date(desk.generatedAt) });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -46,6 +49,8 @@ try {
     const week = page.locator(`[data-week-date="${sunday}"]`);
     for (const surface of [day, week]) {
       if (surface === week) await views.getByRole("button", { name: "Week" }).click();
+      await page.getByText("Calendar capability unknown · other", { exact: true }).filter({ visible: true }).waitFor();
+      await page.getByText("No window reported · third", { exact: true }).filter({ visible: true }).waitFor();
       const event = surface.locator("details").filter({ hasText: "Visit" });
       await event.locator("summary").click();
       assert.match(await event.innerText(), /11:30 PM/);
@@ -57,6 +62,8 @@ try {
       await tab.close();
     }
     assert.equal(await page.locator(".calendar-gap:visible").count(), 2);
+    assert.equal(await page.getByText("No events shown", { exact: true }).count(), 3);
+    assert.equal(await page.getByText("Nothing booked", { exact: true }).count(), 0);
     assert.match(await page.locator('[data-week-date="2026-10-26"]').innerText(), /12:10 AM Moved/);
     await page.getByRole("button", { name: "Account" }).click();
     await page.getByRole("button", { name: "Settings" }).click();

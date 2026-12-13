@@ -8,13 +8,25 @@ export function dateInZone(at: number, timeZone?: string): string {
 }
 
 export function visibleEvents(view: DeskView, events: DeskEvent[]) {
+  const byId = new Map<string, boolean>();
+  const byName = new Map<string, boolean>();
+  const legacy = new Map<string, boolean>();
+  const key = (source: string, value: string) => JSON.stringify([source, value]);
+  const add = (index: Map<string, boolean>, id: string, enabled: boolean) => index.set(id, enabled || index.get(id) === true);
+  for (const row of view.calendars ?? []) {
+    add(byName, key(row.source, row.name), row.enabled);
+    if (row.calendarId) add(byId, key(row.source, row.calendarId), row.enabled);
+    else add(legacy, key(row.source, row.name), row.enabled);
+  }
   const seen = new Set<string>();
   return events.filter(event => {
     if (seen.has(event.key)) return false;
-    const matches = view.calendars?.filter(row => row.source === event.source && (row.calendarId && event.calendarId
-      ? row.calendarId === event.calendarId
-      : row.name === event.calendar));
-    if (matches?.length && matches.every(row => !row.enabled)) return false;
+    if (event.source !== undefined) {
+      const id = event.calendarId ? byId.get(key(event.source, event.calendarId)) : undefined;
+      const names = event.calendarId ? legacy : byName;
+      const name = event.calendar === undefined ? undefined : names.get(key(event.source, event.calendar));
+      if ((id === false || name === false) && !id && !name) return false;
+    }
     seen.add(event.key);
     return true;
   });
@@ -29,32 +41,34 @@ export function calendarReport(view: DeskView | null) {
   const stale = new Set<string>();
   const missing: string[] = [];
   const windows: { start: string; end: string }[] = [];
+  const unknown = new Set<string>();
+  const noWindow = new Set<string>();
+  const bySource = new Map(sources.map(source => [source.id, source]));
   for (const source of sources) {
-    const selected = rows.filter(row => row.source === source.id);
-    if (selected.length && !selected.some(row => row.enabled)) continue;
     if (source.kind === "attention") continue;
-    if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.capability-unknown" && !selected.length &&
-      !view?.calendarAvailability?.events.some(event => event.source === source.id) &&
-      !view?.today.some(event => event.source === source.id) && !view?.ahead?.some(event => event.source === source.id)) continue;
-    if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.add(source.id);
+    if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.capability-unknown") unknown.add(source.id);
+    else if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.add(source.id);
     else if (failed.has(source.id) || source.kind === "unknown") unavailable.add(source.id);
     else windows.push({ start: dateInZone(source.from - 1, view?.timeZone), end: dateInZone(source.to, view?.timeZone) });
   }
+  for (const event of [...(view?.today ?? []), ...(view?.ahead ?? []), ...(view?.calendarAvailability?.events ?? [])]) {
+    if ("kind" in event && (event.kind === "agent" || event.kind === "agent-stop")) continue;
+    if (event.source && bySource.get(event.source)?.kind !== "calendar") noWindow.add(event.source);
+  }
   for (const row of rows) {
     const label = `${row.name} (${row.source})`;
-    const source = sources.find(s => s.id === row.source);
+    const source = bySource.get(row.source);
     if (!row.enabled) off.push(label);
     else if (!source || source.kind === "attention") unavailable.add(row.source);
     else if (source.kind === "calendar" && !source.calendars.includes(row.calendarId ?? row.name)) missing.push(label);
   }
-  const complete = (date: string) => !missing.length && !unavailable.size && !stale.size && windows.length > 0 &&
-    windows.every(({ start, end }) => start < date && date < end);
-  return { off, unavailable: [...unavailable], stale: [...stale], missing, complete };
+  const hasGap = (date: string) => !windows.length || windows.some(({ start, end }) => date <= start || date >= end);
+  return { off, unavailable: [...unavailable], stale: [...stale], missing, unknown: [...unknown], noWindow: [...noWindow], hasGap };
 }
 
 export function CalendarStatus({ report }: { report: ReturnType<typeof calendarReport> }) {
   const { t } = useI18n();
-  return <>{(["off", "unavailable", "stale", "missing"] as const).map(key => report[key].length > 0 &&
+  return <>{(["off", "unavailable", "stale", "missing", "unknown", "noWindow"] as const).map(key => report[key].length > 0 &&
     <p className="calendar-status" key={key}>{t(`calendar.${key}`, { names: report[key].join(", ") })}</p>)}</>;
 }
 

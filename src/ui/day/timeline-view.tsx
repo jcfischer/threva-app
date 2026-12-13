@@ -130,7 +130,7 @@ export function TimelineView({ view, studio = null, clock, queue = [], onPull }:
   const formatter = new Intl.DateTimeFormat(locale, { timeZone: view.timeZone, hour: "2-digit", minute: "2-digit" });
   const time = (date: Date) => formatter.format(date);
   const report = calendarReport(view);
-  const covered = report.complete(view.myDay?.date ?? dateInZone(view.generatedAt, view.timeZone));
+  const hasGap = report.hasGap(view.myDay?.date ?? dateInZone(view.generatedAt, view.timeZone));
   const c = clock ?? clockAt(Date.now());
   const today = visibleEvents(view, view.today);
   const { timeline, rows, block } = buildEarlier({ ...view, today }, studio, c);
@@ -139,7 +139,7 @@ export function TimelineView({ view, studio = null, clock, queue = [], onPull }:
     <section className="rail timeline" aria-label={t("day.label")}>
       <span className="eyebrow">{t("day.label")}</span>
       <CalendarStatus report={report} />
-      {!covered && <p className="calendar-gap">{t("calendar.gap")}</p>}
+      {hasGap && <p className="calendar-gap">{t("calendar.gap")}</p>}
       <EarlierToday lines={block} />
       {[...timeline.allDay, ...starts].map(event => (
         <Occurrence key={event.key} event={event}>
