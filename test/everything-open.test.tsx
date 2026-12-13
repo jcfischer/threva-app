@@ -176,10 +176,15 @@ test("a search with no visible matches keeps partial and stale warnings through 
   expect(container.querySelector('[role="status"]')?.textContent).toContain("1 match");
 }));
 
-test("filtering reuses titles until a fresh snapshot arrives, even at the same revision", async () => {
+test("filtering reuses titles and priorities until a fresh snapshot arrives, even at the same revision", async () => {
   const { root, container, cleanup } = mountDom();
   const { day, room } = openTasksFixture();
   let title = "Schedule meeting";
+  let priorityReads = 0;
+  day.priority = {
+    date: day.date, revision: day.revision, coverage: "complete",
+    items: [{ get id() { priorityReads++; return "room"; }, reason: "manual" }],
+  };
   let reads = 0;
   Object.defineProperty(room, "title", { get() { reads++; return title; } });
   const client = createClient(async () => Response.json(served(day)));
@@ -189,8 +194,11 @@ test("filtering reuses titles until a fresh snapshot arrives, even at the same r
     const field = searchField(container);
     await inputText(field, "updated");
     const before = reads;
+    const beforePriority = priorityReads;
+    expect(beforePriority).toBeGreaterThan(0);
     await inputText(field, "updated title");
     expect(reads).toBe(before);
+    expect(priorityReads).toBe(beforePriority);
     expect(container.textContent).toContain("No matches in this list.");
     title = "Updated title";
     await click(container, "Reload");

@@ -79,6 +79,18 @@ try {
     }
     await search.fill("room");
     assert.deepEqual(await results(), ["room", "plain"]);
+    const ranked = fixture.priority.items;
+    fixture.priority.items = [{ id: "plain", reason: "manual" }, { id: "room", reason: "balance" }];
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="plain"]').getByText(t("everything.priorityManual"), { exact: true }).waitFor();
+    assert.deepEqual(await results(), ["plain", "room"]);
+    await click(t("everything.clear"));
+    assert.deepEqual(await results(), ["plain", "room", "due", "late", "list", "tables", "keys"]);
+    fixture.priority.items = ranked;
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="room"]').getByText(t("everything.priorityManual"), { exact: true }).waitFor();
+    await search.fill("room");
+    assert.deepEqual(await results(), ["room", "plain"]);
     await reloadOffline();
     await page.getByText(t("everything.priorityMissing")).waitFor();
     assert.deepEqual(await results(), ["plain", "room"]);

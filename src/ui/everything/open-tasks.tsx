@@ -50,14 +50,17 @@ export function OpenTasks({ day, stale, byPriority, onOrder, query, onQuery, onO
   const { t, tn, locale } = i18n;
   const tasks = useMemo(() => openTasks(day, locale), [day, locale]);
   const priority = !stale && day.priority?.date === day.date && day.priority.revision === day.revision ? day.priority : undefined;
-  const ranks = byPriority && priority ? new Map(priority.items.map(({ id, reason }, index) => [id, { reason, index }])) : null;
-  const words = fold(query, locale).split(/\s+/).filter(Boolean);
-  const matches = words.length ? tasks.filter(({ text }) => words.every(word => text.includes(word))) : [...tasks];
-  const missing = day.studioStatus === "unavailable" || day.studioProjects?.some(project => project.state === null);
-  if (ranks) {
+  const ranks = useMemo(() => byPriority && priority
+    ? new Map(priority.items.map(({ id, reason }, index) => [id, { reason, index }]))
+    : null, [byPriority, priority]);
+  const ordered = useMemo(() => {
+    if (!ranks) return tasks;
     const position = (id: string) => ranks.get(id)?.index ?? Number.MAX_SAFE_INTEGER;
-    matches.sort((a, b) => position(a.row.id) - position(b.row.id));
-  }
+    return [...tasks].sort((a, b) => position(a.row.id) - position(b.row.id));
+  }, [tasks, ranks]);
+  const words = fold(query, locale).split(/\s+/).filter(Boolean);
+  const matches = words.length ? ordered.filter(({ text }) => words.every(word => text.includes(word))) : ordered;
+  const missing = day.studioStatus === "unavailable" || day.studioProjects?.some(project => project.state === null);
   const personal = matches.filter(task => task.handoff?.state !== "working");
   const delegated = matches.filter(task => task.handoff?.state === "working");
   function renderTask({ row, path, handoff }: typeof matches[number]) {
