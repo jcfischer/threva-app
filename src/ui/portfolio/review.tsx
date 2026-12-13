@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Discovery, DiscoveryAction } from "@desk/discovery";
 import type { HierarchyData } from "@desk/portfolio";
 import { useI18n } from "../i18n";
-import { Health } from "./health";
+import { dates, Health, thresholds } from "./health";
 
 interface Props {
   portfolio: HierarchyData;
@@ -13,7 +13,15 @@ interface Props {
 }
 type Review = (action: DiscoveryAction) => void;
 type Rule = Discovery["rules"][number];
-const describe = (rule: Rule) => [rule.source, rule.map && "#" + String(rule.map), rule.label, rule.pathPrefix, "→", rule.project].filter(Boolean).join(" · ");
+function Description({ rule }: { rule: Rule }) {
+  const { t } = useI18n();
+  return <>{rule.source}
+    {rule.map !== undefined && <> · {t("discovery.map")} {rule.map}</>}
+    {rule.label && <> · {t("discovery.label")} <bdi>{rule.label}</bdi></>}
+    {rule.pathPrefix && <> · {t("discovery.path")} <bdi>{rule.pathPrefix}</bdi></>}
+    {" → "}{rule.project}
+  </>;
+}
 
 function fieldText(data: FormData, key: string) {
   const value = data.get(key);
@@ -45,7 +53,7 @@ function Sources({ discovery, project, review }: Pick<Props, "discovery"> & { pr
       <button className="btn">{t("discovery.refresh")}</button>
     </form>
     <h4>{t("discovery.rule")}</h4>
-    {discovery.rules.map(rule => <p key={JSON.stringify(rule)}>{describe(rule)}
+    {discovery.rules.map(rule => <p key={JSON.stringify(rule)}><Description rule={rule} />
       <button type="button" className="btn quiet" onClick={() => { review({ kind: "rule", rule, enabled: false }); }}>{t("discovery.remove")}</button></p>)}
     {project && discovery.sources.length > 0 && <form className="project-fields" onSubmit={event => {
       event.preventDefault();
@@ -66,7 +74,7 @@ function Sources({ discovery, project, review }: Pick<Props, "discovery"> & { pr
 }
 
 function Decision({ pending: action, discovery }: { pending: DiscoveryAction; discovery: Discovery }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   switch (action.kind) {
     case "refresh": return <p>{t(action.more ? "discovery.more" : "discovery.refresh")} · {action.repositories.join(", ")} {action.desk && t("discovery.desk")}</p>;
     case "review": {
@@ -75,16 +83,15 @@ function Decision({ pending: action, discovery }: { pending: DiscoveryAction; di
         {item?.kind !== "assignment" && <small> · {t("discovery.separate")}</small>}</p>;
     }
     case "override": return <p>{t(`discovery.${action.mode}`)} · {action.work} → {action.project}</p>;
-    case "rule": return <p>{t(action.enabled ? "discovery.add" : "discovery.remove")} · {describe(action.rule)}
+    case "rule": return <p>{t(action.enabled ? "discovery.add" : "discovery.remove")} · <Description rule={action.rule} />
       {!action.rule.map && !action.rule.label && !action.rule.pathPrefix && <b> · {t("discovery.all")}</b>}</p>;
     case "health": {
       const p = action.preference;
       return <div>{p.project}
-        {(["minimumProgress", "minimumGoalShare", "maxIdleDays", "graceDays", "maxBlockers"] as const)
-          .map(key => <p key={key}>{t(`discovery.${key}`)} · {p.thresholds[key]}</p>)}
-        {(["lastActivityAt", "milestoneDueAt"] as const).map(key =>
-          <p key={key}>{t(`discovery.${key}`)} · {p[key] === null ? t("discovery.unknown") : new Date(p[key]).toLocaleString()}</p>)}
+        {dates.map(key =>
+          <p key={key}>{t(`discovery.${key}`)} · {p[key] === null ? t("discovery.unknown") : new Date(p[key]).toLocaleString(locale)}</p>)}
         <p>{t("discovery.blockers")} · {p.blockers ?? t("discovery.unknown")}</p>
+        {thresholds.map(key => <p key={key}>{t(`discovery.${key}`)} · {p.thresholds[key]}</p>)}
       </div>;
     }
   }
@@ -103,8 +110,9 @@ export function WorkReview({ portfolio, discovery, days, change, submit }: Props
       void submit(action).then(ok => { if (ok) review(undefined); });
     }}>{t("hierarchy.confirm")}</button>
   </section>;
+  const overrides = new Map(discovery.overrides.filter(row => row.project === project).map(row => [row.work, row.mode]));
   return <section className="work-review">
-    <label>{t("discovery.selected")} <select value={project} onChange={event => { select(event.currentTarget.value); }}>
+    <label>{t("discovery.selected")} <select name="targetProject" value={project} onChange={event => { select(event.currentTarget.value); }}>
       {portfolio.projects.map(p => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
     </select></label>
     <div className="portfolio-grid">
@@ -127,13 +135,13 @@ export function WorkReview({ portfolio, discovery, days, change, submit }: Props
       <div>
         {portfolio.health && project && <Health project={project} health={portfolio.health} days={days} change={change} review={review} />}
         <details><summary>{t("discovery.override")} · {portfolio.work?.length ?? t("discovery.unknown")}</summary>
-          {!portfolio.work?.length && <p>{t("discovery.none")}</p>}
+          {!portfolio.work?.length && <p>{t(portfolio.work ? "discovery.none" : "portfolio.unavailable")}</p>}
           {portfolio.work?.map(row => {
-            const override = discovery.overrides.find(o => o.work === row.id && o.project === project);
+            const override = overrides.get(row.id);
             return <article key={row.id}><small>{row.id}</small><h4>{row.title}</h4>
               <p>{row.projects.join(", ") || t("discovery.unassigned")}</p>
               {project && (["include", "exclude", "clear"] as const).map(mode =>
-                <button type="button" key={mode} className="btn quiet" disabled={mode === "clear" ? !override : override?.mode === mode}
+                <button type="button" key={mode} className="btn quiet" disabled={mode === "clear" ? !override : override === mode}
                   onClick={() => { review({ kind: "override", project, work: row.id, mode }); }}>{t(`discovery.${mode}`)} · {project}</button>)}
             </article>;
           })}

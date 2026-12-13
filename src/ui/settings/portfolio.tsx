@@ -310,7 +310,7 @@ export function Portfolio({ client = live, workspace = false }: { client?: typeo
       {data.coverage.missions === "unavailable" && <p role="alert">{l("mission")} · {l("unavailable")}</p>}
       {workspace && portfolio?.status === "unavailable" && <p role="status">{t("hierarchy.unavailable")}</p>}
       {work ? <WorkReview portfolio={portfolio} discovery={work} days={days}
-        change={interval => { void run(undefined, interval); }} submit={async action => {
+        change={interval => { if (interval !== days) void run(undefined, interval); }} submit={async action => {
           if (busy) return false;
           setStatus("busy");
           const code = await client.discover(action, work.version, days, newRequestId());

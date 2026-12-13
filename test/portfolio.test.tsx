@@ -502,6 +502,33 @@ test("review explains empty, duplicate or excessive source selections before req
   expect(writes).toBe(0);
 });
 
+test("review keeps its project for the active interval and distinguishes rule fields and unavailable work", async () => {
+  const sample = reviewCatalog();
+  const portfolio = sample.portfolio!;
+  portfolio.projects.push({ ...portfolio.projects[0], id: "P2", title: "Office" });
+  const rule = { project: "P1", source: "github:github.com/example/repo" };
+  portfolio.discovery!.rules.push({ ...rule, label: "desk" }, { ...rule, pathPrefix: "desk" });
+  let reads = 0;
+  const browser = portfolioClient(async () => { reads++; return Response.json(sample); });
+  await act(async () => { dom.root.render(<Portfolio workspace client={browser} />); });
+  await click("Work review · 1");
+  expect(dom.container.textContent).not.toContain("No observed work");
+  expect(dom.container.querySelector(".work-review")!.textContent).toContain("Source unavailable");
+  await choose("targetProject", "P2");
+  await click("7 days");
+  expect(reads).toBe(1);
+  expect(dom.container.textContent).toContain("Accept P2");
+  for (const [index, label] of ["Exact label", "Path prefix"].entries()) {
+    const remove = Array.from(dom.container.querySelectorAll("button")).filter(b => b.textContent === "Remove rule");
+    await act(async () => { remove[index].click(); });
+    expect(dom.container.querySelector(".project-preview")!.textContent).toContain(label + " desk");
+    await click("Cancel");
+  }
+  portfolio.work = [];
+  await click("Reload");
+  expect(dom.container.textContent).toContain("No observed work");
+});
+
 test("review decisions require confirmation and reject a stale version without retaining the inbox", async () => {
   const writes: unknown[] = [];
   const browser = portfolioClient(async (path, init) => {

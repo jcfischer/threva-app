@@ -5,7 +5,8 @@ type Preference = Reading["preferences"][number];
 interface Props { health: Reading; project: string; days: number; change: (days: number) => void; review: (action: DiscoveryAction) => void };
 const ratios = ["minimumProgress", "minimumGoalShare"] as const;
 const counts = ["maxIdleDays", "maxBlockers", "graceDays"] as const;
-const dates = ["lastActivityAt", "milestoneDueAt"] as const;
+export const thresholds = [...ratios, ...counts] as const;
+export const dates = ["lastActivityAt", "milestoneDueAt"] as const;
 function localTime(at: number | null | undefined) {
   if (at == null) return "";
   return new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 23);
@@ -27,7 +28,7 @@ function Preferences({ project, value, review }: Pick<Props, "project" | "review
     }}>
       {dates.map(key => <label key={key}>{t(`discovery.${key}`)}<input type="datetime-local" step="any" name={key} defaultValue={localTime(value?.[key])} /></label>)}
       <label>{t("discovery.blockers")}<input name="blockers" type="number" min="0" defaultValue={value?.blockers ?? ""} /></label>
-      {[...ratios, ...counts].map(key => {
+      {thresholds.map(key => {
         const ratio = ratios.some(r => r === key);
         return <label key={key}>{t(`discovery.${key}`)}<input required name={key} type="number" min="0"
           max={ratio ? 1 : undefined} step={ratio ? "any" : 1} defaultValue={value?.thresholds[key]} /></label>;
