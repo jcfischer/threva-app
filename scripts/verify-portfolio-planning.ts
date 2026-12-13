@@ -108,6 +108,12 @@ try {
   await button("Balance & planning").click();
   await page.getByText("How Ranger uses a plan").click();
   await page.getByText(/Your time \(min\) · Sets priority/).waitFor();
+  assert(savedFixture?.handoff);
+  savedFixture.handoff.entries[0].preview.measure = "agentMinutes";
+  await page.reload();
+  await button("Balance & planning").click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.getByText(/Sets priority/).count(), 0);
   invalid = true;
   await page.reload();
   await button("Balance & planning").click();
