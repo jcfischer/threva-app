@@ -36,7 +36,7 @@ export const de: Messages = {
   "trial.minutes": "Gib ganze Minuten ein. Lass unbekannte Werte leer.",
   "trial.save": "Bewertung speichern",
   "trial.recent": "Letzte Bewertungen",
-  "trial.noReviews": "Noch keine Bewertungen für dieses Ergebnis.",
+  "trial.noReviews": "Für dieses Ergebnis gibt es keine Einträge unter den letzten 100 Bewertungen aller Ergebnisse.",
   "trial.scope": "Private Versuche. Bewertungen ändern weder Ziele noch Pläne oder Reifegrad.",
   "trial.retry": "Erneut speichern",
   "trial.empty": "Füge ein vorläufiges Ergebnis hinzu, um etwas für ein bestehendes Ziel auszuprobieren.",

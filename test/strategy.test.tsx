@@ -68,10 +68,13 @@ async function mount(client: ReturnType<typeof outcomesClient>, jump = (_key: st
     item({ kind: "mail", key: "two", urgency: "today", title: "Second", score: 100 }),
   ];
   const queue = buildQueue(view({ items }), null, EMPTY_SESSION, Date.now());
-  function Example() {
-    return <Strategy drafts={useTrialDrafts()} client={client} items={items} queue={queue} selected="kitchen" choose={() => {}} openDay={jump} />;
+  function Example({ visit }: { visit: number }) {
+    return <Strategy key={visit} drafts={useTrialDrafts()} client={client} items={items} queue={queue} selected="kitchen" choose={() => {}} openDay={jump} />;
   }
-  await act(async () => { dom.root.render(<Example />); });
+  let visit = 0;
+  const open = async () => { await act(async () => { dom.root.render(<Example visit={++visit} />); }); };
+  await open();
+  return open;
 }
 
 test("the chosen trial shows today's items in server order and pins the requested Day entry", async () => {
@@ -212,4 +215,39 @@ test("adding an outcome needs an exact saved provisional outcome attached to its
   expect((await add([first])).ok).toBeTrue();
   expect((await add([{ ...first, goal: "G2" }])).ok).toBeFalse();
   expect((await add([])).ok).toBeFalse();
+});
+
+test("a failed read hides the workspace without losing unsaved evidence", async () => {
+  let reads = 0;
+  const reopen = await mount(outcomesClient(async () => ++reads === 2
+    ? new Response(null, { status: 503 }) : Response.json(base)));
+  await fillReview();
+  await reopen();
+  expect(dom.container.querySelector("textarea")).toBeNull();
+  await click("Reload");
+  expect(dom.container.querySelector("textarea")?.value).toBe(review.note);
+});
+
+test("an older save response cannot erase a newer draft on return", async () => {
+  const pending = Promise.withResolvers<Response>();
+  let requestId: string | null = null;
+  const reopen = await mount(outcomesClient(async (_, init) => {
+    if (init?.method !== "POST") return Response.json(base);
+    requestId = new Headers(init.headers).get("X-Request-Id");
+    return pending.promise;
+  }));
+  await fillReview();
+  await click("Save review");
+  await reopen();
+  await inputText(dom.container.querySelector("textarea")!, "A second observation");
+  await act(async () => {
+    pending.resolve(Response.json({ ...base, reviews: [{ ...review, at: 1 }], receipt: { requestId, replayed: false } }));
+  });
+  expect(dom.container.querySelector("textarea")?.value).toBe("A second observation");
+});
+
+test("the empty review message accounts for the cross-outcome history limit", async () => {
+  const reviews = Array.from({ length: 100 }, (_, at) => ({ ...review, at, outcome: first.id }));
+  await mount(outcomesClient(async () => Response.json({ ...base, reviews })));
+  expect(dom.container.querySelector(".trial-history")?.textContent).toContain("latest 100 reviews");
 });

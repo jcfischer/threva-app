@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { OutcomeRequest, OutcomeReview, OutcomeWorkspace } from "@the-metafactory/cortex/desk-api";
 import type { DeskItem } from "@desk/types";
 import { outcomesClient, results } from "@desk/outcomes";
@@ -10,23 +10,41 @@ import type { Entry } from "../queue/order";
 import { whyText } from "../queue/queue-view";
 
 type Action = OutcomeRequest["action"];
-interface Pending { input: OutcomeRequest; id: RequestId }
+interface Pending { input: OutcomeRequest; id: RequestId; draft?: Draft }
 interface Draft { result?: string; note?: string; savedMinutes?: string; upkeepMinutes?: string }
 
 export function useTrialDrafts() {
-  const [drafts, setDrafts] = useState(new Map<string, Draft>());
-  return {
-    get: (id: string) => drafts.get(id),
-    change: (id: string, fields?: Draft) => {
-      setDrafts(previous => {
-        const next = new Map(previous);
-        if (fields) next.set(id, { ...previous.get(id), ...fields });
-        else next.delete(id);
-        return next;
-      });
-    },
-    clear: () => { setDrafts(new Map()); },
-  };
+  const [store] = useState(() => {
+    const drafts = new Map<string, Draft>();
+    const listeners = new Set<() => void>();
+    function notify() {
+      for (const listener of listeners) listener();
+    }
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+      get: (id: string) => drafts.get(id),
+      change(id: string, fields: Draft) {
+        drafts.set(id, { ...drafts.get(id), ...fields });
+        notify();
+      },
+      saved(id: string, submitted?: Draft) {
+        if (submitted && submitted === drafts.get(id)) {
+          drafts.delete(id);
+          notify();
+        }
+      },
+      clearIfDenied(status: number) {
+        if (status === 401 || status === 403) {
+          drafts.clear();
+          notify();
+        }
+      },
+    };
+  });
+  return store;
 }
 type Submit = (action: Action) => void;
 interface Props {
@@ -105,8 +123,8 @@ function AddOutcome({ submit, cancel }: { submit: Submit; cancel: () => void }) 
   </form>;
 }
 
-function Review({ id, submit, drafts }: Pick<Props, "drafts"> & { id: string; submit: Submit }) {
-  const draft = drafts.get(id);
+function Review({ id, submit, drafts, saved }: Pick<Props, "drafts"> & { id: string; submit: Submit; saved: boolean }) {
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(id));
   const { t } = useI18n();
   const [invalid, warn] = useState(false);
   return <form className="trial-form" onSubmit={event => {
@@ -119,6 +137,7 @@ function Review({ id, submit, drafts }: Pick<Props, "drafts"> & { id: string; su
     submit({ kind: "review", review: { outcome: id, result, note,
       savedMinutes: minutes("savedMinutes"), upkeepMinutes: minutes("upkeepMinutes") } });
   }}>
+    {saved && !draft && <p role="status">{t("trial.saved")}</p>}
     <fieldset><legend>{t("trial.rate")}</legend>
       {choices.map(value => <label key={value}>
         <input required type="radio" name="result" value={value} checked={draft?.result === value}
@@ -164,13 +183,13 @@ export function Strategy({ client: api = client, selected, choose, items, queue,
     void api.read().then(result => {
       if (!live) return;
       if (result.ok) show(result.data);
-      else { show(undefined); drafts.clear(); fail("unavailable"); }
+      else { show(undefined); drafts.clearIfDenied(result.status); fail("unavailable"); }
       wait(false);
     });
     return () => { live = false; };
-  }, [api, tick]);
+  }, [api, drafts, tick]);
 
-  async function save({ input, id }: Pending) {
+  async function save({ input, id, draft }: Pending) {
     wait(true);
     fail(undefined);
     retain(undefined);
@@ -179,17 +198,18 @@ export function Strategy({ client: api = client, selected, choose, items, queue,
     if (!response.ok) {
       if (response.status === 409) fail("conflict");
       else if (response.status === 400) fail("invalid");
-      else if (!response.status || response.status >= 500) { retain({ input, id }); fail("uncertain"); }
-      else { show(undefined); drafts.clear(); fail("unavailable"); }
+      else if (!response.status || response.status >= 500) { retain({ input, id, draft }); fail("uncertain"); }
+      else { show(undefined); drafts.clearIfDenied(response.status); fail("unavailable"); }
       return;
     }
     show(response.data);
     if (input.action.kind === "add") { choose(input.action.outcomes[0].id); add(false); }
-    else drafts.change(input.action.review.outcome);
+    else drafts.saved(input.action.review.outcome, draft);
   }
   const submit: Submit = action => {
     if (!data || busy || retry || failure === "conflict") return;
-    void save({ input: { approved: true, expectedVersion: data.version, action }, id: newRequestId() });
+    const draft = action.kind === "review" ? drafts.get(action.review.outcome) : undefined;
+    void save({ input: { approved: true, expectedVersion: data.version, action }, id: newRequestId(), draft });
   };
   const active = data?.outcomes.find(row => row.id === selected) ?? data?.outcomes.at(0);
   return <section className="strategy-trials" aria-busy={busy}>
@@ -220,8 +240,7 @@ export function Strategy({ client: api = client, selected, choose, items, queue,
               <TrialNow items={items} queue={queue} openDay={key => { choose(active.id); openDay(key); }} />
             </div>
             <div>
-              {data.receipt && !drafts.get(active.id) && !busy && !failure && <p role="status">{t("trial.saved")}</p>}
-              <Review key={active.id} drafts={drafts} id={active.id} submit={submit} />
+              <Review key={active.id} drafts={drafts} id={active.id} submit={submit} saved={!!data.receipt && !busy && !failure} />
               <History reviews={data.reviews.filter(row => row.outcome === active.id)} />
             </div>
           </div>

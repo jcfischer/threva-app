@@ -34,7 +34,7 @@ export const en = {
   "trial.minutes": "Use whole minutes. Leave unknown estimates blank.",
   "trial.save": "Save review",
   "trial.recent": "Recent reviews",
-  "trial.noReviews": "No reviews for this outcome yet.",
+  "trial.noReviews": "This outcome has no entries in the latest 100 reviews across all outcomes.",
   "trial.scope": "Private trials. Reviews leave goals, plans and maturity unchanged.",
   "trial.retry": "Retry save",
   "trial.empty": "Add a provisional outcome to try something against an existing goal.",
