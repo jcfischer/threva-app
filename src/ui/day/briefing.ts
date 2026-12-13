@@ -1,4 +1,4 @@
-import type { DeskItem, DeskView } from "@desk/types";
+import type { DeskEvent, DeskItem, DeskView } from "@desk/types";
 import { meetingCard } from "../queue/around";
 import { isAgentItem, isInterrupting, type Entry } from "../queue/order";
 
@@ -13,8 +13,12 @@ export interface Briefing {
   calendarUnknown: boolean;
 }
 
+function fresh(item: DeskItem): boolean {
+  return !item.freshness || item.freshness === "fresh";
+}
+
 function current(item: DeskItem): boolean {
-  return item.interrupt?.delivery !== "held" && (!item.freshness || item.freshness === "fresh");
+  return item.interrupt?.delivery !== "held" && fresh(item);
 }
 
 function needsAttention(item: DeskItem): boolean {
@@ -38,10 +42,24 @@ export function briefing(view: DeskView, queue: readonly Entry[], now: number): 
     if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.push(source.id);
     else if (source.kind === "unknown" || source.from > now || source.to <= now) missing.push(source.id);
   }
-  const unavailable = new Set([...failed, ...stale, ...missing]);
-  const event = view.today.filter(e => e.kind === "meeting" && e.at >= now && (!e.source || !unavailable.has(e.source))).sort((a, b) => a.at - b.at).at(0);
+  const bySource = new Map(calendars.map(source => [source.id, source]));
+  const failures = new Set(failed);
+  const supported = (id: string | undefined, at: number) => {
+    if (!id) return true;
+    const source = bySource.get(id);
+    return !failures.has(id) && (!source || (source.kind === "calendar" && source.from <= at && at < source.to));
+  };
+  const byEvent = new Map(view.items.flatMap(item => item.kind === "meeting" && item.eventKey ? [[item.eventKey, item] as const] : []));
+  let event: DeskEvent | undefined;
+  for (const candidate of view.today) {
+    if (candidate.kind !== "meeting" || candidate.at < now || (event && candidate.at >= event.at)) continue;
+    if (!supported(candidate.source, candidate.at)) continue;
+    const item = byEvent.get(candidate.key);
+    if (item && (!fresh(item) || !supported(item.source, candidate.at))) continue;
+    event = candidate;
+  }
   const card = event && meetingCard(queue, event.key);
-  const meetingKey = card?.type === "soon" && current(card.item) && !unavailable.has(card.item.source) && reachable(card.item) ? card.k : undefined;
+  const meetingKey = card?.type === "soon" && current(card.item) && reachable(card.item) ? card.k : undefined;
 
   const deferred = view.deferred?.[0];
   return {

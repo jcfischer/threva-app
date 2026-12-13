@@ -54,6 +54,50 @@ describe("Day briefing", () => {
     expect(result.meeting).toEqual({ title: valid.title, at: valid.at, key: "i:soon" });
   });
 
+  test("checks the event time separately from the current coverage warning and keeps the first tie", () => {
+    const calendarAvailability = { sources: [{ ...coverage, from: meeting.at }], events: [] };
+    const event = { ...meeting, source: coverage.id };
+    const result = read(view({
+      calendarAvailability,
+      items: [{ ...soon, source: coverage.id }],
+      today: [
+        { ...event, key: "early", at: meeting.at - 1 },
+        { ...event, key: "later", at: meeting.at + 1 },
+        event,
+        { ...event, key: "tie", title: "Other check-in" },
+      ],
+    }));
+    expect(result.missing).toEqual([coverage.id]);
+    expect(result.meeting).toEqual({ title: meeting.title, at: meeting.at, key: "i:soon" });
+    const outside = read(view({ calendarAvailability, today: [{ ...event, at: coverage.to }] }), meeting.at);
+    expect(outside.calendarUnknown).toBe(false);
+    expect(outside.meeting).toBeUndefined();
+  });
+
+  test("checks the matching item when the meeting lacks its own source, even without a queued card", () => {
+    const later = { ...meeting, key: "later", source: coverage.id, at: meeting.at + 1 };
+    const desk = view({
+      sources: [{ id: "offline", ok: false }],
+      calendarAvailability: {
+        sources: [
+          coverage,
+          { id: "old", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "old" } } },
+          { id: "missing", kind: "unknown", reasonPhrase: { code: "calendar.no-coverage" } },
+          { ...coverage, id: "expired", to: meeting.at },
+        ],
+        events: [],
+      },
+      today: [meeting, later],
+    });
+    for (const source of ["offline", "old", "missing", "expired"]) {
+      const snapshot = { ...desk, items: [{ ...soon, source }] };
+      expect(read(snapshot).meeting?.at).toBe(later.at);
+      expect(briefing(snapshot, [], NOW).meeting?.at).toBe(later.at);
+    }
+    expect(read({ ...desk, items: [{ ...soon, freshness: "stale" }] }).meeting?.at).toBe(later.at);
+    expect(read(view({ today: [meeting] })).meeting?.at).toBe(meeting.at);
+  });
+
   test("omits unsupported, held and outdated judgments", () => {
     const items = [
       ...(["stale", "conflicted", "unavailable"] as const).map(freshness => ({ ...decision, key: freshness, freshness })),
