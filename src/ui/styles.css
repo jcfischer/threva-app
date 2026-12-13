@@ -745,3 +745,28 @@ span.open-wall small { max-width:28ch }
 .work-review :is(select, textarea, input) { max-width: 100%; min-width: 0; }
 .work-review .portfolio-grid > div { min-width: 0; }
 .work-review .btn { margin: 0.2rem; white-space: normal; }
+
+.portfolio-planning{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.portfolio-planning>fieldset{display:grid;gap:14px;min-width:0}
+.portfolio-planning .btn{justify-self:start;margin:6px 6px 4px 0}
+.portfolio-planning h3,.portfolio-planning h4,.portfolio-planning h5{margin:10px 0}
+.plan-grid,.plan-share{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end;min-width:0}
+.plan-share{align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.plan-share meter{width:100%;accent-color:var(--local)}
+.plan-period{border-inline-start:3px solid var(--accent);background:var(--bg);border-radius:8px;margin-block:12px;padding:14px;min-width:0}
+.plan-record{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px;margin-block:10px}
+.plan-limits,.plan-measure{display:grid;gap:10px;align-items:center;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));font-size:14px;padding:6px 0}
+.plan-measure{grid-template-columns:1fr .6fr 1.4fr;border-top:1px solid var(--line)}
+.plan-measure>span:last-child{color:var(--dim)}
+.portfolio-planning input[type=datetime-local]{max-width:100%}
+@media(max-width:560px){
+  .plan-limits,.plan-measure{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-limits>span,.plan-measure>span:last-child{grid-column:1/-1}
+}
+.portfolio-head .seg{max-width:100%;flex-wrap:wrap}
+.portfolio-planning .plan-confirm{display:flex;gap:10px;align-items:center;color:var(--fg);margin-bottom:10px}
+.portfolio-planning .plan-confirm input{width:auto;flex:none}
+.portfolio-planning h4 small{color:var(--local);background:var(--local-soft);padding:3px 7px;border-radius:6px;margin-left:6px}
+.plan-period p{margin:6px 0;color:var(--dim);font-size:14px}
+.plan-record>strong,.plan-record [data-pressure=hard],.plan-record [data-pressure=soft]{color:var(--wait)}
+.portfolio-planning .btn[type=submit]{background:var(--accent);color:var(--on-accent)}
