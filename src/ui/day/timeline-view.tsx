@@ -1,4 +1,5 @@
 import type { DeskView, StudioList, StudioOutcome, TodayTask } from "@desk/types";
+import { calendarReport, CalendarStatus, dateInZone, Occurrence, visibleEvents } from "../calendar";
 import { useI18n, type I18n, type TextKey } from "../i18n";
 import { meetingCard, taskCard } from "../queue/around";
 import type { Entry } from "../queue/order";
@@ -75,9 +76,9 @@ function EarlierToday({ lines }: { lines: readonly EarlierLine[] }) {
   );
 }
 
-function Row({ row, now, lines, queue, onPull }: { row: TimelineRow; now: number; lines: readonly EarlierLine[]; queue: readonly Entry[]; onPull?: (k: string) => void }) {
+function Row({ row, time, now, lines, queue, onPull }: { time: I18n["time"]; row: TimelineRow; now: number; lines: readonly EarlierLine[]; queue: readonly Entry[]; onPull?: (k: string) => void }) {
   const i18n = useI18n();
-  const { t, time } = i18n;
+  const { t } = i18n;
   const pill = row.now ? <span className="pill think">{t("day.now")}</span> : null;
   const happened = lines.length > 0 ? (
     <div className="happened">
@@ -88,18 +89,22 @@ function Row({ row, now, lines, queue, onPull }: { row: TimelineRow; now: number
     const card = meetingCard(queue, row.event.key);
     const pull = card && onPull ? () => onPull(card.k) : undefined;
     const Slot = pull ? "button" : "div";
+    const slot = (
+      <Slot type={pull ? "button" : undefined} onClick={pull} className={`slot ev${row.past ? " past" : ""}${row.now ? " cur" : ""}`}>
+        <span className="tm">{time(new Date(row.start))}</span>
+        <span className="row">
+          {pill}
+          <span>
+            <b>{row.event.title}</b> <span className="faint">{t("meeting.span", { from: time(new Date(row.start)), to: time(new Date(row.end)) })}</span>
+          </span>
+          {row.now && <span className="faint">{t("day.left", { length: formatLength(i18n, row.end - now) })}</span>}
+        </span>
+      </Slot>
+    );
     return (
       <>
-        <Slot type={pull ? "button" : undefined} onClick={pull} className={`slot ev${row.past ? " past" : ""}${row.now ? " cur" : ""}`}>
-          <span className="tm">{time(new Date(row.start))}</span>
-          <span className="row">
-            {pill}
-            <span>
-              <b>{row.event.title}</b> <span className="faint">{t("meeting.span", { from: time(new Date(row.start)), to: time(new Date(row.end)) })}</span>
-            </span>
-            {row.now && <span className="faint">{t("day.left", { length: formatLength(i18n, row.end - now) })}</span>}
-          </span>
-        </Slot>
+        {pull && slot}
+        <Occurrence event={row.event}>{pull ? t("calendar.details") : slot}</Occurrence>
         {happened && <div className="slot happened-under"><span className="tm" />{happened}</div>}
       </>
     );
@@ -121,25 +126,34 @@ function Row({ row, now, lines, queue, onPull }: { row: TimelineRow; now: number
 }
 
 export function TimelineView({ view, studio = null, clock, queue = [], onPull }: { view: DeskView; studio?: StudioList | null; clock?: Clock; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const formatter = new Intl.DateTimeFormat(locale, { timeZone: view.timeZone, hour: "2-digit", minute: "2-digit" });
+  const time = (date: Date) => formatter.format(date);
+  const report = calendarReport(view);
+  const covered = report.complete(view.myDay?.date ?? dateInZone(view.generatedAt, view.timeZone));
   const c = clock ?? clockAt(Date.now());
-  const { timeline, rows, block } = buildEarlier(view, studio, c);
+  const today = visibleEvents(view, view.today);
+  const { timeline, rows, block } = buildEarlier({ ...view, today }, studio, c);
+  const starts = today.filter(event => event.kind === "reminder" || (event.kind === "meeting" && (event.end === undefined || event.end <= event.at)));
   return (
     <section className="rail timeline" aria-label={t("day.label")}>
       <span className="eyebrow">{t("day.label")}</span>
+      <CalendarStatus report={report} />
+      {!covered && <p className="calendar-gap">{t("calendar.gap")}</p>}
       <EarlierToday lines={block} />
-      {timeline.allDay.map((e) => (
-        <div className="slot ev" key={e.key} style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
-          <span>
-            <b>{e.title}</b> <span className="faint">{t("day.allDay")}</span>
+      {[...timeline.allDay, ...starts].map(event => (
+        <Occurrence key={event.key} event={event}>
+          <span className="slot ev">
+            <span className="tm">{event.kind === "all-day" ? t("day.allDay") : time(new Date(event.at))}</span>
+            <b>{event.title}</b>
           </span>
-        </div>
+        </Occurrence>
       ))}
       {timeline.empty ? (
-        <p className="sub">{t("day.empty")}</p>
+        !starts.length && <p className="sub">{t("day.empty")}</p>
       ) : (
         timeline.rows.map((row, i) => (
-          <Row key={`${row.type}:${row.start}:${row.type === "meeting" ? row.event.key : ""}`} row={row} now={c.now} lines={rows[i] ?? []} queue={queue} onPull={onPull} />
+          <Row time={time} key={`${row.type}:${row.start}:${row.type === "meeting" ? row.event.key : ""}`} row={row} now={c.now} lines={rows[i] ?? []} queue={queue} onPull={onPull} />
         ))
       )}
       {timeline.unplaced.length > 0 && (

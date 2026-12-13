@@ -1,4 +1,5 @@
 import type { DeskEvent, DeskView, MyDayOutline, OutlineRow } from "@desk/types";
+import { dateInZone, visibleEvents } from "../calendar";
 import { relativeDay, rowTime } from "../everything/time";
 import type { I18n } from "../i18n";
 
@@ -13,9 +14,7 @@ export interface WeekColumn {
   rows: WeekRow[];
 }
 
-export function dateInZone(at: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
-}
+export { dateInZone };
 
 function datesOf(row: OutlineRow, today: string, i18n: I18n): { date: string; margin: string }[] {
   const rhythm = rowTime({ ...row, done: false, dueDate: undefined, startDate: undefined, deferredUntil: undefined }, today, i18n).margin;
@@ -34,10 +33,7 @@ export function weekColumns(desk: DeskView | null, outline: MyDayOutline | null,
   const start = Date.parse(`${today}T12:00:00Z`);
   const columns: WeekColumn[] = Array.from({ length: 7 }, (_, n) => ({ date: new Date(start + n * 86_400_000).toISOString().slice(0, 10), events: [], rows: [] }));
   const byDate = new Map(columns.map(column => [column.date, column]));
-  const seen = new Set<string>();
-  for (const event of [...(desk?.today ?? []), ...(desk?.ahead ?? [])]) {
-    if (seen.has(event.key)) continue;
-    seen.add(event.key);
+  for (const event of desk ? visibleEvents(desk, [...desk.today, ...(desk.ahead ?? [])]) : []) {
     if (!["meeting", "all-day", "reminder"].includes(event.kind)) continue;
     byDate.get(dateInZone(event.at, desk?.timeZone))?.events.push(event);
   }

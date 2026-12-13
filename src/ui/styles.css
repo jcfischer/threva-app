@@ -834,3 +834,9 @@ span.open-wall small { max-width:28ch }
 .delegated summary{cursor:pointer}
 .delegated p{margin:6px 0}
 .delegated a{margin-right:12px}
+.calendar-gap,.calendar-status,.event-detail{font-size:13px;overflow-wrap:anywhere;margin-block:6px}
+.calendar-gap{color:var(--dim)}
+.event-detail a{display:block;padding-block:8px}
+.timeline details:has(>summary>.slot)>summary{list-style:none}
+.timeline summary>.slot{color:var(--fg);overflow-wrap:anywhere}
+.week-event{margin-block:10px}
