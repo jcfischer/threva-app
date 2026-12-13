@@ -1,6 +1,7 @@
 import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
 import { Bar } from "./bar/bar";
+import { Delegated } from "./day/delegated";
 import { Footer } from "./day/footer";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
@@ -193,12 +194,15 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   const queue = given ?? (state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : []);
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
-    <div className="daygrid one">
-      <QueueView client={client} state={state} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
-      {state.view && <aside className="rail">
-        <TimelineView view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
-        <Footer view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
-      </aside>}
-    </div>
+    <>
+      {state.view && <Delegated client={client} items={state.error ? [] : state.view.items} />}
+      <div className="daygrid one">
+        <QueueView client={client} state={state} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
+        {state.view && <aside className="rail">
+          <TimelineView view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
+          <Footer view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
+        </aside>}
+      </div>
+    </>
   );
 }

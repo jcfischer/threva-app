@@ -21,6 +21,12 @@ async function inspect(snapshot: LiveWorkSnapshot | null, check: (panel: HTMLEle
     await act(async () => button!.click());
     const panel = container.querySelector<HTMLElement>('[aria-label="Delegated work"]');
     expect(panel).toBeTruthy();
+    await act(async () => {
+      for (const row of panel!.querySelectorAll("details")) {
+        row.open = true;
+        row.dispatchEvent(new window.Event("toggle"));
+      }
+    });
     check(panel!);
     await act(async () => button!.click());
     expect(container.contains(panel)).toBe(false);
@@ -47,4 +53,12 @@ test("Day distinguishes unavailable reads, missing sources and an empty list", a
     expect(panel.textContent).not.toContain("No runs to show");
   });
   await inspect(readyEmptySnapshot, panel => { expect(panel.textContent).toContain("No runs to show"); });
+});
+
+test("a wait without a matching attention key cannot borrow an issue or its next step", async () => {
+  await inspect({ ...delegatedWork, runs: [{ id: "q", sessionId: "sq", source: "ranger", state: "waiting", waitingOn: "principal", attentionKey: "ranger:example/demo#25" }] }, panel => {
+    expect(panel.textContent).toContain("No reason was supplied");
+    expect(panel.textContent).not.toContain("Ask the owner");
+    expect(panel.querySelector("a")).toBeNull();
+  });
 });
