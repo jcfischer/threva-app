@@ -45,3 +45,15 @@ test("unhealthy sources and stale cards keep warnings alongside fresh details", 
   expect(html).not.toContain("A ruling is needed.");
   expect(html).toContain("The import failed.");
 });
+
+for (const scenario of ["missing", "duplicate"] as const) {
+  test(`only ${scenario} waiting keys leave a count and warning without an empty toggle`, () => {
+    const desk = waitingDesk();
+    desk.items = scenario === "missing" ? [] : [desk.items[0], desk.items[0]];
+    const html = render(desk);
+    expect(html).toContain("3 waiting on you");
+    expect(html).toContain("Counts differ");
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("waiting-list");
+  });
+}

@@ -65,6 +65,15 @@ try {
     await dialog.waitFor({ state: "detached" });
     await page.getByText(de ? /Die Zahlen stimmen/ : /Counts differ/).waitFor();
     assert.equal(await list.getByRole("button").count(), 2);
+    desk.items = [];
+    await poll();
+    await toggle.waitFor({ state: "detached" });
+    await list.waitFor({ state: "detached" });
+    await page.getByText(de ? /Die Zahlen stimmen/ : /Counts differ/).waitFor();
+    await page.getByText("0 agents working, 3 waiting on you", { exact: true }).waitFor();
+    desk = waitingDesk();
+    await poll();
+    await list.waitFor();
     await failed.click();
     await dialog.getByText("The import failed.").waitFor();
     desk = waitingDesk();

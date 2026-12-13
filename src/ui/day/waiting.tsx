@@ -4,7 +4,14 @@ import { AgentCard } from "../cards/queue-cards";
 import { useI18n } from "../i18n";
 import type { Entry } from "../queue/order";
 
-type Waiting = Extract<Entry, { type: "agent" }>;
+const waitingKinds = ["agent-blocked", "agent-failed", "escalation"] as const;
+type WaitingItem = DeskItem & { kind: (typeof waitingKinds)[number] };
+type Agent = Extract<Entry, { type: "agent" }>;
+type Waiting = Agent & { item: WaitingItem };
+
+function isWaiting(entry: Agent): entry is Waiting {
+  return waitingKinds.some(kind => entry.item.kind === kind);
+}
 
 function waitingRows(queue: readonly Entry[]) {
   const seen = new Set<string>();
@@ -14,8 +21,7 @@ function waitingRows(queue: readonly Entry[]) {
     if (entry.type !== "agent") continue;
     if (seen.has(entry.k)) duplicates.add(entry.k);
     seen.add(entry.k);
-    const kind = entry.item.kind;
-    if (kind === "agent-blocked" || kind === "agent-failed" || kind === "escalation") rows.push(entry);
+    if (isWaiting(entry)) rows.push(entry);
   }
   return { rows: rows.filter(row => !duplicates.has(row.k)), ambiguous: rows.some(row => duplicates.has(row.k)) };
 }
@@ -36,20 +42,19 @@ function CardDialog({ item, back }: { item: DeskItem; back: () => void }) {
   </dialog>;
 }
 
-function AvailableCard({ item }: { item: DeskItem }) {
+function AvailableCard({ item }: { item: WaitingItem }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState(false);
-  const kind = item.kind === "escalation" ? "escalation" : item.kind === "agent-blocked" ? "agent-blocked" : "agent-failed";
   return <>
     <button type="button" className="slot" aria-haspopup="dialog" onClick={() => { setSelected(true); }}>
-      <span><b>{item.title}</b> · {t(`wall.kind.${kind}`)}</span>
+      <span><b>{item.title}</b> · {t(`wall.kind.${item.kind}`)}</span>
       <span className="faint">{item.why}</span>
     </button>
     {selected && <CardDialog item={item} back={() => { setSelected(false); }} />}
   </>;
 }
 
-function WaitingRow({ item, failed }: { item: DeskItem; failed: boolean }) {
+function WaitingRow({ item, failed }: { item: WaitingItem; failed: boolean }) {
   const { t } = useI18n();
   const notice = failed || (item.freshness && item.freshness !== "fresh" && item.freshness !== "stale")
     ? t("delegated.unavailable") : item.freshness === "stale" ? t("delegated.stale") : null;
@@ -72,13 +77,14 @@ export function WaitingCards({ agents, queue, sources, stale, defaultOpen }: {
   const failed = new Set(sources?.filter(source => !source.ok).map(source => source.id));
   const summary = <><b>{t("footer.delegated")}</b> <span className="faint">{agents.line}</span></>;
   if (stale) return <><span>{summary}</span><span role="status">{t("delegated.stale")}</span></>;
-  if (!agents.waiting && !rows.length && !ambiguous) return <span>{summary}</span>;
+  const partial = (agents.waiting !== rows.length || ambiguous) && <span role="status">{t("footer.waiting.partial")}</span>;
+  if (!rows.length) return <><span>{summary}</span>{partial}</>;
   return <>
     <button type="button" className="waiting-toggle" aria-expanded={open} onClick={() => { setOpen(!open); }}>
       {summary} <span>{open ? t("footer.delegated.hide") : t("footer.waiting.show")}</span>
     </button>
-    {(agents.waiting !== rows.length || ambiguous) && <span role="status">{t("footer.waiting.partial")}</span>}
-    {open && rows.length > 0 && <ul className="plain waiting-list" aria-label={t("footer.waiting.title")}>
+    {partial}
+    {open && <ul className="plain waiting-list" aria-label={t("footer.waiting.title")}>
       {rows.map(({ item, k }) => <WaitingRow key={k} item={item} failed={failed.has(item.source)} />)}
     </ul>}
   </>;
