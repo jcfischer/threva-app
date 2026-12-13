@@ -44,23 +44,28 @@ export function calendarReport(view: DeskView | null) {
   const unknown = new Set<string>();
   const noWindow = new Set<string>();
   const bySource = new Map(sources.map(source => [source.id, source]));
-  for (const source of sources) {
-    if (source.kind === "attention") continue;
-    if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.capability-unknown") unknown.add(source.id);
-    else if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.add(source.id);
-    else if (failed.has(source.id) || source.kind === "unknown") unavailable.add(source.id);
-    else windows.push({ start: dateInZone(source.from - 1, view?.timeZone), end: dateInZone(source.to, view?.timeZone) });
-  }
-  for (const event of [...(view?.today ?? []), ...(view?.ahead ?? []), ...(view?.calendarAvailability?.events ?? [])]) {
-    if ("kind" in event && (event.kind === "agent" || event.kind === "agent-stop")) continue;
-    if (event.source && bySource.get(event.source)?.kind !== "calendar") noWindow.add(event.source);
-  }
+  const selected = new Map<string, boolean>();
   for (const row of rows) {
+    selected.set(row.source, row.enabled || selected.get(row.source) === true);
     const label = `${row.name} (${row.source})`;
     const source = bySource.get(row.source);
     if (!row.enabled) off.push(label);
     else if (!source || source.kind === "attention") unavailable.add(row.source);
     else if (source.kind === "calendar" && !source.calendars.includes(row.calendarId ?? row.name)) missing.push(label);
+  }
+  for (const source of sources) {
+    if (source.kind === "attention" || selected.get(source.id) === false) continue;
+    if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.capability-unknown") unknown.add(source.id);
+    else if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.add(source.id);
+    else if (failed.has(source.id) || source.kind === "unknown") unavailable.add(source.id);
+    else windows.push({ start: dateInZone(source.from - 1, view?.timeZone), end: dateInZone(source.to, view?.timeZone) });
+  }
+  for (const events of [view?.today, view?.ahead, view?.calendarAvailability?.events]) {
+    if (!events) continue;
+    for (const event of events) {
+      if ("kind" in event && (event.kind === "agent" || event.kind === "agent-stop")) continue;
+      if (event.source && selected.get(event.source) !== false && bySource.get(event.source)?.kind !== "calendar") noWindow.add(event.source);
+    }
   }
   const hasGap = (date: string) => !windows.length || windows.some(({ start, end }) => date <= start || date >= end);
   return { off, unavailable: [...unavailable], stale: [...stale], missing, unknown: [...unknown], noWindow: [...noWindow], hasGap };

@@ -108,3 +108,53 @@ test("ambiguous names preserve enabled entries and ID-specific exclusions", () =
     expect(html).not.toContain("Visit");
   }
 });
+
+test("a shorter reporting window counts again when its provider is re-enabled or inventory is absent", () => {
+  const desk = calendarDesk();
+  const source = desk.calendarAvailability!.sources[1];
+  if (source.kind !== "calendar") throw new Error("Expected calendar");
+  source.to = desk.generatedAt;
+  const family = desk.calendars![2];
+  family.enabled = false;
+  const [day, week] = surfaces(desk);
+  expect(day).toContain("Off · Family (b)");
+  expect(day).not.toContain("Coverage incomplete");
+  expect(week.match(/Coverage incomplete/g)).toHaveLength(2);
+  family.enabled = true;
+  expect(surfaces(desk)[1].match(/Coverage incomplete/g)).toHaveLength(7);
+  desk.calendars = undefined;
+  expect(surfaces(desk)[0]).toContain("Coverage incomplete");
+});
+
+test("a disabled provider cannot contribute missing-window or failure warnings", () => {
+  const desk = calendarDesk(true, true);
+  for (const row of desk.calendars!) if (row.source === "a") row.enabled = false;
+  desk.sources = [{ id: "a", ok: false }];
+  for (const html of surfaces(desk)) {
+    expect(html).toContain("Off · Main (a), Family (a)");
+    expect(html).not.toContain("Unavailable");
+    expect(html).not.toContain("No window reported");
+    expect(html).toContain("Walk");
+  }
+  desk.calendars![1].enabled = true;
+  for (const html of surfaces(desk)) {
+    expect(html).toContain("Unavailable · a");
+    expect(html).toContain("No window reported · a");
+    expect(html).toContain("Visit");
+  }
+});
+
+test("a stale disabled calendar stays off until explicitly enabled", () => {
+  const desk = calendarDesk();
+  desk.calendarAvailability!.sources[1] = { id: "b", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "b" } } };
+  desk.calendars![2].enabled = false;
+  for (const html of surfaces(desk)) {
+    expect(html).not.toContain("Out of date");
+    expect(html).not.toContain("No window reported");
+  }
+  desk.calendars![2].enabled = true;
+  for (const html of surfaces(desk)) {
+    expect(html).toContain("Out of date · b");
+    expect(html).toContain("Visit");
+  }
+});

@@ -80,8 +80,24 @@ try {
     await page.clock.fastForward(POLL_MS + 100);
     await day.getByText("Unavailable · a").waitFor();
     assert.match(await day.innerText(), /Visit/);
+    desk = calendarDesk();
+    assert(desk.calendarAvailability && desk.calendars);
+    desk.calendarAvailability.sources[1] = { id: "b", kind: "unknown", reasonPhrase: { code: "calendar.stale", params: { source: "b" } } };
+    const family = desk.calendars[2];
+    family.enabled = false;
+    await page.clock.fastForward(POLL_MS + 100);
+    await day.getByText("Off · Family (b)").waitFor();
+    assert.doesNotMatch(await day.innerText(), /Out of date|No window reported|Walk/);
+    family.enabled = true;
+    await page.clock.fastForward(POLL_MS + 100);
+    for (const surface of [day, week]) {
+      if (surface === week) await views.getByRole("button", { name: "Week" }).click();
+      await page.getByText("Out of date · b", { exact: true }).filter({ visible: true }).waitFor();
+      assert.match(await surface.locator("summary").filter({ hasText: "Visit" }).innerText(), /11:30 PM/);
+      assert.match(await surface.innerText(), /Walk/);
+    }
     assert.deepEqual(errors, []);
-    console.log(`${width}px Day and Week links, local times, gaps, selector disable, disconnected refresh passed`);
+    console.log(`${width}px Day and Week links, local times, gaps, selector disable, disconnected refresh and stale recovery beside healthy Zurich meeting passed`);
     await page.close();
   }
 } finally {
