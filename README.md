@@ -51,7 +51,7 @@ bun run dev:stack stop
 
 The stack refuses to start when `CORTEX_DIR`'s `HEAD` does not contain the Cortex release tag in `MIN_CORTEX_TAG` (`scripts/dev-stack-lib.ts`), and it fails closed when that tag is not fetched there. A Threva change that relies on newer Cortex behaviour raises `MIN_CORTEX_TAG` in the same pull request. `bun run probe:ui` starts the stack, so it fails the same way.
 
-The development stack pins [Cortex v6.63.0](https://github.com/the-metafactory/cortex/releases/tag/v6.63.0). Desk API 2.15.0 adds the optional day-off order and still serves read-only placement at `GET /api/desk/placement` alongside the unchanged `GET /api/desk/live-work` v1 snapshot. The Desk endpoint model slots `threva setup` fills shipped in `v6.38.0` (node #229). Threva speaks Desk API major 2 only, reads the revision of a Studio topic's draft with `GET /api/desk/studio/<thread>/draft` and sends it with `park` and `close` (when that read fails it sends none, and Cortex refuses the act with 409 unless the draft is legacy), and phrases the fields 2.0 no longer serves from the codes Cortex sends (node #215). Desk HTTP search over captures, notes, cards and threads shipped in the earlier `v6.35.0`; see [the search API handoff](docs/desk-search.md) for that contract and how to open a hit (node #149, prerequisite for node #145).
+The development stack pins [Cortex v6.64.0](https://github.com/the-metafactory/cortex/releases/tag/v6.64.0). Desk API 2.16.0 adds the optional priority order for open tasks and still serves read-only placement at `GET /api/desk/placement` alongside the unchanged `GET /api/desk/live-work` v1 snapshot. The Desk endpoint model slots `threva setup` fills shipped in `v6.38.0` (node #229). Threva speaks Desk API major 2 only, reads the revision of a Studio topic's draft with `GET /api/desk/studio/<thread>/draft` and sends it with `park` and `close` (when that read fails it sends none, and Cortex refuses the act with 409 unless the draft is legacy), and phrases the fields 2.0 no longer serves from the codes Cortex sends (node #215). Desk HTTP search over captures, notes, cards and threads shipped in the earlier `v6.35.0`; see [the search API handoff](docs/desk-search.md) for that contract and how to open a hit (node #149, prerequisite for node #145).
 
 Cortex v6.35.0 also serves each Studio thread's derived facts on `GET /api/desk/studio`: `derived.waitsOnYou` and `derived.notes.open` / `derived.notes.kept`. Threva reads what waits on you and which of a topic's notes show from those fields (node #173). Open notes sit in the margin, kept notes on the page, and the notes Cortex leaves out of those fields — open stand and idea proposals, relation notes and dismissed notes — appear on neither the thread page nor the desk's notes rail. The desk's history strip below it is the topic's record, so it still lists every note Cortex files, except relation notes. A Cortex that does not serve the fields leaves no topic waiting and every notes area empty.
 
@@ -97,7 +97,7 @@ On that audience’s Wall, choose a layout that includes **Projects**, such as *
 
 Open **Account → Settings → Portfolio → Open portfolio**. Choose a record and open **Review schedule**. Cortex supplies the current cadence, UTC due date and overdue status. **Replace schedule** saves the selected cadence and optional one-off date. Clear the date to remove an override. **Record completed review now** consumes the one-off. Recording a measurement or personal assessment leaves it in place.
 
-Day requests [effective schedules](https://github.com/the-metafactory/cortex/blob/v6.63.0/docs/desk-wall-catalog.md) with `X-Desk-Wall-Reviews: 1` on personal catalog reads and writes. Older responses show history only. A historical one-off never fills the replacement date. Display requests are unchanged.
+Day requests [effective schedules](https://github.com/the-metafactory/cortex/blob/v6.64.0/docs/desk-wall-catalog.md) with `X-Desk-Wall-Reviews: 1` on personal catalog reads and writes. Older responses show history only. A historical one-off never fills the replacement date. Display requests are unchanged.
 
 ### Compare capacity with Balance
 
@@ -111,7 +111,7 @@ Run `bun scripts/verify-portfolio-planning.ts` with Chromium installed for a syn
 
 ### Check the isolated Wall connection
 
-The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.63.0/docs/wall-displays.md). The standalone display checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. The Wall listener is off by default. Enable it explicitly before pairing a display.
+The build includes `wall.html`, `wall.js` and `wall.css` for the [opt-in Cortex display listener](https://github.com/the-metafactory/cortex/blob/v6.64.0/docs/wall-displays.md). The standalone display checks Wall v1 support before opening the change socket and reading a snapshot. If the capability is missing, the page asks you to update Cortex. It never falls back to personal Day feeds. The Wall listener is off by default. Enable it explicitly before pairing a display.
 
 Day keeps its Desk API major 2 startup check. Existing Day installations do not need a Wall listener. The local deployment tool still checks the full API version before replacing a build.
 
@@ -175,8 +175,14 @@ The command does nothing when `ui/VERSION` already names the `main` commit; `--f
 
 Threva is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). The full text is in [`LICENSE`](LICENSE). The UI's runtime dependencies are MIT; [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each one with its version, licence and the licence text the package ships. `bun run check` fails when `package.json` and that file disagree; `bun run notices` regenerates it. Threva runs Cortex, also AGPL-3.0, as a separate program; Cortex's source offer belongs to the installer's bundle, not to the notices above.
 
+## Open tasks
+
+In **Everything → Open tasks**, **Priority** follows the [order and reasons Cortex supplies](https://github.com/the-metafactory/cortex/blob/v6.64.0/docs/desk-my-day.md). Unranked tasks follow in outline order. Choose **Outline** to see the original order. A missing or stale ranking falls back to Outline. A partial ranking shows a warning. Tasks in progress appear under **Delegated**. Returned results and failed hand-offs appear in the personal list for review.
+
+To verify both orders and hand-offs on synthetic tasks, run `bun run build && bun scripts/verify-open-tasks.ts`.
+
 ## Day off
 
-When [Cortex supplies a day-off order](https://github.com/the-metafactory/cortex/blob/v6.63.0/docs/desk/configuration.md#day-off-order), Day lists the priorities and reasons from that snapshot. An entry labelled **Outside your plan** is for inspection only. Select the set-aside count to inspect routine work and stale prompts, or **Show all** to include their available cards in the queue. **Focus** returns to the day-off view. None of these controls edits your plan or sends a deferral. The ordinary queue returns when the snapshot omits this order. A source warning can mean that some items are unavailable.
+When [Cortex supplies a day-off order](https://github.com/the-metafactory/cortex/blob/v6.64.0/docs/desk/configuration.md#day-off-order), Day lists the priorities and reasons from that snapshot. An entry labelled **Outside your plan** is for inspection only. Select the set-aside count to inspect routine work and stale prompts, or **Show all** to include their available cards in the queue. **Focus** returns to the day-off view. None of these controls edits your plan or sends a deferral. The ordinary queue returns when the snapshot omits this order. A source warning can mean that some items are unavailable.
 
 To check the layout and controls at phone and desktop widths using only synthetic data, use `bun run build && bun scripts/verify-day-off.ts`.

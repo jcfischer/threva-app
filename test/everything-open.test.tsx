@@ -176,10 +176,15 @@ test("a search with no visible matches keeps partial and stale warnings through 
   expect(container.querySelector('[role="status"]')?.textContent).toContain("1 match");
 }));
 
-test("filtering reuses titles until a fresh snapshot arrives, even at the same revision", async () => {
+test("filtering reuses titles and priorities until a fresh snapshot arrives, even at the same revision", async () => {
   const { root, container, cleanup } = mountDom();
   const { day, room } = openTasksFixture();
   let title = "Schedule meeting";
+  let priorityReads = 0;
+  day.priority = {
+    date: day.date, revision: day.revision, coverage: "complete",
+    items: [{ get id() { priorityReads++; return "room"; }, reason: "manual" }],
+  };
   let reads = 0;
   Object.defineProperty(room, "title", { get() { reads++; return title; } });
   const client = createClient(async () => Response.json(served(day)));
@@ -189,8 +194,11 @@ test("filtering reuses titles until a fresh snapshot arrives, even at the same r
     const field = searchField(container);
     await inputText(field, "updated");
     const before = reads;
+    const beforePriority = priorityReads;
+    expect(beforePriority).toBeGreaterThan(0);
     await inputText(field, "updated title");
     expect(reads).toBe(before);
+    expect(priorityReads).toBe(beforePriority);
     expect(container.textContent).toContain("No matches in this list.");
     title = "Updated title";
     await click(container, "Reload");
@@ -231,4 +239,49 @@ test("working hand-offs group by task identity while ready and failed tasks stay
   expect(delegated()).toBeNull();
   expect(task("room")?.textContent).not.toContain("With Iris");
   expect(task("room")?.textContent).toContain("Book the room");
+}));
+
+test("Priority keeps served order within each group, keeps unranked tasks and never revives hidden rows", async () => surface(async (container, { day }, fail) => {
+  await click(container, "Open tasks");
+  const ids = () => Array.from(container.querySelectorAll("[data-open-task]"), el => el.getAttribute("data-open-task"));
+  const outline = ["due", "plain", "late", "list", "keys", "room", "tables"];
+  const priority = ["keys", "late", "plain", "due", "list", "tables", "room"];
+  expect(container.textContent).toContain("Priority is unavailable");
+  day.handoffs = {
+    keys: { state: "failed", line: "Missing address" },
+    plain: { state: "ready", line: "Needs review" },
+    tables: { state: "working", line: "In progress" },
+    room: { state: "working", line: "In progress" },
+  };
+  day.priority = {
+    date: day.date, revision: day.revision, coverage: "partial",
+    items: [{ id: "keys", reason: "manual" }, { id: "away", reason: "due" }, { id: "late", reason: "due" },
+      { id: "done", reason: "focus" }, { id: "tables", reason: "focus" }, { id: "plain", reason: "balance" }],
+  };
+  await click(container, "Reload");
+  expect(ids()).toEqual(priority);
+  expect(container.textContent).toContain("Priorities are incomplete");
+  expect(container.querySelector('[data-open-task="keys"]')?.textContent).toContain("Your choice");
+  expect(container.querySelector('[data-open-task="due"]')?.textContent).toContain("Unranked");
+  expect(container.querySelector('[data-open-task="plain"]')?.textContent).toContain("Ready for review");
+  await click(container, "Outline");
+  expect(ids()).toEqual(outline);
+  await click(container, "Priority");
+  fail(true);
+  await click(container, "Reload");
+  expect(ids()).toEqual(outline);
+  expect(container.textContent).toContain("Priority is unavailable");
+  fail(false);
+  day.priority.date = "2001-01-01";
+  await click(container, "Reload");
+  expect(ids()).toEqual(outline);
+  day.priority.date = day.date;
+  day.revision++;
+  await click(container, "Reload");
+  expect(ids()).toEqual(outline);
+  day.priority.revision = day.revision;
+  day.priority.coverage = "complete";
+  await click(container, "Reload");
+  expect(ids()).toEqual(priority);
+  expect(container.textContent).not.toContain("Priorities are incomplete");
 }));

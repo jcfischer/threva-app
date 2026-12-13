@@ -62,22 +62,22 @@ describe("checkCortexMinimum", () => {
     expect(MIN_CORTEX_TAG).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
-  test("pins the published Cortex v6.63.0 release that supplies the day-off order", () => {
-    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.63.0");
-    expect(MIN_CORTEX_TAG).toBe("v6.63.0");
+  test("pins the published Cortex v6.64.0 release that supplies open task priorities", () => {
+    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.64.0");
+    expect(MIN_CORTEX_TAG).toBe("v6.64.0");
   });
 
   test("the default minimum refuses the older checkout and accepts the required tag", () => {
     const dir = repo();
     git(dir, "init", "-q");
     commit(dir, "before-feature");
-    git(dir, "tag", "v6.62.4");
-    commit(dir, "with-feature");
     git(dir, "tag", "v6.63.0");
-    git(dir, "checkout", "-q", "v6.62.4");
-    expect(checkCortexMinimum(dir).ok).toBe(false);
+    commit(dir, "with-feature");
+    git(dir, "tag", "v6.64.0");
     git(dir, "checkout", "-q", "v6.63.0");
-    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.63.0" });
+    expect(checkCortexMinimum(dir).ok).toBe(false);
+    git(dir, "checkout", "-q", "v6.64.0");
+    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.64.0" });
   });
 });
 

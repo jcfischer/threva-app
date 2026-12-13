@@ -36,7 +36,7 @@ try {
       }
       switch (url.pathname) {
         case "/": return route.fulfill({ path: "dist/ui/index.html" });
-        case "/api/desk/contract": return route.fulfill({ json: { version: "2.15.0" } });
+        case "/api/desk/contract": return route.fulfill({ json: { version: "2.16.0" } });
         case "/api/desk": return route.fulfill({ json: view() });
         case "/api/desk/studio": return route.fulfill({ json: { studio: null } });
         case "/api/desk/my-day": return offline ? route.fulfill({ status: 503, json: { error: "Offline" } }) : route.fulfill({ json: served(fixture) });
@@ -64,6 +64,43 @@ try {
     assert.equal(await page.locator("[data-open-task]").filter({ hasText: "Book the room" }).count(), 2);
     const search = page.getByRole("searchbox", { name: t("everything.filter") });
     const results = () => page.locator("[data-open-task]").evaluateAll(rows => rows.map(el => el.getAttribute("data-open-task")));
+    await page.getByText(t("everything.priorityMissing")).waitFor();
+    room.title = "Book the room now";
+    fixture.priority = {
+      date: fixture.date, revision: fixture.revision, coverage: "complete",
+      items: [{ id: "room", reason: "manual" }, { id: "late", reason: "due" }, { id: "due", reason: "due" }, { id: "tables", reason: "focus" }, { id: "plain", reason: "balance" }],
+    };
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="room"]').filter({ hasText: room.title }).waitFor();
+    assert.deepEqual(await results(), ["room", "late", "due", "tables", "plain", "list", "keys"]);
+    await count(7);
+    for (const [id, label] of [["room", "everything.priorityManual"], ["late", "everything.priorityDue"], ["tables", "everything.priorityFocus"], ["plain", "everything.priorityBalance"], ["keys", "everything.unranked"]] as const) {
+      await page.locator(`[data-open-task="${id}"]`).getByText(t(label), { exact: true }).waitFor();
+    }
+    await search.fill("room");
+    assert.deepEqual(await results(), ["room", "plain"]);
+    const ranked = fixture.priority.items;
+    fixture.priority.items = [{ id: "plain", reason: "manual" }, { id: "room", reason: "balance" }];
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="plain"]').getByText(t("everything.priorityManual"), { exact: true }).waitFor();
+    assert.deepEqual(await results(), ["plain", "room"]);
+    await click(t("everything.clear"));
+    assert.deepEqual(await results(), ["plain", "room", "due", "late", "list", "tables", "keys"]);
+    fixture.priority.items = ranked;
+    await click(t("everything.reload"));
+    await page.locator('[data-open-task="room"]').getByText(t("everything.priorityManual"), { exact: true }).waitFor();
+    await search.fill("room");
+    assert.deepEqual(await results(), ["room", "plain"]);
+    await reloadOffline();
+    await page.getByText(t("everything.priorityMissing")).waitFor();
+    assert.deepEqual(await results(), ["plain", "room"]);
+    offline = false;
+    fixture.priority.coverage = "partial";
+    room.title = "Book the room";
+    await click(t("everything.reload"));
+    await page.getByText(t("everything.priorityPartial")).waitFor();
+    assert.deepEqual(await results(), ["room", "plain"]);
+    await click(t("everything.outlineOrder"));
     await search.fill("ROOM");
     await page.getByText(tn("everything.matches", 2)).waitFor();
     assert.deepEqual(await results(), ["plain", "room"]);
@@ -75,12 +112,17 @@ try {
     await page.getByRole("heading", { name: "Committee" }).waitFor();
     await click(t("everything.tasks"));
     assert.equal(await search.inputValue(), "club room");
+    assert.equal(await page.getByRole("button", { name: t("everything.outlineOrder"), exact: true }).getAttribute("aria-pressed"), "true");
+    await click(t("everything.priority"));
+    await page.getByText(t("everything.priorityManual"), { exact: true }).waitFor();
     assert.deepEqual(await results(), ["room"]);
     fixture.studioStatus = "unavailable";
     fixture.studioTasks = [{ id: "room", slug: "meeting" }];
     fixture.revision++;
     await click(t("everything.reload"));
     await page.getByText(t("everything.partial")).waitFor();
+    await page.getByText(t("everything.priorityMissing")).waitFor();
+    delete fixture.priority;
     await page.getByText(t("everything.noMatches")).waitFor();
     assert.deepEqual(await results(), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -163,6 +205,7 @@ try {
     await page.getByText(tn("everything.matches", 1)).waitFor();
     assert.deepEqual(await results(), ["plain"]);
     assert.deepEqual(errors, []);
+    console.log(width, locale, "Priority, reasons, unranked, Outline and return, stale, partial and mismatched revision");
     console.log(width, locale, "delegated group / ready and failed / duplicate titles / search and return / stale / keep open and done / GET only");
     console.log(width, locale, "7 open / title and path / detail and return / partial and stale / recovery / clear / 6 / 7 / hierarchy / sentinel absent from localStorage, sessionStorage, page URL and intercepted requests / GET only");
     await page.close();

@@ -181,6 +181,7 @@ button.chip{border:1px solid transparent;font-size:inherit}
 .view-switch{align-self:flex-start}
 .everything{min-width:0}
 .everything>.row{margin-bottom:12px}
+.task-order{align-self:flex-start}
 .task-filter input{flex:1 1 12ch}
 .delegated-tasks{display:flex;flex-direction:column;gap:12px}
 .open-task{font:inherit;display:flex;flex-direction:column;gap:3px;color:var(--fg);text-align:left;background:none;padding:10px 0;border:0;border-top:1px solid var(--line);overflow-wrap:anywhere;cursor:pointer}
