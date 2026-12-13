@@ -9,6 +9,7 @@ import { EverythingView } from "../src/ui/everything/view";
 import { DATE, outlineFixture, row } from "./fixtures/outline";
 import { inputText, mountDom } from "./fixtures/dom";
 import { seededApp } from "./fixtures/desk";
+import { balanceRows } from "./fixtures/balance";
 import recorded from "./fixtures/my-day.json";
 
 async function surface(run: (container: HTMLElement, render: (element: React.ReactNode) => Promise<void>) => Promise<void>) {
@@ -62,11 +63,14 @@ function memoryClient(seed: MyDayOutline = outlineFixture()) {
 }
 
 test("drill-in frames, grey rows in order, folded Done, importance and weekly share", async () => surface(async (container, render) => {
-  await render(<EverythingView client={createClient()} initialDay={outlineFixture()} shares={[{ areaId: "area:work", actualShare: 0.58, targetShare: 0.45 }]} />);
+  await render(<EverythingView client={createClient()} initialDay={outlineFixture()} shares={[{ areaId: "area:work", areaTitle: "Work", completions: 5, actualShare: 0.58, targetShare: 0.45 }]} />);
   await click(container, "Work");
   expect(container.querySelectorAll(".anc")).toHaveLength(1);
   expect(container.textContent).toContain("Importance: 45");
-  expect(container.textContent).toContain("58% of your time this week. The mark is the 45% you want.");
+  expect(container.textContent).toContain("Task completions this week");
+  expect(container.textContent).toContain("Actual 58% · Target 45%");
+  expect(container.textContent).toContain("Completed 5");
+  expect(container.textContent).not.toContain("of your time");
   expect(container.querySelector(".balbar i")?.getAttribute("style")).toContain("58%");
   await click(container, "Exercise");
   expect(container.querySelectorAll(".anc")).toHaveLength(2);
@@ -264,4 +268,23 @@ test("App switches above the card and keeps the outline draft across Day", async
   expect(container.querySelector(".everything")?.parentElement?.hidden).toBe(true);
   await click(container, "Everything");
   expect(container.querySelector(".everything .outline-add input")?.getAttribute("value")).toBe("Still here");
+}));
+
+test("a zero share stays with its area through reordering and cannot be replaced by another area", async () => surface(async (container, render) => {
+  const client = createClient();
+  const initialDay = outlineFixture();
+  const show = (shares: typeof balanceRows) => render(<EverythingView client={client} initialDay={initialDay} shares={shares} />);
+  await show(balanceRows);
+  await click(container, "Work");
+  for (const order of [balanceRows, balanceRows.toReversed()]) {
+    await show(order);
+    const line = container.querySelector('[data-balance-area="area:work"]');
+    expect(line?.textContent).toContain("Work");
+    expect(line?.textContent).toContain("Actual 0% · Target 20%");
+    expect(line?.textContent).toContain("Completed 0");
+    expect(line?.textContent).not.toContain("96%");
+  }
+  await show(balanceRows.filter(area => area.areaId !== "area:work"));
+  expect(container.textContent).toContain("This week’s share is unavailable.");
+  expect(container.querySelector("[data-balance-area]")).toBeNull();
 }));
