@@ -1,3 +1,5 @@
+import { WaitingCards } from "./waiting";
+import { QueueContext } from "../cards/act";
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { DeskCorrection, DeskView } from "@desk/types";
@@ -46,16 +48,14 @@ function RoutinesLine({ routines }: { routines: NonNullable<DeskView["routines"]
   );
 }
 
-function DelegatedLine({ agents, now, defaultOpen }: { agents: NonNullable<DeskView["agents"]>; now: number; defaultOpen: boolean }) {
+function DelegatedLine({ agents, now, defaultOpen, queue, sources, stale }: { queue: readonly Entry[]; sources: DeskView["sources"]; stale: boolean; agents: NonNullable<DeskView["agents"]>; now: number; defaultOpen: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const [open, setOpen] = useState(defaultOpen);
   const list = agents.working.length > 0;
   return (
     <div className="slot" style={LINE}>
-      <span>
-        <b>{t("footer.delegated")}</b> <span className="faint">{agents.line}</span>
-      </span>
+      <WaitingCards agents={agents} queue={queue} sources={sources} stale={stale} defaultOpen={defaultOpen} />
       {list && (
         <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)} style={{ justifySelf: "start", paddingLeft: 0 }}>
           {open ? t("footer.delegated.hide") : t("footer.delegated.show")}
@@ -132,12 +132,14 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
   );
 }
 
-export function Footer({ view, client, refresh, now, defaultOpen = false, queue = [], onPull }: { view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+export function Footer({ view, client, refresh, now, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
-      {view.agents && <DelegatedLine agents={view.agents} now={now ?? Date.now()} defaultOpen={defaultOpen} />}
+      {view.agents && <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
+        <DelegatedLine agents={view.agents} now={now ?? Date.now()} defaultOpen={defaultOpen} queue={queue} sources={view.sources} stale={stale} />
+      </QueueContext.Provider>}
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />
     </section>
