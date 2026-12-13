@@ -76,7 +76,9 @@ try {
     await refresh(snapshot(healthy, [fresh]), "Current letter");
     assert.equal(await notice.count(), 0);
     await refresh(view({ sources: [bad(office)] }), "Status unknown");
-    assert.match(await notice.innerText(), /Some sources could not be refreshed/);
+    await page.locator(".day-brief").getByText("Source status").click();
+    await page.getByText("Couldn’t refresh office-mail.").waitFor();
+    assert.equal(await notice.count(), 0);
     assert.equal(await clear.count(), 0);
     const calendarOnly = snapshot([bad(office)]);
     assert(calendarOnly.mailRound);
@@ -89,7 +91,7 @@ try {
     await refresh(shared, "Current letter");
     assert.equal(await notice.count(), 0);
     await inbox.getByText("1 open mail · 0 groups to let go", { exact: true }).waitFor();
-    await page.locator(".timeline").getByText("Coverage incomplete", { exact: true }).waitFor();
+    await page.locator(".day-brief").getByText("Calendar coverage is missing or incomplete for mail-home.").waitFor();
     assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
     assert.equal(loads, 1);
     assert.deepEqual(errors, []);

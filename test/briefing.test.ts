@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { DeskView } from "@desk/types";
 import { briefing } from "../src/ui/day/briefing";
 import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
+import { dayOrder } from "../src/ui/queue/day-off";
+import { sunday } from "./fixtures/day-off";
 import { item, NOW, view } from "./fixtures/desk";
 
 const coverage = { id: "schedule", kind: "calendar" as const, calendars: ["events"], readAt: NOW, from: NOW - 1, to: NOW + 3600000, provenance: "fixture" };
@@ -14,7 +16,7 @@ function read(desk: DeskView, now = NOW) {
 }
 
 describe("Day briefing", () => {
-  test("retains the first supported Desk action, next listed meeting and verbatim deferral", () => {
+  test("retains the first ranked Desk action, next listed meeting and verbatim deferral", () => {
     const desk = view({
       items: [decision, item({ key: "other", kind: "grilling", score: 50 }), soon],
       today: [{ ...meeting, key: "later", at: NOW + 120000 }, { ...meeting, key: "before", at: NOW - 1 }, meeting],
@@ -24,11 +26,13 @@ describe("Day briefing", () => {
     });
     const result = read(desk);
     expect(result).toEqual({
-      judgment: { key: "i:review", title: decision.title, why: decision.why },
+      judgment: { key: "i:other", title: "Item other", why: "Because." },
       meeting: { key: "i:soon", title: meeting.title, at: meeting.at },
+      allDay: [],
       working: 1,
       deferred: { title: "Draft", until: "after a reply" },
       failed: [],
+      unknown: [],
       stale: [],
       missing: [],
       calendarUnknown: false,
@@ -50,7 +54,7 @@ describe("Day briefing", () => {
       items: [soon],
     }));
     expect(result.stale).toEqual(["old"]);
-    expect(result.failed).toEqual(["offline"]);
+    expect(result.missing).toEqual(["offline"]);
     expect(result.meeting).toEqual({ title: valid.title, at: valid.at, key: "i:soon" });
   });
 
@@ -139,7 +143,41 @@ describe("Day briefing", () => {
     expect(result.failed).toEqual(["mail"]);
     expect(JSON.stringify(result)).not.toContain("private diagnostic");
     expect(read(view()).calendarUnknown).toBe(true);
-    expect(read(view({ calendarAvailability: { sources: [{ id: "inbox", kind: "attention" }], events: [] } })).calendarUnknown).toBe(true);
+    expect(read(view({ calendarAvailability: { sources: [{ id: "inbox", kind: "attention" }], events: [] } })).calendarUnknown).toBe(false);
     expect(read(view({ calendarAvailability: { sources: [coverage], events: [] } }), coverage.to).calendarUnknown).toBe(true);
   });
+});
+
+for (const phase of ["proposed", "started"] as const) {
+  test(`the ${phase} day-off lead survives Show all and yields to a pin or interruption`, () => {
+    const desk = sunday(phase);
+    const draft = item({ kind: "mail-handoff", key: "draft", attention: "action", handoff: { id: "draft", state: "ready", line: "Ready", since: NOW } });
+    desk.items.unshift(draft);
+    desk.dayOff!.primary = [
+      { kind: "item", key: draft.key, reason: "unclassified" },
+      ...desk.dayOff!.primary.filter(row => row.reason === "personal"),
+    ];
+    const lead = (key: string | null) => {
+      const order = dayOrder(desk, key)!;
+      const queue = buildQueue(desk, null, { pin: key, skip: [] }, NOW, null, { order, showAll: true });
+      return briefing(desk, queue, NOW, order).judgment;
+    };
+    expect(lead(null)).toMatchObject({ title: "Visit family", key: phase === "proposed" ? "day:proposal" : "d:personal" });
+    expect(lead("i:prompt-2")?.key).toBe("i:prompt-2");
+    desk.items.push({ ...decision, interrupt: { delivery: "pending", reason: { code: "mail.vip" } } });
+    expect(lead("i:prompt-2")?.key).toBe("i:review");
+    expect(read(view({ items: [draft] })).judgment).toBeUndefined();
+  });
+}
+
+test("a waiting handoff stays inspectable after planned work and a pin never makes it a verified action", () => {
+  const desk = sunday();
+  delete desk.dayOff;
+  desk.items = [item({ kind: "mail-handoff", key: "draft", urgency: "waiting", attention: "update",
+    handoff: { id: "draft", state: "ready", line: "Review", findings: ["Conversation history incomplete."], since: NOW } })];
+  const queue = buildQueue(desk, null, EMPTY_SESSION, NOW);
+  expect(queue.map(entry => entry.k)).toEqual(["d:personal", "d:pin", "i:draft", "day:close"]);
+  const selected = buildQueue(desk, null, pin(EMPTY_SESSION, "i:draft"), NOW);
+  expect(selected[0]?.k).toBe("i:draft");
+  expect(briefing(desk, selected, NOW).judgment?.title).toBe("Visit family");
 });

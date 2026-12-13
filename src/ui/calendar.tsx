@@ -32,7 +32,7 @@ export function visibleEvents(view: DeskView, events: DeskEvent[]) {
   });
 }
 
-export function calendarReport(view: DeskView | null) {
+export function calendarReport(view: DeskView | null, now?: number) {
   const rows = view?.calendars ?? [];
   const sources = view?.calendarAvailability?.sources ?? [];
   const failed = new Set(view?.sources?.filter(source => !source.ok).map(source => source.id));
@@ -57,23 +57,25 @@ export function calendarReport(view: DeskView | null) {
     if (source.kind === "attention" || selected.get(source.id) === false) continue;
     if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.capability-unknown") unknown.add(source.id);
     else if (source.kind === "unknown" && source.reasonPhrase.code === "calendar.stale") stale.add(source.id);
-    else if (failed.has(source.id) || source.kind === "unknown") unavailable.add(source.id);
+    else if (failed.has(source.id) || source.kind === "unknown" || (now !== undefined && (now < source.from || now >= source.to))) unavailable.add(source.id);
     else windows.push({ start: dateInZone(source.from - 1, view?.timeZone), end: dateInZone(source.to, view?.timeZone) });
   }
   for (const events of [view?.today, view?.ahead, view?.calendarAvailability?.events]) {
     if (!events) continue;
     for (const event of events) {
-      if ("kind" in event && (event.kind === "agent" || event.kind === "agent-stop")) continue;
+      if ("kind" in event && event.kind !== "meeting" && event.kind !== "all-day") continue;
       if (event.source && selected.get(event.source) !== false && bySource.get(event.source)?.kind !== "calendar") noWindow.add(event.source);
     }
   }
-  const hasGap = (date: string) => !windows.length || windows.some(({ start, end }) => date <= start || date >= end);
-  return { off, unavailable: [...unavailable], stale: [...stale], missing, unknown: [...unknown], noWindow: [...noWindow], hasGap };
+  const partial = (date: string) => windows.some(({ start, end }) => date <= start || date >= end);
+  const hasGap = (date: string) => !windows.length || partial(date);
+  return { partial, off, unavailable: [...unavailable], stale: [...stale], missing, unknown: [...unknown], noWindow: [...noWindow], hasGap };
 }
 
-export function CalendarStatus({ report }: { report: ReturnType<typeof calendarReport> }) {
+export function CalendarStatus({ report, briefed }: { report: ReturnType<typeof calendarReport>; briefed?: boolean }) {
   const { t } = useI18n();
-  return <>{(["off", "unavailable", "stale", "missing", "unknown", "noWindow"] as const).map(key => report[key].length > 0 &&
+  const keys = briefed ? ["off", "missing"] as const : ["off", "unavailable", "stale", "missing", "unknown", "noWindow"] as const;
+  return <>{keys.map(key => report[key].length > 0 &&
     <p className="calendar-status" key={key}>{t(`calendar.${key}`, { names: report[key].join(", ") })}</p>)}</>;
 }
 

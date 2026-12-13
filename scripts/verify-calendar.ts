@@ -49,8 +49,9 @@ try {
     const week = page.locator(`[data-week-date="${sunday}"]`);
     for (const surface of [day, week]) {
       if (surface === week) await views.getByRole("button", { name: "Week" }).click();
+      if (surface === day) await page.locator(".day-brief").getByText("Source status").click();
       await page.getByText("Calendar capability unknown · other", { exact: true }).filter({ visible: true }).waitFor();
-      await page.getByText("No window reported · third", { exact: true }).filter({ visible: true }).waitFor();
+      await page.getByText(surface === day ? "Calendar coverage is missing or incomplete for third." : "No window reported · third", { exact: true }).filter({ visible: true }).waitFor();
       const event = surface.locator("details").filter({ hasText: "Visit" });
       await event.locator("summary").click();
       assert.match(await event.innerText(), /11:30 PM/);
@@ -78,7 +79,7 @@ try {
     assert.match(await day.innerText(), /Walk/);
     desk = calendarDesk(true, true);
     await page.clock.fastForward(POLL_MS + 100);
-    await day.getByText("Unavailable · a").waitFor();
+    await page.locator(".day-brief").getByText("Calendar coverage is missing or incomplete for a.").waitFor();
     assert.match(await day.innerText(), /Visit/);
     desk = calendarDesk();
     markStale(desk, "b");
@@ -91,7 +92,7 @@ try {
     await page.clock.fastForward(POLL_MS + 100);
     for (const surface of [day, week]) {
       if (surface === week) await views.getByRole("button", { name: "Week" }).click();
-      await page.getByText("Out of date · b", { exact: true }).filter({ visible: true }).waitFor();
+      await page.getByText(surface === day ? "Calendar data is out of date for b." : "Out of date · b", { exact: true }).filter({ visible: true }).waitFor();
       assert.match(await surface.locator("summary").filter({ hasText: "Visit" }).innerText(), /11:30 PM/);
       assert.match(await surface.innerText(), /Walk/);
     }

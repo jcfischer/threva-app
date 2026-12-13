@@ -185,9 +185,9 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
             <button type="button" className="lk" onClick={outer.refresh}>{t("conversation.retry")}</button>
           </p>
         ) : (
-          <BriefingView view={state.view} queue={queue} now={now} onPull={openFromBriefing} />
+          <BriefingView order={order ?? undefined} view={state.view} queue={queue} now={now} onPull={openFromBriefing} />
         )}
-        {unknown && <p className="mail-warning" role="status">{t("queue.sourcesUnknown")}</p>}
+        {state.error && unknown && <p className="mail-warning" role="status">{t("queue.sourcesUnknown")}</p>}
         {problems.length > 0 && (
           <p className="mail-warning" role="status">
             {problems.map(({ source, cached }) => t(cached ? "mail.cached" : "mail.unavailable", { source })).join(" ")}{" "}

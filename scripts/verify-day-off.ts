@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { POLL_MS } from "../src/ui/queue/use-desk";
 import { date, sunday } from "../test/fixtures/day-off";
-import { served } from "../test/fixtures/desk";
+import { item, served } from "../test/fixtures/desk";
 import { row } from "../test/fixtures/outline";
 
 const origin = "http://127.0.0.1:20948";
@@ -43,7 +43,10 @@ try {
     await section.getByText("Submit renewal").waitFor();
     assert.equal(await section.getByRole("button", { name: "Submit renewal" }).count(), 0);
     assert.deepEqual(await keys(), primary);
-    await page.locator(".day-brief-gap").filter({ hasText: "sample" }).waitFor();
+    const brief = page.locator(".day-brief");
+    await brief.getByText("Book tickets", { exact: true }).waitFor();
+    await brief.getByText("Source status").click();
+    await brief.getByText("Couldn’t refresh sample.").waitFor();
     await checkWidth();
     await section.getByRole("button", { name: "21 set aside" }).click();
     assert.deepEqual(await keys(), full);
@@ -76,8 +79,37 @@ try {
     await page.clock.fastForward(POLL_MS + 100);
     await section.waitFor({ state: "detached" });
     await card.getByText("Question 0", { exact: true }).waitFor();
+    desk = sunday("started");
+    assert(desk.dayOff);
+    desk.items.unshift(item({ key: "draft", kind: "mail-handoff", title: "Routine draft", attention: "action",
+      handoff: { id: "h", line: "Ready", state: "ready", since: desk.generatedAt } }));
+    desk.dayOff.primary = [...desk.dayOff.primary.filter(row => row.reason === "personal"), { kind: "item", key: "draft", reason: "unclassified" }];
+    desk.sources = Array.from({ length: 2 }, () => ({ id: "helper", ok: false, error: "private diagnostic" }));
+    desk.today = [{ key: "family", kind: "all-day", title: "Family outing", at: desk.generatedAt - 36000000 }];
+    desk.calendarAvailability = { events: [], sources: [
+      { id: "list", kind: "attention" },
+      { id: "unclassified", kind: "unknown", reasonPhrase: { code: "calendar.capability-unknown", params: { source: "unclassified" } } },
+      { id: "events", kind: "calendar", calendars: ["home"], provenance: "fixture", from: desk.generatedAt - 86400000, to: desk.generatedAt + 86400000, readAt: desk.generatedAt },
+    ] };
+    await page.clock.fastForward(POLL_MS + 100);
+    await brief.getByText("Visit family", { exact: true }).waitFor();
+    assert.match(await brief.innerText(), /all day.*Family outing/);
+    assert.doesNotMatch(await brief.innerText(), /Routine draft|Calendar coverage/);
+    const status = brief.locator("details").filter({ hasText: "Source status" });
+    if (await status.evaluate(el => el.hasAttribute("open"))) await status.locator("summary").click();
+    assert.doesNotMatch(await page.locator("body").innerText(), /helper|Calendar capability unknown|Coverage incomplete/);
+    await status.locator("summary").click();
+    assert.equal((await page.locator("body").innerText()).match(/helper/g)?.length, 1);
+    assert.doesNotMatch(await page.locator("body").innerText(), /private diagnostic/);
+    await status.locator("summary").click();
+    desk.calendarAvailability.sources[2] = { id: "events", kind: "unknown", reasonPhrase: { code: "calendar.read-failed", params: { source: "events" } } };
+    desk.sources.push({ id: "events", ok: false });
+    await page.clock.fastForward(POLL_MS + 100);
+    await brief.getByText("Calendar coverage is missing or incomplete for events.").waitFor();
+    assert.equal((await page.locator("body").innerText()).match(/\bevents\b/g)?.length, 1);
+    await checkWidth();
     assert.deepEqual(errors, []);
-    console.log(`${width}px proposed and started, all 24 references, source warning, direct inspection, separate expansion and Show all refreshes, Focus reset, normal queue and no writes`);
+    console.log(`${width}px proposed and started, all 24 references, source warning, direct inspection, separate expansion and Show all refreshes, Focus reset, normal queue, personal lead over draft, source details, outage and no writes`);
     await page.close();
   }
 } finally {

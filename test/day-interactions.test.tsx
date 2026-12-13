@@ -108,7 +108,8 @@ describe("Day inbox health", () => {
   test("without a round or mail cards, an unidentified outage leaves status unknown", () => {
     for (const id of ["reader", "mail-home", "office-mail"]) {
       const html = render(view({ sources: [failed(id)] }));
-      expect(html).toContain("Some sources could not be refreshed.");
+      expect(html).toContain(`<summary>Source status</summary><p>Couldn’t refresh ${id}.</p>`);
+      expect(html).not.toContain("Some sources could not be refreshed.");
       expect(html).toContain("Status unknown");
       expect(html).not.toContain("The inbox is clear.");
       expect(html).not.toContain("Nothing needs you right now.");
