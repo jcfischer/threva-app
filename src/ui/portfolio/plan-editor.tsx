@@ -86,10 +86,20 @@ function Allocation({ row, projects, balance, edit }: Pick<Props, "projects" | "
   </>;
 }
 
+export function PeriodTree({ plan, render }: { plan: PortfolioPlan; render: (item: PlanPeriod) => React.ReactNode }) {
+  function branch(parent: string | null, depth: number): React.ReactNode {
+    return plan.periods.filter(item => item.parent === parent).map(item => <div key={item.id}>
+      <section className="plan-period" style={{ marginInlineStart: depth * 8 }}>{render(item)}</section>
+      {branch(item.id, depth + 1)}
+    </div>);
+  }
+  return <>{branch(null, 0)}</>;
+}
+
 export function PlanEditor({ initial, projects, balance, preview }: Props) {
   const { t } = useI18n();
   const [plan, set] = useState(initial);
-  function render(item: PlanPeriod, depth: number) {
+  function render(item: PlanPeriod) {
     const children = plan.periods.filter(p => p.parent === item.id);
     const parent = plan.periods.find(p => p.id === item.parent);
     const choices = horizons.slice(parent ? horizons.indexOf(parent.horizon) + 1 : 0);
@@ -101,7 +111,7 @@ export function PlanEditor({ initial, projects, balance, preview }: Props) {
       fn(changed);
       set({ ...plan, periods: plan.periods.map(period => period === item ? changed : period) });
     };
-    return <section className="plan-period" key={item.id} style={{ marginInlineStart: depth * 8 }}>
+    return <>
       <div className="plan-grid">
         <label>{t("planning.horizon")}<select value={item.horizon} onChange={e => { edit(p => { p.horizon = choices[e.target.selectedIndex]; }); }}>
           {choices.map(level => <option key={level} value={level} disabled={children.some(child => horizons.indexOf(child.horizon) <= horizons.indexOf(level))}>{t(`planning.${level}`)}</option>)}
@@ -133,19 +143,14 @@ export function PlanEditor({ initial, projects, balance, preview }: Props) {
       }); }}>{t("planning.addPeriod")}</button>}
       {!children.length && plan.periods.length > 1 && <button type="button" className="btn quiet"
         onClick={() => { set({ ...plan, periods: plan.periods.filter(p => p !== item) }); }}>{t("planning.remove")}</button>}
-    </section>;
-  }
-  function branch(parent: string | null, depth: number): React.ReactNode {
-    return plan.periods.filter(item => item.parent === parent).map(item => <div key={item.id}>
-      {render(item, depth)}{branch(item.id, depth + 1)}
-    </div>);
+    </>;
   }
   return <form className="project-fields" onSubmit={e => { e.preventDefault(); preview(plan); }}>
     <h3>{t("planning.scenario")}</h3>
     <p>{t("planning.defaults")}</p>
     <label>{t("planning.currency")}<input required pattern="[A-Z]{3}" maxLength={3} value={plan.currency}
       onChange={e => { set({ ...plan, currency: e.target.value.toUpperCase() }); }} /></label>
-    {branch(null, 0)}
+    <PeriodTree plan={plan} render={render} />
     {plan.periods.length < 64 && <button type="button" className="btn quiet" onClick={() => {
       const last = plan.periods.reduce((a, b) => a.endAt > b.endAt ? a : b);
       const endAt = last.endAt + (last.endAt - last.startAt);

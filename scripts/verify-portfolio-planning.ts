@@ -105,6 +105,17 @@ try {
   await page.getByText("Completed 7").waitFor();
   await page.getByText("No plan approved yet.").waitFor();
   showSaved = true;
+  assert(savedFixture?.handoff);
+  const current = savedFixture.handoff;
+  const future = structuredClone(current);
+  future.observedAt = future.entries[0].startAt = current.expiresAt;
+  future.expiresAt = future.entries[0].endAt = current.expiresAt + 60000;
+  savedFixture.handoff = future;
+  await page.reload();
+  await button("Balance & planning").click();
+  await page.getByText("How Ranger uses a plan").click();
+  await page.getByText("No current Ranger handoff.").waitFor();
+  savedFixture.handoff = current;
   await page.reload();
   await button("Balance & planning").click();
   await page.getByText("How Ranger uses a plan").click();
@@ -124,8 +135,7 @@ try {
   const selector = page.locator(".plan-record select").first();
   assert.equal(await selector.inputValue(), "P1");
   assert.equal(await selector.locator("option:checked").getAttribute("disabled"), "");
-  assert(savedFixture?.handoff);
-  savedFixture.handoff.entries[0].preview.measure = "agentMinutes";
+  current.entries[0].preview.measure = "agentMinutes";
   await page.reload();
   await button("Balance & planning").click();
   await page.getByRole("alert").waitFor();

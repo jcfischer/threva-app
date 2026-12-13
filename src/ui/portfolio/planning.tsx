@@ -4,7 +4,7 @@ import type { HierarchyData } from "@desk/portfolio";
 import { planningClient, type PlanningView } from "@desk/planning";
 import { newRequestId, type RequestId } from "@desk/request-id";
 import { useI18n } from "../i18n";
-import { localInput, measures, PlanEditor, weeklyDraft } from "./plan-editor";
+import { localInput, measures, PeriodTree, PlanEditor, weeklyDraft } from "./plan-editor";
 
 const client = planningClient((path, init) => fetch(path, init));
 interface Props { portfolio: HierarchyData }
@@ -32,43 +32,40 @@ function AssessmentView({ plan, facts, portfolio, balance }: Props & Pick<Planni
   const date = (ms: number) => new Date(ms).toLocaleString(locale);
   const readings = new Map(facts.rows.map(row => [JSON.stringify([row.periodId, row.projectId]), row]));
   const projects = new Map(portfolio.projects.map(row => [row.id, row]));
-  function branch(parent: string | null, depth: number): React.ReactNode {
-    return plan.periods.filter(p => p.parent === parent).map(item => {
-      const summary = facts.periods.find(p => p.periodId === item.id);
-      return <div key={item.id}><section className="plan-period" style={{ marginInlineStart: depth * 8 }}>
-        <h4>{t(`planning.${item.horizon}`)} {summary?.active && <small>{t("planning.active")}</small>}</h4>
-        <p>{date(item.startAt)} – {date(item.endAt)}</p>
-        <p>{t(summary?.reviewDue ? "planning.due" : "planning.reviewAt")} · {date(item.reviewAt)}</p>
-        {summary?.protectedTime && <strong>{t("planning.protected")}</strong>}
-        {item.protected.map((slot, i) => <p key={i}>{t("planning.protected")} · {date(slot.startAt)} – {date(slot.endAt)}</p>)}
-        {item.allocations.map(row => {
-          const reading = readings.get(JSON.stringify([item.id, row.projectId]));
-          const project = projects.get(row.projectId);
-          return <section key={row.projectId} className="plan-record">
-            <h4>{project?.title ?? row.projectId} · {t(`planning.${row.measure}`)}</h4>
-            {row.areaId && <p>{t("planning.area")} · {balance?.find(area => area.areaId === row.areaId)?.areaTitle ?? row.areaId}</p>}
-            <div className="plan-grid">
-              <span>{t("planning.target")} <b>{pct(row.targetBps)}</b></span>
-              <span>{t("planning.actual")} <b>{pct(reading?.actualBps ?? null)}</b></span>
-              <span>{t("planning.drift")} <b>{pct(reading?.driftBps ?? null)}</b></span>
-            </div>
-            {reading?.driftAlert && <strong>{t("planning.alert")}</strong>}
-            <p>{t("planning.tolerance")} · {number(row.driftBps / 100)}</p>
-            {measures.map(key => {
-              const used = reading?.used[key];
-              return <div className="plan-measure" key={key}>
-                <span>{t(`planning.${key}`)} {key === "costMinor" && plan.currency}</span>
-                <b>{used == null ? t("planning.unknown") : number(used)}</b>
-                {key !== "outcomes" && <span><b data-pressure={reading?.pressures[key]}>{t(`planning.${reading?.pressures[key] ?? "unknown"}`)}</b>
-                  {" · "}{t("planning.soft")} {number(row.limits[key].soft)} · {t("planning.hard")} {number(row.limits[key].hard)}</span>}
-              </div>;
-            })}
-          </section>;
-        })}
-      </section>{branch(item.id, depth + 1)}</div>;
-    });
-  }
-  return <>{branch(null, 0)}</>;
+  return <PeriodTree plan={plan} render={item => {
+    const summary = facts.periods.find(p => p.periodId === item.id);
+    return <>
+      <h4>{t(`planning.${item.horizon}`)} {summary?.active && <small>{t("planning.active")}</small>}</h4>
+      <p>{date(item.startAt)} – {date(item.endAt)}</p>
+      <p>{t(summary?.reviewDue ? "planning.due" : "planning.reviewAt")} · {date(item.reviewAt)}</p>
+      {summary?.protectedTime && <strong>{t("planning.protected")}</strong>}
+      {item.protected.map((slot, i) => <p key={i}>{t("planning.protected")} · {date(slot.startAt)} – {date(slot.endAt)}</p>)}
+      {item.allocations.map(row => {
+        const reading = readings.get(JSON.stringify([item.id, row.projectId]));
+        const project = projects.get(row.projectId);
+        return <section key={row.projectId} className="plan-record">
+          <h4>{project?.title ?? row.projectId} · {t(`planning.${row.measure}`)}</h4>
+          {row.areaId && <p>{t("planning.area")} · {balance?.find(area => area.areaId === row.areaId)?.areaTitle ?? row.areaId}</p>}
+          <div className="plan-grid">
+            <span>{t("planning.target")} <b>{pct(row.targetBps)}</b></span>
+            <span>{t("planning.actual")} <b>{pct(reading?.actualBps ?? null)}</b></span>
+            <span>{t("planning.drift")} <b>{pct(reading?.driftBps ?? null)}</b></span>
+          </div>
+          {reading?.driftAlert && <strong>{t("planning.alert")}</strong>}
+          <p>{t("planning.tolerance")} · {number(row.driftBps / 100)}</p>
+          {measures.map(key => {
+            const used = reading?.used[key];
+            return <div className="plan-measure" key={key}>
+              <span>{t(`planning.${key}`)} {key === "costMinor" && plan.currency}</span>
+              <b>{used == null ? t("planning.unknown") : number(used)}</b>
+              {key !== "outcomes" && <span><b data-pressure={reading?.pressures[key]}>{t(`planning.${reading?.pressures[key] ?? "unknown"}`)}</b>
+                {" · "}{t("planning.soft")} {number(row.limits[key].soft)} · {t("planning.hard")} {number(row.limits[key].hard)}</span>}
+            </div>;
+          })}
+        </section>;
+      })}
+    </>;
+  }} />;
 }
 
 function RecordReading({ portfolio, currency, save }: Props & { currency?: string; save: (event: PlanObservation) => void }) {
@@ -123,7 +120,8 @@ export function PortfolioPlanning({ portfolio }: Props) {
   }, [tick]);
 
   const evidence = view?.handoff;
-  const handoff = evidence && evidence.expiresAt > Date.now() ? evidence : null;
+  const now = Date.now();
+  const handoff = evidence && evidence.observedAt <= now && now < evidence.expiresAt ? evidence : null;
   useEffect(() => {
     if (!evidence) return;
     const timer = setTimeout(() => {
