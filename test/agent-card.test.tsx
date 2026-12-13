@@ -6,6 +6,7 @@ import type { DeskAction, DeskItem } from "@desk/types";
 import { QueueContext } from "../src/ui/cards/act";
 import { AgentCard } from "../src/ui/cards/queue-cards";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
+import { blockers } from "./fixtures/blocked";
 import { item } from "./fixtures/desk";
 import { mountDom } from "./fixtures/dom";
 
@@ -80,13 +81,43 @@ describe("the agent card", () => {
     await act(async () => {
       root.render(
         <I18nProvider value={createI18n(locale)}>
-          <QueueContext.Provider value={{ client, refresh: () => {} }}>
+          <QueueContext.Provider value={{ client, myDayDate: "2026-10-03", refresh: () => {} }}>
             <AgentCard item={desk} />
           </QueueContext.Provider>
         </I18nProvider>,
       );
     });
   }
+
+  test("setup guidance distinguishes issue, task and unavailable worker actions", async () => {
+    await render(blockers.setup);
+    expect(container.textContent).toContain(blockers.setup.suggestion!);
+    expect(container.textContent).toContain("A task is a reminder. It does not restart work.");
+    expect(container.textContent).toContain("Opening a link does not send the worker instructions.");
+    expect(container.textContent).toContain("No direct worker action is available on this card.");
+    expect(container.querySelector("details")?.textContent).toContain(blockers.setup.detail.summary);
+    expect(buttons()).toEqual(["Make it a task"]);
+    expect(client.calls).toHaveLength(0);
+  });
+
+  test("a conditional request keeps guidance, original evidence and the ruling", async () => {
+    await render(blockers.conditional);
+    expect(container.textContent).toContain(blockers.conditional.why);
+    expect(container.textContent).toContain(blockers.conditional.suggestion!);
+    expect(container.querySelector("details")?.textContent).toContain("Provision a worktree");
+    expect(container.querySelector("details")?.textContent).toContain("Cannot find checkout.");
+    expect(container.querySelector("textarea")).not.toBeNull();
+    expect(container.textContent).toContain("Sending your decision requests a resume.");
+    expect(client.calls).toHaveLength(0);
+  });
+
+  test("an actionable decision shows the question and describes what the ruling does", async () => {
+    await render(blockers.decision);
+    expect(container.textContent).toContain("CSV or JSON?");
+    expect(container.textContent).toContain("Sending your decision requests a resume.");
+    await render(blockers.setup, "de");
+    expect(container.textContent).toContain("Technische Details");
+  });
 
   test("a ruling refused by Cortex shows its message and keeps the text", async () => {
     client.seed("queue.ruling", { ok: false, message: "Ruling not accepted.", status: 409 });
@@ -132,7 +163,7 @@ describe("the agent card", () => {
     await click(button("Decide and tell the agent"));
     expect(client.calls).toHaveLength(1);
     expect(client.calls[0]).toMatchObject({ name: "queue.ruling", args: ["ranger:the-metafactory/cortex#3475", "Use Postgres.", expect.any(String)] });
-    expect(container.textContent).toContain("Sent. The agent picks it up.");
+    expect(container.textContent).toContain("Decision sent. Check the status to see whether work resumed.");
   });
 
   test("references other than the item's own render as a quiet line", async () => {
