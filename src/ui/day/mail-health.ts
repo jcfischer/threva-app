@@ -8,7 +8,7 @@ export function mailHealth(view: DeskView) {
   for (const item of view.items) {
     if (!isMailItem(item)) continue;
     if (item.freshness === "stale") saved.add(item.source);
-    if (failed.has(item.source) || item.freshness === "unavailable" || item.freshness === "stale") unavailable.add(item.source);
+    if ((!view.mailRound && failed.has(item.source)) || item.freshness === "unavailable" || item.freshness === "stale") unavailable.add(item.source);
   }
   return {
     problems: [...unavailable].map(source => ({ source, cached: saved.has(source) })),

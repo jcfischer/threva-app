@@ -82,9 +82,16 @@ try {
     calendarOnly.mailRound.unavailable.mail = [];
     await refresh(calendarOnly, "The inbox is clear.");
     assert.equal(await notice.count(), 0);
+    const shared = snapshot([bad(home)], [fresh]);
+    assert(shared.mailRound);
+    shared.mailRound.unavailable.mail = [];
+    await refresh(shared, "Current letter");
+    assert.equal(await notice.count(), 0);
+    assert.equal(await page.getByText("Incomplete", { exact: false }).count(), 0);
+    assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
     assert.equal(loads, 1);
     assert.deepEqual(errors, []);
-    console.log(`Day at ${width}px passed eight mail states without a reload.`);
+    console.log(`Day at ${width}px passed nine mail states without a reload.`);
     await page.close();
   }
 } finally {

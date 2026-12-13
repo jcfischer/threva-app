@@ -89,6 +89,22 @@ describe("Day inbox health", () => {
     }
   });
 
+  test("a calendar-only failure leaves fresh mail from the same source available", () => {
+    const mailRound = {
+      ...round([], [current.source]), id: "open", due: true,
+      mails: [{ key: current.key, subject: current.title, from: "Example" }],
+    };
+    const data = { sources: [failed(current.source)], mailRound };
+    const html = render(view({ ...data, items: [current] }));
+    expect(html).toContain("Current letter");
+    expect(html).toContain("1 open mail · 0 groups to let go");
+    expect(html).not.toContain("Incomplete");
+    expect(html).not.toContain("Check your inbox directly");
+    expect(render(view({ ...data, items: [{ ...current, freshness: "stale" }] }))).toContain("Showing saved mail");
+    expect(render(view({ ...data, items: [{ ...current, freshness: "unavailable" }] }))).toContain("Incomplete");
+    expect(render(view({ sources: data.sources, items: [current] }))).toContain("Incomplete");
+  });
+
   test("without a round or mail cards, an unidentified outage leaves status unknown", () => {
     for (const id of ["reader", "mail-home", "office-mail"]) {
       const html = render(view({ sources: [failed(id)] }));
