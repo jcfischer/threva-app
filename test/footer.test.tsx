@@ -15,7 +15,7 @@ const sweep = (id: string): MailSweep => ({ id, kind: "sweep", basis: "sender", 
 const render = (desk: DeskView, opts: { locale?: Locale; open?: boolean } = {}) =>
   renderToStaticMarkup(
     <I18nProvider value={createI18n(opts.locale ?? "en")}>
-      <Footer view={desk} client={createMemoryClient()} refresh={() => {}} now={NOW} defaultOpen={opts.open} />
+      <Footer view={desk} client={createMemoryClient()} refresh={() => {}} defaultOpen={opts.open} />
     </I18nProvider>,
   );
 
@@ -114,7 +114,7 @@ describe("Ranking section", () => {
     const show = (desk: DeskView) => {
       dom.root.render(
         <I18nProvider value={createI18n("en")}>
-          <Footer view={desk} client={client} refresh={() => { reads += 1; void client.queue.desk().then((r) => { if (r.ok) show(r.data); }); }} now={NOW} />
+          <Footer view={desk} client={client} refresh={() => { reads += 1; void client.queue.desk().then((r) => { if (r.ok) show(r.data); }); }} />
         </I18nProvider>,
       );
     };

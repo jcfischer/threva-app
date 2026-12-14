@@ -3,7 +3,7 @@ import { mailHealth } from "./mail-health";
 import { calendarReport, dateInZone, visibleEvents } from "../calendar";
 import { dayOrder, type DayOrder } from "../queue/day-off";
 import { meetingCard } from "../queue/around";
-import { agentShowsWhy } from "../cards/agent-body";
+import { agentShowsWhy } from "../queue/agent-body";
 import { isAgentItem, isInterrupting, type Entry } from "../queue/order";
 
 export interface Briefing {

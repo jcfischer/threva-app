@@ -198,7 +198,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
         <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
         {state.view && <aside className="rail">
           <TimelineView briefed={!state.error} view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
-          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
+          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} />
         </aside>}
       </div>
     </>

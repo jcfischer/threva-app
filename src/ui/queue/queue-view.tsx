@@ -238,8 +238,8 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
               {keys.esc.kind === "dismiss" && <span><kbd>{t("queue.key.esc")}</kbd> {t(keys.esc.label)}</span>}
             </div>}
             <div className="row">
-              <button type="button" className="btn quiet" aria-keyshortcuts="Escape" disabled={!canSkip(queue)} onClick={() => setSession(skipFront(session, first))}>
-                <kbd>{t("queue.key.esc")}</kbd> {t("queue.skip")}
+              <button type="button" className="btn quiet" aria-keyshortcuts={keys?.esc.kind === "skip" ? "Escape" : undefined} disabled={!canSkip(queue)} onClick={() => setSession(skipFront(session, first))}>
+                {keys?.esc.kind === "skip" && <><kbd>{t("queue.key.esc")}</kbd>{" "}</>}{t("queue.skip")}
               </button>
               <button type="button" className="btn quiet" onClick={() => setSession(pin(session, first.k))}>
                 {session.pin === first.k ? t("queue.unpin") : t("queue.pin")}

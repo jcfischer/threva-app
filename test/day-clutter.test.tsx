@@ -49,6 +49,19 @@ describe("Why now describes the card shown", () => {
     expect(html).not.toContain(PROPOSAL);
   });
 
+  test.each([
+    ["whyContent.reason", { kind: "agent-blocked", suggestion: "Restore the checkout.", whyContent: { reason: "The synthetic checkout is missing." } }, "The synthetic checkout is missing."],
+    ["explanation.sentence", { kind: "agent-blocked", explanation: { sentence: "The synthetic run needs a ruling.", choices: [] } }, "The synthetic run needs a ruling."],
+    ["question.reason", { kind: "escalation", question: { condition: "A synthetic condition.", reason: "The synthetic question needs you." } }, "The synthetic question needs you."],
+  ] as const)("a card body from %s replaces the Why now line and the briefing reason", (_path, extra, body) => {
+    const data = view({ items: [item({ key: "run", source: "ranger", why: PROPOSAL, ...extra } as Parameters<typeof item>[0])] });
+    const html = render(data);
+    expect(html).toContain(body);
+    expect(html).not.toContain(PROPOSAL);
+    expect(html).not.toContain("Why now:");
+    expect(brief(data)).not.toContain(PROPOSAL);
+  });
+
   test("an agent card that shows its own reason keeps the Why now line", () => {
     const data = view({ items: [item({ key: "blocked", kind: "agent-blocked", source: "ranger", why: "Needs your answer." })] });
     expect(render(data)).toContain("Why now:</b> Needs your answer.");
@@ -70,6 +83,8 @@ describe("one Not now control", () => {
     const html = render(withAfter);
     expect(html).toContain('<div class="keyhint"><span><kbd>Esc</kbd> Nothing to note</span></div>');
     expect(count(html, "Not now")).toBe(1);
+    expect(html).toContain("<button type=\"button\" class=\"btn quiet\" disabled=\"\">Not now</button>");
+    expect(html).not.toContain("<kbd>Esc</kbd> Not now");
   });
 
   test("German shows one Nicht jetzt", () => {

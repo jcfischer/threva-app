@@ -1,6 +1,6 @@
 import type { InterruptReason, MailSweep } from "@desk/types";
 import type { TextKey } from "../i18n";
-import { agentShowsWhy } from "../cards/agent-body";
+import { agentShowsWhy } from "./agent-body";
 import type { Entry } from "./order";
 
 export const THEN_TITLES = 3;

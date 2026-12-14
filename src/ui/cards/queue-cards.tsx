@@ -7,7 +7,7 @@ import { actionText, gapText, linkText, pickText } from "../i18n/served";
 import type { TaskLead } from "../queue/order";
 import { startDay, taskDone } from "../queue/keys";
 import { putNoteAway } from "../act/use-act";
-import { agentBody } from "./agent-body";
+import { agentBody } from "../queue/agent-body";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
 
