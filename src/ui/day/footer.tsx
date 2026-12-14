@@ -1,14 +1,14 @@
-import { WaitingCards } from "./waiting";
 import { QueueContext } from "../cards/act";
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
-import type { DeskCorrection, DeskView } from "@desk/types";
+import type { DeskCorrection, DeskItem, DeskView } from "@desk/types";
 import { putNoteAway, useDeskAct } from "../act/use-act";
 import { ErrorLine } from "../cards/parts";
 import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
-import { isMailItem, type Entry } from "../queue/order";
+import { AgentCard } from "../cards/queue-cards";
+import { developmentItems, isMailItem, type Entry } from "../queue/order";
 import { mailHealth } from "./mail-health";
 import { Delegated } from "./delegated";
 
@@ -48,10 +48,43 @@ function RoutinesLine({ routines }: { routines: NonNullable<DeskView["routines"]
   );
 }
 
-function DelegatedLine({ agents, defaultOpen, queue, sources, stale }: { queue: readonly Entry[]; sources: DeskView["sources"]; stale: boolean; agents: NonNullable<DeskView["agents"]>; defaultOpen: boolean }) {
+function DelegatedLine({ agents, stale }: { stale: boolean; agents: NonNullable<DeskView["agents"]> }) {
+  const { t } = useI18n();
   return (
     <div className="slot" style={LINE}>
-      <WaitingCards agents={agents} queue={queue} sources={sources} stale={stale} defaultOpen={defaultOpen} />
+      <span><b>{t("footer.delegated")}</b> <span className="faint">{agents.line}</span></span>
+      {stale && <span role="status">{t("delegated.stale")}</span>}
+    </div>
+  );
+}
+
+function DevelopmentRow({ item, failed }: { item: DeskItem; failed: boolean }) {
+  const { t } = useI18n();
+  const notice = failed || (item.freshness && item.freshness !== "fresh" && item.freshness !== "stale")
+    ? t("delegated.unavailable") : item.freshness === "stale" ? t("delegated.stale") : null;
+  return notice ? <span role="status">{item.title} · {notice}</span> : <AgentCard key={JSON.stringify([item.kind, item.source, item.sourceRevision, item.since])} item={item} />;
+}
+
+const WAITING_KINDS: readonly DeskItem["kind"][] = ["agent-blocked", "agent-failed", "escalation"];
+
+function DevelopmentLane({ items, sources, stale, staleNotice, waiting, defaultOpen }: { items: readonly DeskItem[]; sources: DeskView["sources"]; stale: boolean; staleNotice: boolean; waiting: number | undefined; defaultOpen: boolean }) {
+  const { t, tn } = useI18n();
+  const [open, setOpen] = useState(defaultOpen);
+  const partial = waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length < waiting
+    && <span role="status">{t("footer.development.partial")}</span>;
+  if (items.length === 0) return partial ? <div className="slot" style={LINE}>{partial}</div> : null;
+  const failed = new Set(sources?.filter(source => !source.ok).map(source => source.id));
+  return (
+    <div className="slot" style={LINE}>
+      <button type="button" className="development-toggle" aria-expanded={open} onClick={() => { setOpen(!open); }}>
+        <b>{t("footer.development")}</b> <span className="faint">{tn("footer.development.count", items.length)}</span>{" "}
+        <span>{open ? t("footer.development.hide") : t("footer.development.show")}</span>
+      </button>
+      {partial}
+      {open && staleNotice && <span role="status">{t("delegated.stale")}</span>}
+      {open && !stale && <ul className="plain development-list" aria-label={t("footer.development")}>
+        {items.map(item => <li key={item.key}><DevelopmentRow item={item} failed={failed.has(item.source)} /></li>)}
+      </ul>}
     </div>
   );
 }
@@ -115,13 +148,15 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
 }
 
 export function Footer({ view, client, refresh, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+  const development = developmentItems(view);
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
-      {view.agents && <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
-        <DelegatedLine agents={view.agents} defaultOpen={defaultOpen} queue={queue} sources={view.sources} stale={stale} />
-      </QueueContext.Provider>}
+      {view.agents && <DelegatedLine agents={view.agents} stale={stale} />}
+      <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
+        <DevelopmentLane items={development} sources={view.sources} stale={stale} staleNotice={stale && !view.agents} waiting={view.agents?.waiting} defaultOpen={defaultOpen} />
+      </QueueContext.Provider>
       <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />

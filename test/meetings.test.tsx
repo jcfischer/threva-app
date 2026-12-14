@@ -30,11 +30,11 @@ describe("meetings in the queue", () => {
   });
 
   test("a meeting soon comes first, then the server-supplied after-meeting card", () => {
-    expect(buildQueue(desk, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:meet", "i:after-e-ended", "i:agent"]);
+    expect(buildQueue(desk, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:meet", "i:after-e-ended"]);
   });
 
   test("a dismissed meeting no longer shows its after-meeting card", () => {
-    expect(buildQueue({ ...desk, items: desk.items.filter(({ kind }) => kind !== "meeting-after") }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:meet", "i:agent"]);
+    expect(buildQueue({ ...desk, items: desk.items.filter(({ kind }) => kind !== "meeting-after") }, null, EMPTY_SESSION, NOW).map((e) => e.k)).toEqual(["i:meet"]);
   });
 
   test("the meeting-soon card shows the event and a join link", () => {

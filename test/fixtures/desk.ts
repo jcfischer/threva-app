@@ -4,8 +4,11 @@ import type { DeskDay, DeskItem, DeskView, MailRule, MailSweep, MyDayOutline, My
 export const NOW = Date.parse("2026-11-13T10:00:00+01:00");
 export const DAY = "2026-11-13";
 
+const SERVED_DEVELOPMENT_KINDS: readonly DeskItem["kind"][] = ["decision", "grilling", "agent-failed", "agent-blocked", "escalation"];
+
 export function item(overrides: Partial<DeskItem> & Pick<DeskItem, "key" | "kind">): DeskItem {
   return {
+    lane: SERVED_DEVELOPMENT_KINDS.includes(overrides.kind) ? "development" : "personal",
     source: "test",
     area: null,
     title: `Item ${overrides.key}`,

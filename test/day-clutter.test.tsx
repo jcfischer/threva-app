@@ -7,7 +7,7 @@ import { DayView, Header } from "../src/ui/app";
 import { BriefingView } from "../src/ui/day/briefing-view";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
 import { around } from "../src/ui/queue/around";
-import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
+import { buildQueue, developmentEntries, EMPTY_SESSION, pin } from "../src/ui/queue/order";
 import { afterMeeting, item, NOW, view } from "./fixtures/desk";
 
 const PROPOSAL = "Read the agent's proposal on the issue and accept or refuse it";
@@ -33,45 +33,29 @@ const brief = (data: DeskView, locale: Locale = "en") => renderToStaticMarkup(
 
 const count = (html: string, text: string) => html.split(text).length - 1;
 
-describe("Why now describes the card shown", () => {
-  test("a failed agent card that shows its failure carries no contradicting Why now line", () => {
-    const data = view({ items: [failed()] });
-    expect(around(buildQueue(data, null, EMPTY_SESSION, NOW)).why).toBeNull();
-    const html = render(data);
-    expect(html).toContain(FAILURE);
-    expect(html).not.toContain(PROPOSAL);
-    expect(html).not.toContain("Why now:");
-  });
+describe("a development card stays out of the Day", () => {
+  const cases = [
+    failed(),
+    item({ key: "run", kind: "agent-blocked", source: "ranger", why: PROPOSAL, suggestion: "Restore the checkout.", whyContent: { reason: "The synthetic checkout is missing." } }),
+    item({ key: "run", kind: "agent-blocked", source: "ranger", why: PROPOSAL, explanation: { sentence: "The synthetic run needs a ruling.", choices: [] } }),
+    item({ key: "run", kind: "escalation", source: "ranger", why: PROPOSAL, question: { condition: "A synthetic condition.", reason: "The synthetic question needs you." } }),
+  ];
 
-  test("the briefing does not quote a reason the lead card replaces", () => {
-    const html = brief(view({ items: [failed()] }));
-    expect(html).toContain("Prepare the preview");
-    expect(html).not.toContain(PROPOSAL);
-  });
-
-  test.each([
-    ["whyContent.reason", { kind: "agent-blocked", suggestion: "Restore the checkout.", whyContent: { reason: "The synthetic checkout is missing." } }, "The synthetic checkout is missing."],
-    ["explanation.sentence", { kind: "agent-blocked", explanation: { sentence: "The synthetic run needs a ruling.", choices: [] } }, "The synthetic run needs a ruling."],
-    ["question.reason", { kind: "escalation", question: { condition: "A synthetic condition.", reason: "The synthetic question needs you." } }, "The synthetic question needs you."],
-  ] as const)("a card body from %s replaces the Why now line and the briefing reason", (_path, extra, body) => {
-    const data = view({ items: [item({ key: "run", source: "ranger", why: PROPOSAL, ...extra } as Parameters<typeof item>[0])] });
-    const html = render(data);
-    expect(html).toContain(body);
-    expect(html).not.toContain(PROPOSAL);
-    expect(html).not.toContain("Why now:");
-    expect(brief(data)).not.toContain(PROPOSAL);
-  });
-
-  test("an agent card that shows its own reason keeps the Why now line", () => {
-    const data = view({ items: [item({ key: "blocked", kind: "agent-blocked", source: "ranger", why: "Needs your answer." })] });
-    expect(render(data)).toContain("Why now:</b> Needs your answer.");
-    expect(brief(data)).toContain("Needs your answer.");
+  test.each(cases.map((card, i) => [i, card] as const))("case %d is neither a Day card nor a briefing line, and has no Why now line", (_i, card) => {
+    const data = view({ items: [card] });
+    expect(buildQueue(data, null, EMPTY_SESSION, NOW)).toEqual([]);
+    expect(around(developmentEntries(data)).why).toBeNull();
+    for (const html of [render(data), brief(data)]) {
+      expect(html).not.toContain(PROPOSAL);
+      expect(html).not.toContain(card.title);
+      expect(html).not.toContain("Why now:");
+    }
   });
 });
 
 describe("one Not now control", () => {
   test("the button shows its Esc shortcut and the hint row does not repeat it", () => {
-    const html = render(view({ items: [item({ key: "decide", kind: "decision" })] }));
+    const html = render(view({ items: [item({ key: "decide", kind: "reminder" })] }));
     expect(count(html, "Not now")).toBe(1);
     expect(html).toContain('aria-keyshortcuts="Escape"');
     expect(html).toMatch(/<button[^>]*aria-keyshortcuts="Escape"[^>]*><kbd aria-hidden="true">Esc<\/kbd> Not now<\/button>/);
@@ -88,7 +72,7 @@ describe("one Not now control", () => {
   });
 
   test("German shows one Nicht jetzt", () => {
-    const html = render(view({ items: [item({ key: "decide", kind: "decision" })] }), undefined, "de");
+    const html = render(view({ items: [item({ key: "decide", kind: "reminder" })] }), undefined, "de");
     expect(count(html, "Nicht jetzt")).toBe(1);
   });
 });
@@ -97,7 +81,7 @@ describe("ranking controls say what they do", () => {
   const correction = { kind: "meeting", source: "calendar", mode: "less", label: "Meetings, from calendar", createdAt: NOW } as const;
 
   test("the card menu is named for the change, in both languages", () => {
-    const data = view({ items: [item({ key: "decide", kind: "decision" })] });
+    const data = view({ items: [item({ key: "decide", kind: "reminder" })] });
     expect(render(data)).toContain(">Change ranking</button>");
     expect(render(data, undefined, "de")).toContain(">Rangfolge ändern</button>");
   });
@@ -114,7 +98,7 @@ describe("ranking controls say what they do", () => {
 
 describe("delegated work has one wording and one place", () => {
   const data = view({
-    items: [item({ key: "decide", kind: "decision" })],
+    items: [item({ key: "decide", kind: "reminder" })],
     agents: { line: "1 agent working, 17 waiting on you", working: [{ title: "Prepare handout", note: "", since: NOW }], waiting: 17 },
   });
 

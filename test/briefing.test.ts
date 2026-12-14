@@ -9,7 +9,7 @@ import { item, NOW, view } from "./fixtures/desk";
 const coverage = { id: "schedule", kind: "calendar" as const, calendars: ["events"], readAt: NOW, from: NOW - 1, to: NOW + 3600000, provenance: "fixture" };
 const meeting = { key: "event", title: "Check-in", at: NOW + 60000, kind: "meeting" } as const;
 const soon = item({ key: "soon", kind: "meeting", eventKey: meeting.key });
-const decision = item({ key: "review", kind: "decision", title: "Choose a route", why: "Two alternatives" });
+const decision = item({ key: "review", kind: "reminder", attention: "action", title: "Choose a route", why: "Two alternatives" });
 
 function read(desk: DeskView, now = NOW) {
   return briefing(desk, buildQueue(desk, null, EMPTY_SESSION, now), now);
@@ -18,7 +18,7 @@ function read(desk: DeskView, now = NOW) {
 describe("Day briefing", () => {
   test("retains the first ranked Desk action, next listed meeting and verbatim deferral", () => {
     const desk = view({
-      items: [decision, item({ key: "other", kind: "grilling", score: 50 }), soon],
+      items: [decision, item({ key: "other", kind: "reminder", attention: "action", score: 50 }), soon],
       today: [{ ...meeting, key: "later", at: NOW + 120000 }, { ...meeting, key: "before", at: NOW - 1 }, meeting],
       agents: { line: "", waiting: 3, working: [{ title: "Prepare", note: "", since: NOW }] },
       deferred: [{ key: "mail", title: "Draft", until: "after a reply" }],
@@ -105,12 +105,12 @@ describe("Day briefing", () => {
   test("omits unsupported, held and outdated judgments", () => {
     const items = [
       ...(["stale", "conflicted", "unavailable"] as const).map(freshness => ({ ...decision, key: freshness, freshness })),
-      item({ key: "held", kind: "decision", interrupt: { delivery: "held", reason: { code: "mail.vip" } } }),
-      item({ key: "update", kind: "decision", attention: "update" }),
-      item({ key: "later", kind: "decision", urgency: "this-week" }),
-      item({ key: "waiting", kind: "decision", urgency: "waiting" }),
+      item({ key: "held", kind: "reminder", attention: "action", interrupt: { delivery: "held", reason: { code: "mail.vip" } } }),
+      item({ key: "update", kind: "reminder", attention: "update" }),
+      item({ key: "later", kind: "reminder", attention: "action", urgency: "this-week" }),
+      item({ key: "waiting", kind: "reminder", attention: "action", urgency: "waiting" }),
       item({ key: "info", kind: "sensor" }),
-      item({ key: "checking", kind: "decision", checking: true }),
+      item({ key: "checking", kind: "reminder", attention: "action", checking: true }),
     ];
     expect(read(view({ items })).judgment).toBeUndefined();
     expect(briefing(view({ items: [decision] }), [], NOW).judgment).toBeUndefined();

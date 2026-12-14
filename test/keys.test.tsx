@@ -31,7 +31,7 @@ describe("front card key map", () => {
   });
 
   test("all other cards have no Enter act; Esc skips except for after-meeting dismissal", () => {
-    expect(queue.map((e) => e.type).sort()).toEqual(["after", "agent", "close", "item", "mail", "soon", "sweep", "task", "thread"]);
+    expect(queue.map((e) => e.type).sort()).toEqual(["after", "close", "item", "mail", "soon", "sweep", "task", "thread"]);
     for (const entry of queue) {
       const keys = keyMap(entry);
       if (entry.type !== "task" && entry.type !== "sweep") expect(keys?.enter).toBeNull();

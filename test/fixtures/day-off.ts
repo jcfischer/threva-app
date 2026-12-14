@@ -4,7 +4,7 @@ import { item, STARTED, view } from "./desk";
 export const date = "2026-12-13";
 
 export function sunday(phase: "started" | "proposed" = "started"): DeskView {
-  const prompts = Array.from({ length: 20 }, (_, i) => item({ kind: "decision", title: `Question ${i}`, key: `prompt-${i}`, score: 80 }));
+  const prompts = Array.from({ length: 20 }, (_, i) => item({ kind: "reminder", attention: "action", title: `Question ${i}`, key: `prompt-${i}`, score: 80 }));
   const pin = { kind: "task", id: "pin", title: "Book tickets", inPlan: true, reason: "pinned" } as const;
   const personal = { kind: "task", id: "personal", title: "Visit family", inPlan: true, reason: "personal" } as const;
   return view({

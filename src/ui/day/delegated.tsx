@@ -5,7 +5,7 @@ import { safeHref } from "@desk/safe-link";
 import type { DeskItem, LiveWorkRun, LiveWorkSnapshot } from "@desk/types";
 import { useI18n } from "../i18n";
 import { linkText } from "../i18n/served";
-import { isAgentItem } from "../queue/order";
+import { isDevelopmentItem } from "../queue/order";
 import { POLL_MS } from "../queue/use-desk";
 import { RunDisclosure, State } from "../wall/live-detail";
 
@@ -89,7 +89,7 @@ function Readings({ client, items }: { client: DeskClient; items: readonly DeskI
   if (!snapshot) return <p role="status">{t(snapshot === null ? "delegated.failed" : "wall.live.checking")}</p>;
   const clock = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const missing = snapshot.sources.filter(row => row.state === "unavailable").map(row => t(`wall.live.${row.source}`));
-  const cards = items && new Map(items.filter(item => item.source === "ranger" && isAgentItem(item)).map(item => [item.key, item]));
+  const cards = items && new Map(items.filter(item => item.source === "ranger" && isDevelopmentItem(item)).map(item => [item.key, item]));
   return <>
     <p className="faint">{t("delegated.observed", { when: clock.format(snapshot.observedAt) })}</p>
     {missing.length > 0 && <p role="status">{t("delegated.missing", { sources: missing.join(", ") })}</p>}

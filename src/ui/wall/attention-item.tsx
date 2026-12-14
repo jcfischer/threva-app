@@ -5,7 +5,7 @@ import { QueueContext } from "../cards/act";
 import { useI18n } from "../i18n";
 import { EntryCard } from "../queue/queue-view";
 import { useDesk } from "../queue/use-desk";
-import { buildQueue, EMPTY_SESSION } from "../queue/order";
+import { buildQueue, developmentEntries, EMPTY_SESSION } from "../queue/order";
 
 interface Props { client: DeskClient; startup: Startup }
 
@@ -19,7 +19,7 @@ function SelectedCard({ client, startup, entryKey }: Props & {
 }) {
   const { t } = useI18n();
   const { view, studio, refresh, error } = useDesk(client, startup);
-  const entry = view && buildQueue(view, studio, EMPTY_SESSION, Date.now()).find(candidate =>
+  const entry = view && [...buildQueue(view, studio, EMPTY_SESSION, Date.now()), ...developmentEntries(view)].find(candidate =>
     candidate.k === entryKey && (candidate.type === "agent" || candidate.type === "handoff" || candidate.type === "thread"));
   const unavailable = error !== null || (entryKey?.startsWith("t:") && view && !studio);
   return <main className="wrap">

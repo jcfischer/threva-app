@@ -1,4 +1,4 @@
-import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskItemKind, DeskView, MailRound, MailRoundMail, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
+import type { DayGap, DayPick, DeskDay, DeskEvent, DeskItem, DeskView, MailRound, MailRoundMail, MailSweep, PickCode, StudioList, StudioThread, TodayTask } from "@desk/types";
 import { type DayOrder, orderCards } from "./day-off";
 import { isRuleOffer } from "../arrivals/outcomes";
 import { waitsOnYou } from "../studio/served";
@@ -94,8 +94,6 @@ export function isInterrupting(item: DeskItem): boolean {
   return item.interrupt?.reason !== undefined && item.interrupt.delivery !== "held";
 }
 
-const AGENT_KINDS: ReadonlySet<DeskItemKind> = new Set(["agent-blocked", "decision", "grilling", "escalation", "agent-failed"]);
-
 const DAY = 24 * 60 * 60 * 1000;
 
 export function isMailItem(item: DeskItem): boolean {
@@ -114,8 +112,16 @@ export function isMailHandoff(item: DeskItem): boolean {
   return item.kind === "mail-handoff";
 }
 
-export function isAgentItem(item: DeskItem): boolean {
-  return AGENT_KINDS.has(item.kind);
+export function isDevelopmentItem(item: DeskItem): boolean {
+  return item.lane === "development";
+}
+
+export function developmentItems(view: DeskView): DeskItem[] {
+  return view.items.filter(isDevelopmentItem).sort((a, b) => b.score - a.score);
+}
+
+export function developmentEntries(view: DeskView): Entry[] {
+  return developmentItems(view).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item }));
 }
 
 export function buildQueue(
@@ -126,10 +132,11 @@ export function buildQueue(
   pick: DayPick | null = null,
   dayOff?: { order: DayOrder; showAll: boolean },
 ): Entry[] {
-  const items = [...view.items].sort((a, b) => b.score - a.score);
+  const personal = view.items.filter(item => !isDevelopmentItem(item));
+  const items = [...personal].sort((a, b) => b.score - a.score);
   const isFresh = (item: DeskItem) => item.since !== undefined && now - item.since < DAY;
   const eventFor = (item: DeskItem) => view.today.find((e) => e.key === item.eventKey) ?? null;
-  const other = (i: DeskItem) => !isAgentItem(i) && !isMailHandoff(i) && !isMailItem(i) && !isMeetingItem(i) && !isAfterMeetingItem(i) && !isRuleOffer(i);
+  const other = (i: DeskItem) => !isMailHandoff(i) && !isMailItem(i) && !isMeetingItem(i) && !isAfterMeetingItem(i) && !isRuleOffer(i);
   const learning = view.mailLearning === true;
   const round = view.mailRound;
   const outsideRound = (item: DeskItem) => !round || isInterrupting(item);
@@ -145,7 +152,6 @@ export function buildQueue(
   const queue: Entry[] = [
     ...items.filter(isMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "soon", item, event: eventFor(item) })),
     ...items.filter(isAfterMeetingItem).map((item): Entry => ({ k: `i:${item.key}`, type: "after", item })),
-    ...items.filter(isAgentItem).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item })),
     ...handoffs.filter(item => !waiting(item)).map(handoff),
     ...roundEntries,
     ...sweeps.map((sweep): Entry => ({ k: `s:${sweep.id}`, type: "sweep", sweep })),
@@ -160,7 +166,7 @@ export function buildQueue(
   ];
 
   const arranged = dayOff ? orderCards(queue, dayOff.order, dayOff.showAll) : queue;
-  return promoteInterruptions(applySession(arranged, session), view.items, session.pin);
+  return promoteInterruptions(applySession(arranged, session), personal, session.pin);
 }
 
 export const PROPOSAL_KEY = "day:proposal";

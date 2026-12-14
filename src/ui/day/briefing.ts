@@ -3,8 +3,7 @@ import { mailHealth } from "./mail-health";
 import { calendarReport, dateInZone, visibleEvents } from "../calendar";
 import { dayOrder, type DayOrder } from "../queue/day-off";
 import { meetingCard } from "../queue/around";
-import { agentShowsWhy } from "../queue/agent-body";
-import { isAgentItem, isInterrupting, type Entry } from "../queue/order";
+import { isInterrupting, type Entry } from "../queue/order";
 
 export interface Briefing {
   judgment?: Pick<DeskItem, "title" | "dueAt" | "dueFrom"> & { key: string; why?: string; plan?: "proposed" | "started" };
@@ -30,7 +29,7 @@ function current(item: DeskItem): boolean {
 function needsAttention(item: DeskItem): boolean {
   return current(item) && !item.readOnly && !item.checking && item.attention !== "update"
     && (item.urgency === "now" || item.urgency === "today")
-    && (isAgentItem(item) || (item.attention === "action" && item.kind !== "meeting"));
+    && item.attention === "action" && item.kind !== "meeting";
 }
 
 function lead(queue: readonly Entry[], order: DayOrder | undefined, failed: Set<string>, interrupted: boolean): Briefing["judgment"] {
@@ -48,7 +47,7 @@ function lead(queue: readonly Entry[], order: DayOrder | undefined, failed: Set<
     if (!("item" in entry) || (entry.type === "handoff" && entry.item.handoff?.state !== "failed")) continue;
     const item = entry.item;
     if (!needsAttention(item) || failed.has(item.source)) continue;
-    return { key, title: item.title, why: isAgentItem(item) && !agentShowsWhy(item) ? undefined : item.why, dueAt: item.dueAt, dueFrom: item.dueFrom };
+    return { key, title: item.title, why: item.why, dueAt: item.dueAt, dueFrom: item.dueFrom };
   }
 }
 

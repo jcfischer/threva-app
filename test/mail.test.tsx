@@ -30,7 +30,7 @@ const sweep: MailSweep = {
 };
 
 describe("mail in the queue", () => {
-  test("mail comes after waiting agents and before other items, sweeps first", () => {
+  test("mail comes before other items, sweeps first, and a development card stays out", () => {
     const queue = buildQueue(
       view({
         items: [item({ key: "other", kind: "sensor", score: 9 }), item({ key: "m", kind: "mail" }), item({ key: "a", kind: "decision" })],
@@ -40,7 +40,7 @@ describe("mail in the queue", () => {
       EMPTY_SESSION,
       NOW,
     );
-    expect(queue.map((e) => e.k)).toEqual(["i:a", "s:sw1", "i:m", "i:other"]);
+    expect(queue.map((e) => e.k)).toEqual(["s:sw1", "i:m", "i:other"]);
   });
 
   test("a mail card shows sender line, excerpt, why and its actions", () => {
