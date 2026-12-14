@@ -250,8 +250,13 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend, r
   send({ type: "ask" });
   const attached: AskCardReference | undefined = reference ? { card: reference.source, evidence: reference.evidence.map((link) => link.id) } : undefined;
   const started = await client.conversations.ask(typed, newRequestId(), attached);
-  send(started.ok ? { type: "started", id: started.data.conversation.id, ...(started.data.reference ? { reference: started.data.reference } : {}) } : { type: "failed", message: started.message, ...(refusalReason(started.body) ? { reason: refusalReason(started.body) } : {}) });
-  return started.ok;
+  if (started.ok) {
+    send({ type: "started", id: started.data.conversation.id, ...(started.data.reference ? { reference: started.data.reference } : {}) });
+    return true;
+  }
+  const reason = refusalReason(started.body);
+  send({ type: "failed", message: started.message, ...(reason ? { reason } : {}) });
+  return false;
 }
 
 export function Bar({ client, entries = [], onPull, onChange, onOpenConversation, reference, onRemoveReference, onAsked, onShowCard }: {

@@ -1061,7 +1061,7 @@ export const de: Messages = {
   "bar.ask": "Den Assistenten fragen",
   "bar.refusal.evidenceRevoked": "Der Zugriff auf die Belege dieser Karte wurde entzogen. Es wurde nichts gesendet.",
   "bar.refusal.evidenceMissing": "Die Karte oder die Belege zu ihrer Frist sind nicht mehr da. Es wurde nichts gesendet.",
-  "bar.refusal.localUnavailable": "Kein lokales Modell verfügbar. Es wurde nichts gesendet, und die Frage geht nie an ein Cloud-Modell.",
+  "bar.refusal.localUnavailable": "Kein lokales Modell verfügbar. Es wurde nichts gesendet. Eine Frage mit Karte beantwortet nur ein lokales Modell.",
   "bar.reference.label": "Frage zu",
   "bar.reference.remove": "Verweis entfernen: {title}",
   "bar.reference.consent": "Wenn du die Frage abschickst, sieht der lokale Assistent diese Karte und ihre Belege. Nichts verlässt diesen Rechner.",

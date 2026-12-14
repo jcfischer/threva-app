@@ -149,6 +149,12 @@ async function sendWithReference(page: Page, writes: Write[], width: number) {
   await page.keyboard.press("Enter");
   await assertSelected(page);
   assert(await focused(page.locator(".whyline")), "Returning to the card must restore keyboard focus in Day");
+  await page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Week", exact: true }).click();
+  await page.locator(".cards").waitFor({ state: "detached" });
+  await tabTo(page, back, "Back to the card from another view");
+  await page.keyboard.press("Enter");
+  await assertSelected(page);
+  assert(await focused(page.locator(".whyline")), "Returning from another view must restore keyboard focus in Day");
   assert.equal(writes.length, 1, "Opening evidence and returning must not write");
   console.log(`${width}px: reference chip, explicit send with reference, evidence opened and return to the same card with focus passed`);
 }
@@ -185,7 +191,7 @@ const scenarios: { name: string; reply: Reply; run: (page: Page, writes: Write[]
   { name: "remove", reply: accepted, run: removeThenSend },
   { name: "revoked", reply: refused("evidence-revoked", 409, "Synthetic served text one."), run: (page, writes, width) => refusedSend(page, writes, width, "Access to the evidence behind this card was withdrawn. Nothing was sent.") },
   { name: "missing", reply: refused("evidence-missing", 409, "Synthetic served text two."), run: (page, writes, width) => refusedSend(page, writes, width, "The card or the evidence behind its deadline is no longer there. Nothing was sent.") },
-  { name: "local", reply: refused("local-unavailable", 503, "Synthetic served text three."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is available. Nothing was sent, and the question is never sent to a cloud model.") },
+  { name: "local", reply: refused("local-unavailable", 503, "Synthetic served text three."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is available. Nothing was sent. A question that carries a card is answered only by a local model.") },
   { name: "unknown", reply: refused("future-reason", 409, "Synthetic served text four."), run: (page, writes, width) => refusedSend(page, writes, width, "Synthetic served text four.") },
 ];
 

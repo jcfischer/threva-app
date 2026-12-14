@@ -1059,7 +1059,7 @@ export const en = {
   "bar.ask": "Ask the assistant",
   "bar.refusal.evidenceRevoked": "Access to the evidence behind this card was withdrawn. Nothing was sent.",
   "bar.refusal.evidenceMissing": "The card or the evidence behind its deadline is no longer there. Nothing was sent.",
-  "bar.refusal.localUnavailable": "No local model is available. Nothing was sent, and the question is never sent to a cloud model.",
+  "bar.refusal.localUnavailable": "No local model is available. Nothing was sent. A question that carries a card is answered only by a local model.",
   "bar.reference.label": "Asking about",
   "bar.reference.remove": "Remove reference: {title}",
   "bar.reference.consent": "Sending your question shares this card and its evidence with the local assistant. Nothing leaves this computer.",
