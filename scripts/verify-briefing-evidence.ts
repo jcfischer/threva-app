@@ -183,9 +183,10 @@ async function refusedSend(page: Page, writes: Write[], width: number, message: 
 const scenarios: { name: string; reply: Reply; run: (page: Page, writes: Write[], width: number) => Promise<void> }[] = [
   { name: "send", reply: accepted, run: sendWithReference },
   { name: "remove", reply: accepted, run: removeThenSend },
-  { name: "revoked", reply: refused("evidence-revoked", 409, "Access to the evidence behind this card was withdrawn. Nothing was sent."), run: (page, writes, width) => refusedSend(page, writes, width, "Access to the evidence behind this card was withdrawn. Nothing was sent.") },
-  { name: "missing", reply: refused("evidence-missing", 409, "The card or the evidence behind its deadline is no longer there. Nothing was sent."), run: (page, writes, width) => refusedSend(page, writes, width, "The card or the evidence behind its deadline is no longer there. Nothing was sent.") },
-  { name: "local", reply: refused("local-unavailable", 503, "No local model is configured. Nothing was sent; no cloud fallback is used."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is configured. Nothing was sent; no cloud fallback is used.") },
+  { name: "revoked", reply: refused("evidence-revoked", 409, "Synthetic served text one."), run: (page, writes, width) => refusedSend(page, writes, width, "Access to the evidence behind this card was withdrawn. Nothing was sent.") },
+  { name: "missing", reply: refused("evidence-missing", 409, "Synthetic served text two."), run: (page, writes, width) => refusedSend(page, writes, width, "The card or the evidence behind its deadline is no longer there. Nothing was sent.") },
+  { name: "local", reply: refused("local-unavailable", 503, "Synthetic served text three."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is available. Nothing was sent, and the question is never sent to a cloud model.") },
+  { name: "unknown", reply: refused("future-reason", 409, "Synthetic served text four."), run: (page, writes, width) => refusedSend(page, writes, width, "Synthetic served text four.") },
 ];
 
 const browser = await chromium.launch();

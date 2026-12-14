@@ -1,7 +1,7 @@
 import type { Proposal } from "@desk/capture";
 
 import type { DeskSearchHit, RequestId } from "@desk/client";
-import type { AskReferenceView } from "@desk/types";
+import type { AskReferenceView, AskRefusalReason } from "@desk/types";
 
 export type BarState =
   | { phase: "searching"; text: string }
@@ -14,7 +14,7 @@ export type BarState =
   | { phase: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { phase: "talking"; text: string }
   | { phase: "conversation"; text: string; id: string; reference?: AskReferenceView }
-  | { phase: "error"; text: string; message: string | null };
+  | { phase: "error"; text: string; message: string | null; reason?: AskRefusalReason };
 
 export type BarEvent =
   | { type: "search" }
@@ -33,7 +33,7 @@ export type BarEvent =
   | { type: "reject" }
   | { type: "ask" }
   | { type: "started"; id: string; reference?: AskReferenceView }
-  | { type: "failed"; message: string | null }
+  | { type: "failed"; message: string | null; reason?: AskRefusalReason }
   | { type: "reset" };
 
 export const INITIAL: BarState = { phase: "idle", text: "", active: 0 };
@@ -90,7 +90,7 @@ export function barReducer(state: BarState, event: BarEvent): BarState {
     case "started":
       return { phase: "conversation", text: textOf(state), id: event.id, ...(event.reference ? { reference: event.reference } : {}) };
     case "failed":
-      return { phase: "error", text: textOf(state), message: event.message };
+      return { phase: "error", text: textOf(state), message: event.message, ...(event.reason ? { reason: event.reason } : {}) };
     case "reset":
       return INITIAL;
   }

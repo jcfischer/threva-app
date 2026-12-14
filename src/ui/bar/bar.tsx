@@ -2,15 +2,26 @@ import { useReducer } from "react";
 import { useDeskAct, type DeskAct } from "../act/use-act";
 import { openSearchHit } from "./search-result";
 import { newRequestId, type DeskClient, type DeskSearchHit, type RequestId } from "@desk/client";
-import type { AskCardReference, DeadlineEvidenceLink, DeskCardSource } from "@desk/types";
+import type { AskCardReference, AskRefusalReason, DeadlineEvidenceLink, DeskCardSource } from "@desk/types";
 import { safeHref } from "@desk/safe-link";
 import { create, filesAtOnce, propose, type Created, type Proposal } from "@desk/capture";
-import { useI18n, type I18n } from "../i18n";
+import { useI18n, type I18n, type TextKey } from "../i18n";
 import type { Entry } from "../queue/order";
 import { barReducer, canSubmit, INITIAL, type BarEvent, type BarState } from "./state";
 import { actFor, suggest, type Suggestion } from "./suggest";
 
 export type BarSend = (event: BarEvent) => void;
+
+const REFUSAL_TEXT = {
+  "evidence-revoked": "bar.refusal.evidenceRevoked",
+  "evidence-missing": "bar.refusal.evidenceMissing",
+  "local-unavailable": "bar.refusal.localUnavailable",
+} as const satisfies Record<AskRefusalReason, TextKey>;
+
+export function refusalReason(body: unknown): AskRefusalReason | undefined {
+  const reason = (body as { refusal?: { reason?: unknown } } | null | undefined)?.refusal?.reason;
+  return typeof reason === "string" && Object.hasOwn(REFUSAL_TEXT, reason) ? (reason as AskRefusalReason) : undefined;
+}
 
 export interface BarReference {
   source: DeskCardSource;
@@ -197,7 +208,7 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
       )}
       {state.phase === "error" && (
         <span className="faint" role="alert">
-          {state.message ?? t("error.network")}
+          {state.reason ? t(REFUSAL_TEXT[state.reason]) : (state.message ?? t("error.network"))}
         </span>
       )}
     </section>
@@ -239,7 +250,7 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend, r
   send({ type: "ask" });
   const attached: AskCardReference | undefined = reference ? { card: reference.source, evidence: reference.evidence.map((link) => link.id) } : undefined;
   const started = await client.conversations.ask(typed, newRequestId(), attached);
-  send(started.ok ? { type: "started", id: started.data.conversation.id, ...(started.data.reference ? { reference: started.data.reference } : {}) } : { type: "failed", message: started.message });
+  send(started.ok ? { type: "started", id: started.data.conversation.id, ...(started.data.reference ? { reference: started.data.reference } : {}) } : { type: "failed", message: started.message, ...(refusalReason(started.body) ? { reason: refusalReason(started.body) } : {}) });
   return started.ok;
 }
 
