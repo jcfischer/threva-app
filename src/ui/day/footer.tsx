@@ -70,7 +70,7 @@ const WAITING_KINDS: readonly DeskItem["kind"][] = ["agent-blocked", "agent-fail
 function DevelopmentLane({ items, sources, stale, staleNotice, waiting, defaultOpen }: { items: readonly DeskItem[]; sources: DeskView["sources"]; stale: boolean; staleNotice: boolean; waiting: number | undefined; defaultOpen: boolean }) {
   const { t, tn } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
-  const partial = waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length !== waiting
+  const partial = waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length < waiting
     && <span role="status">{t("footer.development.partial")}</span>;
   if (items.length === 0) return partial ? <div className="slot" style={LINE}>{partial}</div> : null;
   const failed = new Set(sources?.filter(source => !source.ok).map(source => source.id));

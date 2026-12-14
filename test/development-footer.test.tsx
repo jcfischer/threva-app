@@ -40,6 +40,9 @@ test("the lane warns when it lists fewer waiting cards than Cortex counts, and o
   ordinary.items.pop();
   expect(render(ordinary)).not.toContain("Counts differ");
   expect(render(waitingDesk())).not.toContain("Counts differ");
+  const more = waitingDesk();
+  more.agents = { working: [], waiting: 1, line: "0 agents working, 1 waiting on you" };
+  expect(render(more)).not.toContain("Counts differ");
 });
 
 test("every waiting card missing leaves the count and a warning without a lane toggle", () => {
@@ -73,10 +76,11 @@ test("a stale Desk shows the warning once and hides the card details", () => {
   expect(alone.match(/Task details are out of date/g)).toHaveLength(1);
 });
 
-test("without development cards there is no lane and no empty list", () => {
+test("with nothing waiting and no development cards there is no lane and no warning", () => {
   const desk = waitingDesk();
   desk.items = [];
+  desk.agents = { working: [], waiting: 0, line: "0 agents working" };
   const html = render(desk);
   expect(html).not.toContain("development-toggle");
-  expect(html).toContain("0 agents working, 3 waiting on you");
+  expect(html).not.toContain("Counts differ");
 });
