@@ -10,7 +10,7 @@ import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { isMailItem, type Entry } from "../queue/order";
 import { mailHealth } from "./mail-health";
-import { formatLength } from "./timeline-view";
+import { Delegated } from "./delegated";
 
 const LINE = { gridTemplateColumns: "minmax(0,1fr)" } as const;
 
@@ -48,28 +48,10 @@ function RoutinesLine({ routines }: { routines: NonNullable<DeskView["routines"]
   );
 }
 
-function DelegatedLine({ agents, now, defaultOpen, queue, sources, stale }: { queue: readonly Entry[]; sources: DeskView["sources"]; stale: boolean; agents: NonNullable<DeskView["agents"]>; now: number; defaultOpen: boolean }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const [open, setOpen] = useState(defaultOpen);
-  const list = agents.working.length > 0;
+function DelegatedLine({ agents, defaultOpen, queue, sources, stale }: { queue: readonly Entry[]; sources: DeskView["sources"]; stale: boolean; agents: NonNullable<DeskView["agents"]>; defaultOpen: boolean }) {
   return (
     <div className="slot" style={LINE}>
       <WaitingCards agents={agents} queue={queue} sources={sources} stale={stale} defaultOpen={defaultOpen} />
-      {list && (
-        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)} style={{ justifySelf: "start", paddingLeft: 0 }}>
-          {open ? t("footer.delegated.hide") : t("footer.delegated.show")}
-        </button>
-      )}
-      {list && open && (
-        <ul className="plain">
-          {agents.working.map((w) => (
-            <li key={`${w.title}:${w.since}`}>
-              <b>{w.title}</b> <span className="faint">{[w.note, t("footer.delegated.since", { length: formatLength(i18n, now - w.since) })].filter(Boolean).join(" · ")}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
@@ -101,7 +83,7 @@ function KeepInMind({ notes, client, refresh }: { notes: readonly Note[]; client
 }
 
 function RankingSection({ corrections, client, refresh }: { corrections: readonly DeskCorrection[]; client: DeskClient; refresh: () => void }) {
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const { busy, error, act, isInFlight } = useDeskAct(refresh);
   const [message, setMessage] = useState<string | null>(null);
   if (corrections.length === 0 && !error && !message) return null;
@@ -113,8 +95,8 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
   };
   return (
     <div className="slot" style={LINE}>
-      {corrections.length > 0 && <b>{t("ranking.title")}</b>}
-      {corrections.length > 0 && (
+      {corrections.length > 0 && <details className="ranking-changes">
+        <summary>{tn("ranking.summary", corrections.length)}</summary>
         <ul className="plain">
           {corrections.map((c) => (
             <li key={`${c.kind}:${c.source}`} className="row">
@@ -125,21 +107,22 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
             </li>
           ))}
         </ul>
-      )}
+      </details>}
       {message && <span className="faint" role="status">{message}</span>}
       <ErrorLine error={error} />
     </div>
   );
 }
 
-export function Footer({ view, client, refresh, now, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+export function Footer({ view, client, refresh, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; now?: number; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
-        <DelegatedLine agents={view.agents} now={now ?? Date.now()} defaultOpen={defaultOpen} queue={queue} sources={view.sources} stale={stale} />
+        <DelegatedLine agents={view.agents} defaultOpen={defaultOpen} queue={queue} sources={view.sources} stale={stale} />
       </QueueContext.Provider>}
+      <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />
     </section>

@@ -1,5 +1,6 @@
 import type { InterruptReason, MailSweep } from "@desk/types";
 import type { TextKey } from "../i18n";
+import { agentShowsWhy } from "../cards/agent-body";
 import type { Entry } from "./order";
 
 export const THEN_TITLES = 3;
@@ -51,6 +52,7 @@ export function whyNow(entry: Entry): WhyNow | null {
     case "rule":
     case "soon":
     case "after":
+      if (entry.type === "agent" && !agentShowsWhy(entry.item)) return null;
       if (entry.item.interrupt?.reason) {
         const reason = entry.item.interrupt.reason;
         if (!interruptionReasonMessage(reason.code) && !entry.item.why) return null;

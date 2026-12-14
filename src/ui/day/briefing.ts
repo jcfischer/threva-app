@@ -3,6 +3,7 @@ import { mailHealth } from "./mail-health";
 import { calendarReport, dateInZone, visibleEvents } from "../calendar";
 import { dayOrder, type DayOrder } from "../queue/day-off";
 import { meetingCard } from "../queue/around";
+import { agentShowsWhy } from "../cards/agent-body";
 import { isAgentItem, isInterrupting, type Entry } from "../queue/order";
 
 export interface Briefing {
@@ -47,7 +48,7 @@ function lead(queue: readonly Entry[], order: DayOrder | undefined, failed: Set<
     if (!("item" in entry) || (entry.type === "handoff" && entry.item.handoff?.state !== "failed")) continue;
     const item = entry.item;
     if (!needsAttention(item) || failed.has(item.source)) continue;
-    return { key, title: item.title, why: item.why, dueAt: item.dueAt, dueFrom: item.dueFrom };
+    return { key, title: item.title, why: isAgentItem(item) && !agentShowsWhy(item) ? undefined : item.why, dueAt: item.dueAt, dueFrom: item.dueFrom };
   }
 }
 

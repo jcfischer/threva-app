@@ -47,23 +47,21 @@ describe("Footer", () => {
     expect(render(view({ routines: null }))).not.toContain("Routines today");
   });
 
-  test("the delegated line shows Cortex's line and a button to show the work", () => {
+  test("the delegated line shows Cortex's line and no second list of the same work", () => {
     const desk = view({ agents: agents([{ title: "Port the timeline", note: "in review", since: NOW - 75 * MIN }]) });
     const closed = render(desk);
     expect(closed).toContain("Delegated");
     expect(closed).toContain("Agents: 2 working, none waiting");
-    expect(closed).toContain("Show delegated");
+    expect(closed).not.toContain("Show delegated");
     expect(closed).not.toContain("Port the timeline");
   });
 
-  test("open, the list shows title, note and how long ago each started, with Hide", () => {
+  test("an open footer still lists no working agents of its own", () => {
     const desk = view({ agents: agents([{ title: "Port the timeline", note: "in review", since: NOW - 75 * MIN }, { title: "Sort mail", note: "", since: NOW - 5 * MIN }]) });
     const html = render(desk, { open: true });
-    expect(html).toContain("Hide");
+    expect(html).not.toContain("Port the timeline");
+    expect(html).not.toContain("Sort mail");
     expect(html).not.toContain("Show delegated");
-    expect(html).toContain("Port the timeline</b> <span class=\"faint\">in review · started 1 h 15 min ago");
-    expect(html).toContain("Sort mail</b> <span class=\"faint\">started 5 min ago");
-    expect(render(desk, { open: true, locale: "de" })).toContain("in review · vor 1 Std. 15 Min. gestartet");
   });
 
   test("Keep in mind sits after the Delegated line, in German too", () => {
@@ -93,13 +91,13 @@ describe("Ranking section", () => {
 
   test("the rail lists each served correction with an Undo button named for it", () => {
     const html = render(view({ corrections: [MEETINGS, TANA] }));
-    expect(html).toContain("<b>Ranking</b>");
+    expect(html).toContain("<summary>Ranking: 2 changes</summary>");
     expect(html).toContain("Less like this: Meetings, from calendar");
     expect(html).toContain(`aria-label="${UNDO}"`);
     expect(html).toContain("Always first: Reminders, from tana");
     expect(html).toContain('aria-label="Undo Always show this first for Reminders, from tana"');
     const de = render(view({ corrections: [MEETINGS] }), { locale: "de" });
-    expect(de).toContain("<b>Rangfolge</b>");
+    expect(de).toContain("<summary>Rangfolge: 1 Änderung</summary>");
     expect(de).toContain("Weniger davon: Meetings, from calendar");
     expect(de).toContain('aria-label="Weniger davon für Meetings, from calendar rückgängig machen"');
     expect(de).toContain(">Rückgängig</button>");
@@ -141,7 +139,7 @@ describe("Ranking section", () => {
       expect(reads()).toBe(1);
       expect(scope.querySelector('[role="status"]')?.textContent).toBe(RESET);
       expect(scope.textContent).not.toContain("Meetings, from calendar");
-      expect(scope.querySelector("b")?.textContent).not.toBe("Ranking");
+      expect(scope.querySelector("summary")).toBeNull();
     });
   });
 

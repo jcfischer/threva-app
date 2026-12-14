@@ -72,7 +72,7 @@
   },
   "src/ui/day/footer.tsx": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
+      "count": 1
     }
   },
   "src/ui/day/notify-control.tsx": {

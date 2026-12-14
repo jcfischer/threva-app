@@ -292,7 +292,7 @@ describe("ranking menu", () => {
     client.seed("ranking.correct", { ok: true, data: { message: MESSAGE } });
     await mountQueue(client, async (scope) => {
       expect(scope.querySelector('[role="menu"]')).toBeNull();
-      await click(button(scope, "Ranking"));
+      await click(button(scope, "Change ranking"));
       expect(menuItems(scope)).toEqual(["Less like this", "Always show this first"]);
       const before = reads(client);
       await click(button(scope, "Less like this"));
@@ -311,7 +311,7 @@ describe("ranking menu", () => {
     client.seed("queue.desk", { ok: true, data: view({ items: [meeting({ correction: "less" })] }) });
     client.seed("ranking.undo", { ok: true, data: { message: "The Desk ranks those items by its base rules again." } });
     await mountQueue(client, async (scope) => {
-      await click(button(scope, "Ranking"));
+      await click(button(scope, "Change ranking"));
       expect(menuItems(scope)).toEqual(["Always show this first", "Rank by the usual rules again"]);
       await click(button(scope, "Rank by the usual rules again"));
       await settle();
@@ -326,7 +326,7 @@ describe("ranking menu", () => {
       client.seed("queue.desk", { ok: true, data: view({ items: [shown] }) });
       await mountQueue(client, async (scope) => {
         expect(scope.querySelector(".card")).not.toBeNull();
-        expect(button(scope, "Ranking")).toBeUndefined();
+        expect(button(scope, "Change ranking")).toBeUndefined();
       });
     }
   });
@@ -338,15 +338,15 @@ describe("ranking menu", () => {
       client.seed("ranking.correct", { ok: false, status, message: error });
       await mountQueue(client, async (scope) => {
         const before = reads(client);
-        await click(button(scope, "Ranking"));
+        await click(button(scope, "Change ranking"));
         await click(button(scope, "Always show this first"));
         await settle();
         expect(scope.querySelector('.ranking-menu [role="alert"]')?.textContent).toBe(error);
         expect(reads(client)).toBe(before);
         expect(scope.querySelector('.toast[role="status"]')).toBeNull();
-        expect(button(scope, "Ranking")?.disabled).toBe(false);
+        expect(button(scope, "Change ranking")?.disabled).toBe(false);
         client.seed("ranking.correct", { ok: true, data: { message: "ok" } });
-        await click(button(scope, "Ranking"));
+        await click(button(scope, "Change ranking"));
         await click(button(scope, "Always show this first"));
         await settle();
         expect(ranking(client)).toEqual([["ranking.correct", "meeting", "calendar", "always"], ["ranking.correct", "meeting", "calendar", "always"]]);
@@ -359,12 +359,12 @@ describe("ranking menu", () => {
     const client = createMemoryClient();
     client.seed("queue.desk", { ok: true, data: view({ items: [meeting(), item({ key: "other", kind: "reminder" })] }) });
     await mountQueue(client, async (scope, sessions) => {
-      await click(button(scope, "Ranking"));
+      await click(button(scope, "Change ranking"));
       expect(scope.querySelector('[role="menu"]')).not.toBeNull();
       await act(async () => { button(scope, "Less like this")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
       expect(scope.querySelector('[role="menu"]')).toBeNull();
       expect(sessions).toEqual([]);
-      await click(button(scope, "Ranking"));
+      await click(button(scope, "Change ranking"));
       await act(async () => { document.body.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true })); });
       expect(scope.querySelector('[role="menu"]')).toBeNull();
       expect(ranking(client)).toEqual([]);
