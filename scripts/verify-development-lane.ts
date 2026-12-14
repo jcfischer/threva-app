@@ -45,6 +45,9 @@ async function openLane(page: Page) {
   assert.equal(await list.count(), 3, "The lane lists every development card");
   const text = await page.locator(".development-list").innerText();
   for (const title of developmentTitles) assert(text.includes(title), `The lane must list ${title}`);
+  const footer = await page.locator("aside.rail").innerText();
+  for (const title of developmentTitles) assert.equal(footer.split(title).length - 1, 1, `${title} must appear exactly once in the Day footer`);
+  assert.equal(await page.getByRole("list", { name: "Waiting on you" }).count(), 0, "Delegated must not list waiting cards");
 }
 
 async function run(width: number, scenario: "mixed" | "only") {
