@@ -62,7 +62,7 @@ describe("checkCortexMinimum", () => {
     expect(MIN_CORTEX_TAG).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
-  test("pins the published Cortex v6.66.0 release that supplies open task priorities", () => {
+  test("pins the published Cortex v6.66.0 release that serves the card lane", () => {
     expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.66.0");
     expect(MIN_CORTEX_TAG).toBe("v6.66.0");
   });

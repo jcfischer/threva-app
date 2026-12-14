@@ -25,17 +25,30 @@ test("every development card is listed once in the footer, and Delegated keeps o
   expect(html.match(/Check invoices/g)).toHaveLength(2);
   expect(html).toContain("0 agents working, 3 waiting on you");
   expect(html).not.toContain("Waiting on you");
-  expect(html).not.toContain("Counts differ");
   expect(html.match(/<b>Delegated<\/b>/g)).toHaveLength(1);
   expect(render(desk, "de")).toContain("Entwicklung");
 });
 
-test("the lane does not depend on the agents' count matching", () => {
+test("the lane warns when it lists fewer waiting cards than Cortex counts, and only then", () => {
+  const missing = waitingDesk();
+  missing.items.splice(1, 1);
+  const warned = render(missing);
+  expect(warned).toContain("Counts differ");
+  expect(warned.match(/Counts differ/g)).toHaveLength(1);
+  expect(render(missing, "de")).toContain("Die Zahlen stimmen nicht überein");
+  const ordinary = waitingDesk();
+  ordinary.items.pop();
+  expect(render(ordinary)).not.toContain("Counts differ");
+  expect(render(waitingDesk())).not.toContain("Counts differ");
+});
+
+test("every waiting card missing leaves the count and a warning without a lane toggle", () => {
   const desk = waitingDesk();
-  desk.items.splice(1, 1);
+  desk.items = [];
   const html = render(desk);
-  expect(rows(html)).toHaveLength(desk.items.length);
-  expect(html).not.toContain("Counts differ");
+  expect(html).toContain("3 waiting on you");
+  expect(html).toContain("Counts differ");
+  expect(html).not.toContain("development-toggle");
 });
 
 test("unhealthy sources and stale cards keep warnings alongside fresh details", () => {
@@ -50,10 +63,14 @@ test("unhealthy sources and stale cards keep warnings alongside fresh details", 
   expect(html).toContain("The worker needs a working copy of the project.");
 });
 
-test("a stale Desk shows the warning and hides the card details", () => {
+test("a stale Desk shows the warning once and hides the card details", () => {
   const html = render(waitingDesk(), "en", true);
-  expect(html).toContain("Task details are out of date");
+  expect(html.match(/Task details are out of date/g)).toHaveLength(1);
   expect(rows(html)).toHaveLength(0);
+  const noAgents = waitingDesk();
+  delete noAgents.agents;
+  const alone = render(noAgents, "en", true);
+  expect(alone.match(/Task details are out of date/g)).toHaveLength(1);
 });
 
 test("without development cards there is no lane and no empty list", () => {

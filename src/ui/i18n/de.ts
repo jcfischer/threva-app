@@ -1215,6 +1215,7 @@ export const de: Messages = {
   "footer.development.count": { one: "{count} Karte", other: "{count} Karten" },
   "footer.development.show": "Anzeigen",
   "footer.development.hide": "Ausblenden",
+  "footer.development.partial": "Die Zahlen stimmen nicht überein. Einige wartende Karten fehlen möglicherweise.",
   "footer.keep": "Nicht vergessen",
   "footer.keep.putAway": "Weglegen",
   "footer.keep.putAwayLabel": "{text} weglegen",

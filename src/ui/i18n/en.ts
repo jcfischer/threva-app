@@ -1213,6 +1213,7 @@ export const en = {
   "footer.development.count": { one: "{count} card", other: "{count} cards" },
   "footer.development.show": "Show",
   "footer.development.hide": "Hide",
+  "footer.development.partial": "Counts differ. Some waiting cards may be missing.",
   "footer.keep": "Keep in mind",
   "footer.keep.putAway": "Put away",
   "footer.keep.putAwayLabel": "Put away {text}",

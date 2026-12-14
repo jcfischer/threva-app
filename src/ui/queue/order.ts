@@ -116,8 +116,12 @@ export function isDevelopmentItem(item: DeskItem): boolean {
   return item.lane === "development";
 }
 
+export function developmentItems(view: DeskView): DeskItem[] {
+  return view.items.filter(isDevelopmentItem).sort((a, b) => b.score - a.score);
+}
+
 export function developmentEntries(view: DeskView): Entry[] {
-  return view.items.filter(isDevelopmentItem).sort((a, b) => b.score - a.score).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item }));
+  return developmentItems(view).map((item): Entry => ({ k: `i:${item.key}`, type: "agent", item }));
 }
 
 export function buildQueue(

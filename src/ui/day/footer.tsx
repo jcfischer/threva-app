@@ -8,7 +8,7 @@ import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { AgentCard } from "../cards/queue-cards";
-import { developmentEntries, isMailItem, type Entry } from "../queue/order";
+import { developmentItems, isMailItem, type Entry } from "../queue/order";
 import { mailHealth } from "./mail-health";
 import { Delegated } from "./delegated";
 
@@ -65,10 +65,14 @@ function DevelopmentRow({ item, failed }: { item: DeskItem; failed: boolean }) {
   return notice ? <span role="status">{item.title} · {notice}</span> : <AgentCard key={JSON.stringify([item.kind, item.source, item.sourceRevision, item.since])} item={item} />;
 }
 
-function DevelopmentLane({ items, sources, stale, defaultOpen }: { items: readonly DeskItem[]; sources: DeskView["sources"]; stale: boolean; defaultOpen: boolean }) {
+const WAITING_KINDS: readonly DeskItem["kind"][] = ["agent-blocked", "agent-failed", "escalation"];
+
+function DevelopmentLane({ items, sources, stale, staleNotice, waiting, defaultOpen }: { items: readonly DeskItem[]; sources: DeskView["sources"]; stale: boolean; staleNotice: boolean; waiting: number | undefined; defaultOpen: boolean }) {
   const { t, tn } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
-  if (items.length === 0) return null;
+  const partial = waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length !== waiting
+    && <span role="status">{t("footer.development.partial")}</span>;
+  if (items.length === 0) return partial ? <div className="slot" style={LINE}>{partial}</div> : null;
   const failed = new Set(sources?.filter(source => !source.ok).map(source => source.id));
   return (
     <div className="slot" style={LINE}>
@@ -76,7 +80,8 @@ function DevelopmentLane({ items, sources, stale, defaultOpen }: { items: readon
         <b>{t("footer.development")}</b> <span className="faint">{tn("footer.development.count", items.length)}</span>{" "}
         <span>{open ? t("footer.development.hide") : t("footer.development.show")}</span>
       </button>
-      {open && stale && <span role="status">{t("delegated.stale")}</span>}
+      {partial}
+      {open && staleNotice && <span role="status">{t("delegated.stale")}</span>}
       {open && !stale && <ul className="plain development-list" aria-label={t("footer.development")}>
         {items.map(item => <li key={item.key}><DevelopmentRow item={item} failed={failed.has(item.source)} /></li>)}
       </ul>}
@@ -143,14 +148,14 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
 }
 
 export function Footer({ view, client, refresh, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
-  const development = developmentEntries(view);
+  const development = developmentItems(view);
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <DelegatedLine agents={view.agents} stale={stale} />}
       <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
-        <DevelopmentLane items={development.flatMap(entry => "item" in entry ? [entry.item] : [])} sources={view.sources} stale={stale} defaultOpen={defaultOpen} />
+        <DevelopmentLane items={development} sources={view.sources} stale={stale} staleNotice={stale && !view.agents} waiting={view.agents?.waiting} defaultOpen={defaultOpen} />
       </QueueContext.Provider>
       <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
