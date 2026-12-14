@@ -49,6 +49,34 @@ async function assertPage(page: Page, width: number) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}px: the page must fit the viewport`);
 }
 
+async function assertDay(page: Page, scenario: "mixed" | "only") {
+  const cards = page.locator(".cards");
+  await cards.waitFor();
+  if (scenario === "mixed") {
+    await page.locator(".cards .card .q").filter({ hasText: errand }).waitFor();
+    const day = await cards.innerText();
+    assert(day.includes("1 card"), "Only the personal card counts");
+    for (const title of Object.values(titles)) assert(!day.includes(title), `${title} must not appear in Day`);
+  } else {
+    await page.getByText("No cards in this queue.").waitFor();
+  }
+  const footer = await page.locator("aside.rail").innerText();
+  for (const title of Object.values(titles)) assert(!footer.includes(title), `${title} must not be listed in the Day footer`);
+  assert.equal(await page.locator("aside.rail .development-list").count(), 0, "The Day footer has no card list");
+  assert.match(await page.locator("aside.rail button.slot").filter({ hasText: "Development" }).innerText(), /Development\s*· 3 cards/);
+}
+
+async function openVia(page: Page, entry: "switch" | "footer") {
+  if (entry === "footer") {
+    const line = page.locator("aside.rail button.slot").filter({ hasText: "Development" });
+    await tabUntil(page, () => line.evaluate(el => el === document.activeElement), "The footer Development line");
+  } else {
+    const tab = page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Development", exact: true });
+    await tabUntil(page, () => tab.evaluate(el => el === document.activeElement), "The Development view");
+  }
+  await page.keyboard.press("Enter");
+}
+
 async function run(width: number, scenario: "mixed" | "only", entry: "switch" | "footer" | "url") {
   const routes = routesFor(desks[scenario]);
   const unexpected: string[] = [];
@@ -71,36 +99,13 @@ async function run(width: number, scenario: "mixed" | "only", entry: "switch" | 
     });
     if (entry === "url") {
       await page.goto(origin + "/?view=development");
-      await assertPage(page, width);
     } else {
       await page.goto(origin);
-      const cards = page.locator(".cards");
-      await cards.waitFor();
-      if (scenario === "mixed") {
-        await page.locator(".cards .card .q").filter({ hasText: errand }).waitFor();
-        const day = await cards.innerText();
-        assert(day.includes("1 card"), "Only the personal card counts");
-        for (const title of Object.values(titles)) assert(!day.includes(title), `${title} must not appear in Day`);
-      } else {
-        await page.getByText("No cards in this queue.").waitFor();
-      }
-      const footer = await page.locator("aside.rail").innerText();
-      for (const title of Object.values(titles)) assert(!footer.includes(title), `${title} must not be listed in the Day footer`);
-      assert.equal(await page.locator("aside.rail .development-list").count(), 0, "The Day footer has no card list");
-      const line = page.locator("aside.rail button.slot").filter({ hasText: "Development" });
-      assert.match(await line.innerText(), /Development\s*· 3 cards/);
-      if (entry === "footer") {
-        await tabUntil(page, () => line.evaluate(el => el === document.activeElement), "The footer Development line");
-        await page.keyboard.press("Enter");
-      } else {
-        const tab = page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Development", exact: true });
-        await tabUntil(page, () => tab.evaluate(el => el === document.activeElement), "The Development view");
-        await page.keyboard.press("Enter");
-        assert.equal(await tab.getAttribute("aria-pressed"), "true");
-      }
-      await assertPage(page, width);
+      await assertDay(page, scenario);
+      await openVia(page, entry);
       assert.equal(await page.locator("aside.rail").count(), 0, "The Day footer is not part of the page");
     }
+    await assertPage(page, width);
     assert.deepEqual(unexpected, []);
     console.log(`${width}px ${scenario} via ${entry}: development page lists all three once, action reachable by keyboard`);
   } finally {

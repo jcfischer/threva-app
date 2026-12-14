@@ -7,6 +7,7 @@ import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
 import { developmentItems, isMailItem, type Entry } from "../queue/order";
+import { developmentCountsDiffer } from "../development/page";
 import { mailHealth } from "./mail-health";
 import { Delegated } from "./delegated";
 
@@ -56,10 +57,10 @@ function DelegatedLine({ agents, stale }: { stale: boolean; agents: NonNullable<
   );
 }
 
-function DevelopmentLine({ count, onOpen }: { count: number; onOpen?: () => void }) {
+function DevelopmentLine({ count, partial, onOpen }: { count: number; partial: boolean; onOpen?: () => void }) {
   const { t, tn } = useI18n();
-  if (count === 0) return null;
-  const label = <><b>{t("footer.development")}</b> <span className="faint">· {tn("footer.development.count", count)}</span></>;
+  if (count === 0 && !partial) return null;
+  const label = <><b>{t("footer.development")}</b> <span className="faint">· {tn("footer.development.count", count)}</span>{partial && <span role="status"> {t("development.partial")}</span>}</>;
   return onOpen
     ? <button type="button" className="slot" style={LINE} onClick={onOpen}><span>{label}</span></button>
     : <div className="slot" style={LINE}><span>{label}</span></div>;
@@ -129,7 +130,7 @@ export function Footer({ view, client, refresh, queue = [], onPull, onOpenDevelo
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <DelegatedLine agents={view.agents} stale={stale} />}
-      <DevelopmentLine count={developmentItems(view).length} onOpen={onOpenDevelopment} />
+      <DevelopmentLine count={developmentItems(view).length} partial={developmentCountsDiffer(view, developmentItems(view))} onOpen={onOpenDevelopment} />
       <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />

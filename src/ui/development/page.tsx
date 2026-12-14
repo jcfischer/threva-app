@@ -17,8 +17,15 @@ const GROUPS: readonly Group[] = [
   { id: "grilling", title: "development.group.grilling", kinds: ["grilling"] },
 ];
 
-export function developmentGroups(items: readonly DeskItem[]): { id: string; title: TextKey; items: DeskItem[] }[] {
-  const named = GROUPS.map((group): { id: string; title: TextKey; items: DeskItem[] } => ({ id: group.id, title: group.title, items: items.filter(item => group.kinds.includes(item.kind)) }));
+export interface DevelopmentGroup { id: string; title: TextKey; items: DeskItem[] }
+
+export function developmentCountsDiffer(view: DeskView, items: readonly DeskItem[]): boolean {
+  const waiting = view.agents?.waiting;
+  return waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length < waiting;
+}
+
+export function developmentGroups(items: readonly DeskItem[]): DevelopmentGroup[] {
+  const named = GROUPS.map((group): DevelopmentGroup => ({ id: group.id, title: group.title, items: items.filter(item => group.kinds.includes(item.kind)) }));
   const listed = new Set(named.flatMap(group => group.items));
   const rest = items.filter(item => !listed.has(item));
   const groups = rest.length ? [...named, { id: "other", title: OTHER, items: rest }] : named;
@@ -35,8 +42,7 @@ function Row({ item, failed }: { item: DeskItem; failed: boolean }) {
 export function DevelopmentPage({ view, client, refresh, stale }: { view: DeskView; client: DeskClient; refresh: () => void; stale: boolean }) {
   const { t, tn } = useI18n();
   const items = developmentItems(view);
-  const waiting = view.agents?.waiting;
-  const partial = waiting !== undefined && items.filter(item => WAITING_KINDS.includes(item.kind)).length < waiting;
+  const partial = developmentCountsDiffer(view, items);
   const failed = new Set(view.sources?.filter(source => !source.ok).map(source => source.id));
   return (
     <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>

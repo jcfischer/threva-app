@@ -109,3 +109,14 @@ test("the Day footer has one line with the count that opens the page, and no car
   expect(footer(desk, "de")).toContain("Entwicklung");
   expect(footer(view({ items: [] }))).not.toContain("Development");
 });
+
+test("when Cortex counts waiting stops but none is listed, the footer still shows the line with the warning and opens the page", () => {
+  const desk = waitingDesk();
+  desk.items = [];
+  const html = footer(desk);
+  expect(html).toMatch(/<button[^>]*class="slot"[^>]*><span><b>Development<\/b>/);
+  expect(html.match(/Counts differ/g)).toHaveLength(1);
+  expect(footer(desk, "de")).toContain("Die Zahlen stimmen nicht überein");
+  desk.agents = { working: [], waiting: 0, line: "0 agents working" };
+  expect(footer(desk)).not.toContain("Development");
+});
