@@ -33,3 +33,21 @@ bun scripts/verify-conversation-parity.ts --require-parity
 ```
 
 The first probe checks the recorded matrix. For either client to pass as offering both controls, Balance task must be enabled, South must be selectable and Make must be enabled after that selection. Synthetic negative controls check these conditions before the comparison. The stricter comparison fails while the linked record, source context, denial notice, task button and destination picker differ. Revisit the matrix as controls change. Both runs intercept all browser requests, serve local assets and fixture reads, block writes and external traffic, and never connect to a live account. An unrelated Studio session request is blocked during dashboard startup.
+
+## Day reference prerequisite (#370)
+
+The pinned Cortex v6.64.0 contract cannot attach a generic Day briefing card to a locally restricted question. `ConversationAskStart` accepts `text`, optional `area` and `startId`. `AskStartSchema` is strict. `startFromAsk` creates an empty `links` array and chooses cloud policy when no area is supplied. An arbitrary reference field would be refused; putting card evidence into the question text would hide the context and lose its reference semantics.
+
+The existing `/api/conversations/starts` route accepts a source `ObjectRef`. Its implementation supports Studio threads and notes, Balance tasks and projects, and graph questions. A generic Desk item supplies a card key, optional adapter destination and evidence descriptors, not a conversation source reference. Its evidence descriptor also does not attest that it supports the particular deadline. The UI cannot infer that mapping or source authority.
+
+Cortex would need to supply the card's canonical conversation reference, the evidence supporting its deadline, their current availability and a contract for submitting a question with that reference under local-only processing. It must reject missing or revoked context and unavailable local processing before model forwarding. This is a capability gap, not an implemented route or proposed field name. Day remains independently usable while contextual sending is blocked.
+
+The synthetic browser probe starts the #370 journey at 390px and 1440px. It fails at the missing removable reference before sending anything. The Day-only mode verifies the explicit noon deadline, Tab/Enter selection, focus after selection, no submission on selection or typing, the actual text-only request body and return from the existing conversation workspace to the same selected card. It does not establish evidence navigation, focus after returning from evidence, chip removal or failure behavior for unavailable context and local processing.
+
+```sh
+bun run build
+bun scripts/verify-briefing-evidence.ts            # Fails at the missing reference control
+bun scripts/verify-briefing-evidence.ts --day-only # Independent Day regression
+```
+
+Both modes intercept every browser request, close WebSockets, block external traffic and use synthetic fixtures. The text-only conversation response is simulated; it proves neither model execution nor a local-only processing guarantee. The strict probe is separate from `bun run check` because the requested contextual workflow remains blocked by the API contract.
