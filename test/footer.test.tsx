@@ -12,10 +12,10 @@ const MIN = 60_000;
 
 const sweep = (id: string): MailSweep => ({ id, kind: "sweep", basis: "sender", target: "archive", labelPhrase: { code: "mail.sweep-category", params: { category: "Newsletters" } }, title: "Newsletters", why: "Read none.", mails: [] });
 
-const render = (desk: DeskView, opts: { locale?: Locale; open?: boolean } = {}) =>
+const render = (desk: DeskView, opts: { locale?: Locale } = {}) =>
   renderToStaticMarkup(
     <I18nProvider value={createI18n(opts.locale ?? "en")}>
-      <Footer view={desk} client={createMemoryClient()} refresh={() => {}} defaultOpen={opts.open} />
+      <Footer view={desk} client={createMemoryClient()} refresh={() => {}} />
     </I18nProvider>,
   );
 
@@ -58,7 +58,7 @@ describe("Footer", () => {
 
   test("an open footer still lists no working agents of its own", () => {
     const desk = view({ agents: agents([{ title: "Port the timeline", note: "in review", since: NOW - 75 * MIN }, { title: "Sort mail", note: "", since: NOW - 5 * MIN }]) });
-    const html = render(desk, { open: true });
+    const html = render(desk);
     expect(html).not.toContain("Port the timeline");
     expect(html).not.toContain("Sort mail");
     expect(html).not.toContain("Show delegated");
@@ -76,7 +76,7 @@ describe("Footer", () => {
   });
 
   test("with no working agents there is no button", () => {
-    const html = render(view({ agents: { line: "Agents: not connected", working: [], waiting: 0 } }), { open: true });
+    const html = render(view({ agents: { line: "Agents: not connected", working: [], waiting: 0 } }));
     expect(html).toContain("Agents: not connected");
     expect(html).not.toContain("Show delegated");
     expect(html).not.toContain("Hide");
