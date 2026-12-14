@@ -68,7 +68,7 @@ describe("key hints under the front card", () => {
 
   test("mail has only Esc, and an empty queue has no hint", () => {
     expect(render(desk, "i:mail")).not.toContain('class="keyhint"');
-    expect(render(desk, "i:mail")).toContain("<kbd>Esc</kbd> Not now</button>");
+    expect(render(desk, "i:mail")).toContain('<kbd aria-hidden="true">Esc</kbd> Not now</button>');
     expect(render(view())).not.toContain('class="keyhint"');
   });
 });

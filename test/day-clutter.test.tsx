@@ -74,7 +74,7 @@ describe("one Not now control", () => {
     const html = render(view({ items: [item({ key: "decide", kind: "decision" })] }));
     expect(count(html, "Not now")).toBe(1);
     expect(html).toContain('aria-keyshortcuts="Escape"');
-    expect(html).toMatch(/<button[^>]*aria-keyshortcuts="Escape"[^>]*><kbd>Esc<\/kbd> Not now<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-keyshortcuts="Escape"[^>]*><kbd aria-hidden="true">Esc<\/kbd> Not now<\/button>/);
     expect(html).not.toContain('class="keyhint"');
   });
 
@@ -84,7 +84,7 @@ describe("one Not now control", () => {
     expect(html).toContain('<div class="keyhint"><span><kbd>Esc</kbd> Nothing to note</span></div>');
     expect(count(html, "Not now")).toBe(1);
     expect(html).toContain("<button type=\"button\" class=\"btn quiet\" disabled=\"\">Not now</button>");
-    expect(html).not.toContain("<kbd>Esc</kbd> Not now");
+    expect(html).not.toContain("Esc</kbd> Not now");
   });
 
   test("German shows one Nicht jetzt", () => {
