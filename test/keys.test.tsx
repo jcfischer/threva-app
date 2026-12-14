@@ -59,7 +59,7 @@ describe("day keys", () => {
 describe("key hints under the front card", () => {
   test("names task, sweep and after-meeting acts from the catalog", () => {
     const taskHtml = render(desk, "d:todo");
-    expect(taskHtml).toContain('<div class="keyhint"><span><kbd>Enter</kbd> Done</span><span><kbd>Esc</kbd> Not now</span></div>');
+    expect(taskHtml).toContain('<div class="keyhint"><span><kbd>Enter</kbd> Done</span></div>');
     expect(taskHtml.indexOf('class="keyhint"')).toBeGreaterThan(taskHtml.indexOf("Write the report"));
     expect(render(desk, "s:news")).toContain("<kbd>Enter</kbd> Archive all");
     expect(render(desk, "i:after-ended")).toContain('<div class="keyhint"><span><kbd>Esc</kbd> Nothing to note</span></div>');
@@ -67,7 +67,8 @@ describe("key hints under the front card", () => {
   });
 
   test("mail has only Esc, and an empty queue has no hint", () => {
-    expect(render(desk, "i:mail")).toContain('<div class="keyhint"><span><kbd>Esc</kbd> Not now</span></div>');
+    expect(render(desk, "i:mail")).not.toContain('class="keyhint"');
+    expect(render(desk, "i:mail")).toContain('<kbd aria-hidden="true">Esc</kbd> Not now</button>');
     expect(render(view())).not.toContain('class="keyhint"');
   });
 });

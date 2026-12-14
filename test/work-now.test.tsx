@@ -52,7 +52,7 @@ async function taskTitles(container: HTMLElement): Promise<string[]> {
   const seen: string[] = [];
   for (const _ of ITEMS) {
     seen.push(title(container) ?? "");
-    await click(queue(container), "Not now");
+    await click(queue(container), "Esc Not now");
   }
   return seen;
 }
@@ -117,7 +117,7 @@ test("Work on this now sends select with the my-day revision; the chosen card co
   const busy: Now = { at: NOW, gap: { kind: "busy", until: STANDUP.end, event: { ...STANDUP, title: "" }, overlaps: [] }, next: { kind: "none", reason: { code: "day.calendar-busy" } } };
   const client = stack({ now: fit("t2") }, id => id === null ? { now: fit("t2"), revision: 9 } : { work: { ...AUTO, selection: { kind: "manual", id } }, now: busy, revision: 8 });
   await withApp(client, async container => {
-    await click(queue(container), "Not now");
+    await click(queue(container), "Esc Not now");
     expect(title(container)).toBe("Write the report");
     await click(front(container), "Work on this now");
     expect(commands(client)).toEqual([{ op: "select", revision: 7, id: "t1" }]);
@@ -143,7 +143,7 @@ test("a 409 on select shows Cortex's text as sent and reloads the desk and the m
   const refusal = "Your day changed. Refresh before choosing a task.";
   const client = stack({ now: fit("t2") }, () => ({ ok: false, message: refusal, status: 409 }));
   await withApp(client, async container => {
-    await click(queue(container), "Not now");
+    await click(queue(container), "Esc Not now");
     const before = { desk: reads(client, "desk"), myDay: reads(client, "myDay") };
     await click(front(container), "Work on this now");
     expect(front(container).querySelector('[role="alert"]')?.textContent).toBe(refusal);

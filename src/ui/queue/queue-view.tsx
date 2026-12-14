@@ -233,13 +233,13 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
             {first.type === "after" && first.item.key === dismissErrorKey && dismissal.error && (
               <p className="faint" role="alert">{t("meeting.after.dismissError")}</p>
             )}
-            {keys && <div className="keyhint">
+            {keys && (keys.enter !== null || keys.esc.kind === "dismiss") && <div className="keyhint">
               {keys.enter && <span><kbd>{t("queue.key.enter")}</kbd> {t(keys.enter.label)}</span>}
-              <span><kbd>{t("queue.key.esc")}</kbd> {t(keys.esc.label)}</span>
+              {keys.esc.kind === "dismiss" && <span><kbd>{t("queue.key.esc")}</kbd> {t(keys.esc.label)}</span>}
             </div>}
             <div className="row">
-              <button type="button" className="btn quiet" disabled={!canSkip(queue)} onClick={() => setSession(skipFront(session, first))}>
-                {t("queue.skip")}
+              <button type="button" className="btn quiet" aria-keyshortcuts={keys?.esc.kind === "skip" ? "Escape" : undefined} disabled={!canSkip(queue)} onClick={() => setSession(skipFront(session, first))}>
+                {keys?.esc.kind === "skip" && <><kbd aria-hidden="true">{t("queue.key.esc")}</kbd>{" "}</>}{t("queue.skip")}
               </button>
               <button type="button" className="btn quiet" onClick={() => setSession(pin(session, first.k))}>
                 {session.pin === first.k ? t("queue.unpin") : t("queue.pin")}

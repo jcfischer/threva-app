@@ -116,7 +116,7 @@ test("Cortex's day undo text is shown as sent with Undo, which sends its receipt
 test("on a started day the last task is followed by Done for today, which closes the day; a closed day shows no task, proposal or close card", async () => {
   const client = stack(dayView({ phase: "started", items: ITEMS.slice(0, 1) }), command => command.op === "close" ? dayView({ phase: "closed", items: ITEMS.slice(0, 1) }) : dayView({ phase: "started" }));
   await withApp(client, async container => {
-    await click(queue(container), "Not now");
+    await click(queue(container), "Esc Not now");
     expect(front(container).querySelector(".q")?.textContent).toBe("That is today's list.");
     await click(front(container), "Done for today");
     expect(commands(client)).toEqual([{ op: "close" }]);

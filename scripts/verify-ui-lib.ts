@@ -1123,8 +1123,8 @@ export const journeys = {
     }
     await card.waitFor();
     await shot("meeting-card");
-    await card.getByRole("button", { name: "Ranking", exact: true }).click();
-    const menu = card.getByRole("menu", { name: "Ranking", exact: true });
+    await card.getByRole("button", { name: "Change ranking", exact: true }).click();
+    const menu = card.getByRole("menu", { name: "Change ranking", exact: true });
     await menu.waitFor();
     await shot("menu-open");
     const posted = page.waitForResponse(r => new URL(r.url()).pathname === "/api/desk/corrections" && r.request().method() === "POST");
@@ -1140,8 +1140,10 @@ export const journeys = {
     if (!label) throw new Error(`Cortex's answer lists no meeting correction: ${JSON.stringify(answer)}`);
     const rail = page.locator("aside.rail");
     const row = rail.locator("li").filter({ hasText: `Less like this: ${label}` });
+    const summary = rail.locator("summary").filter({ hasText: /^Ranking: \d+ changes?$/ });
+    await summary.waitFor({ timeout: 20_000 });
+    await summary.click();
     await row.waitFor({ timeout: 20_000 });
-    await rail.getByText("Ranking", { exact: true }).waitFor();
     await shot("corrected");
     const removed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/desk/corrections" && r.request().method() === "DELETE");
     await row.getByRole("button", { name: `Undo Less like this for ${label}`, exact: true }).click();
@@ -1156,7 +1158,7 @@ export const journeys = {
     await page.reload({ waitUntil: "networkidle" });
     await loaded(page, "Loading your cards…");
     await page.waitForTimeout(1_000);
-    if (await rail.getByText("Ranking", { exact: true }).count() !== 0) throw new Error("The Ranking section is still in the rail after a reload.");
+    if (await rail.getByText(/^Ranking: \d+ changes?$/).count() !== 0) throw new Error("The Ranking section is still in the rail after a reload.");
     await shot("after-reload");
   },
   "mail-moves": async (page, shot) => {

@@ -1,7 +1,6 @@
 import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
 import { Bar } from "./bar/bar";
-import { Delegated } from "./day/delegated";
 import { Footer } from "./day/footer";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
@@ -73,7 +72,7 @@ export function Header({ onSettings }: { onSettings: () => void }) {
   return (
     <header>
       <h1>{t("app.title")}</h1>
-      <p className="faint">{t("app.tagline")}</p>
+      <p className="faint tagline">{t("app.tagline")}</p>
       <OpenWall />
       <AccountMenu onSettings={onSettings} />
     </header>
@@ -195,12 +194,11 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
     <>
-      {state.view && <Delegated client={client} items={state.error ? null : state.view.items} />}
       <div className="daygrid one">
         <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
         {state.view && <aside className="rail">
           <TimelineView briefed={!state.error} view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
-          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} now={now} queue={queue} onPull={onPull} />
+          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} />
         </aside>}
       </div>
     </>

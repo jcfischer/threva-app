@@ -191,10 +191,10 @@ describe("the round card", () => {
       item({ key: "other", kind: "reminder", title: "Water the plants", score: 1 }),
     ] }));
     expect(card().textContent).toContain("Budget for next year");
-    await click("Not now");
+    await click("Esc Not now");
     expect(card().querySelector(".eyebrow")?.textContent).toBe("Go through mail");
     expect(card().textContent).toContain("Offsite in March");
-    await click("Not now");
+    await click("Esc Not now");
     expect(card().textContent).toContain("Water the plants");
     await click("Go through mail: 2 left");
     expect(card().textContent).toContain("Budget for next year");
@@ -202,11 +202,11 @@ describe("the round card", () => {
 
   test("Not now stays available on a round with more than one mail even when it is the only card", async () => {
     await mount(desk(round()));
-    expect(button("Not now")?.disabled).toBe(false);
-    await click("Not now");
+    expect(button("Esc Not now")?.disabled).toBe(false);
+    await click("Esc Not now");
     expect(card().textContent).toContain("Offsite in March");
-    expect(button("Not now")?.disabled).toBe(false);
-    await click("Not now");
+    expect(button("Esc Not now")?.disabled).toBe(false);
+    await click("Esc Not now");
     expect(card().textContent).toContain("Budget for next year");
   });
 
