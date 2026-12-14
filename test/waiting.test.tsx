@@ -53,7 +53,7 @@ for (const scenario of ["missing", "duplicate"] as const) {
     const html = render(desk);
     expect(html).toContain("3 waiting on you");
     expect(html).toContain("Counts differ");
-    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("waiting-toggle");
     expect(html).not.toContain("waiting-list");
   });
 }

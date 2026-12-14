@@ -7,6 +7,7 @@ import { actionText, gapText, linkText, pickText } from "../i18n/served";
 import type { TaskLead } from "../queue/order";
 import { startDay, taskDone } from "../queue/keys";
 import { putNoteAway } from "../act/use-act";
+import { agentBody } from "../queue/agent-body";
 import { useAct, useQueue } from "./act";
 import { Card, ErrorLine, MakeTaskButton, Mentioned } from "./parts";
 
@@ -47,9 +48,7 @@ export function AgentCard({ item }: { item: DeskItem }) {
   const refs = [...new Set(related)].filter((r) => r && r !== own);
   const blocked = item.kind === "agent-blocked" || item.kind === "agent-failed";
   const escalation = item.kind === "escalation";
-  const guidance = blocked && item.suggestion ? item.whyContent?.reason : undefined;
-  const failure = item.kind === "agent-failed" && !item.suggestion && item.detail.summary ? item.detail.summary : undefined;
-  const body = guidance ?? failure ?? item.explanation?.sentence ?? item.question?.reason ?? item.why;
+  const body = agentBody(item);
   const effects = [
     rules && !sent && t(escalation ? "card.agent.effect.record" : "card.agent.effect.resume"),
     ...sends.map(a => t(a.id === "ranger.retry" ? "card.agent.effect.retry" : "card.agent.effect.approve")),
