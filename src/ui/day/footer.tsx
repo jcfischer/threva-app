@@ -2,13 +2,14 @@ import { WaitingCards } from "./waiting";
 import { QueueContext } from "../cards/act";
 import { useState } from "react";
 import type { DeskClient } from "@desk/client";
-import type { DeskCorrection, DeskView } from "@desk/types";
+import type { DeskCorrection, DeskItem, DeskView } from "@desk/types";
 import { putNoteAway, useDeskAct } from "../act/use-act";
 import { ErrorLine } from "../cards/parts";
 import { RANKING_KEYS } from "../cards/ranking";
 import { useI18n } from "../i18n";
 import { inboxCard } from "../queue/around";
-import { isMailItem, type Entry } from "../queue/order";
+import { AgentCard } from "../cards/queue-cards";
+import { developmentEntries, isMailItem, type Entry } from "../queue/order";
 import { mailHealth } from "./mail-health";
 import { Delegated } from "./delegated";
 
@@ -52,6 +53,23 @@ function DelegatedLine({ agents, defaultOpen, queue, sources, stale }: { queue: 
   return (
     <div className="slot" style={LINE}>
       <WaitingCards agents={agents} queue={queue} sources={sources} stale={stale} defaultOpen={defaultOpen} />
+    </div>
+  );
+}
+
+function DevelopmentLane({ items }: { items: readonly DeskItem[] }) {
+  const { t, tn } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <div className="slot" style={LINE}>
+      <button type="button" className="development-toggle" aria-expanded={open} onClick={() => { setOpen(!open); }}>
+        <b>{t("footer.development")}</b> <span className="faint">{tn("footer.development.count", items.length)}</span>{" "}
+        <span>{open ? t("footer.development.hide") : t("footer.development.show")}</span>
+      </button>
+      {open && <ul className="plain development-list" aria-label={t("footer.development")}>
+        {items.map(item => <li key={item.key}><AgentCard item={item} /></li>)}
+      </ul>}
     </div>
   );
 }
@@ -115,13 +133,17 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
 }
 
 export function Footer({ view, client, refresh, defaultOpen = false, queue = [], onPull, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; defaultOpen?: boolean; queue?: readonly Entry[]; onPull?: (k: string) => void }) {
+  const development = developmentEntries(view);
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
-        <DelegatedLine agents={view.agents} defaultOpen={defaultOpen} queue={queue} sources={view.sources} stale={stale} />
+        <DelegatedLine agents={view.agents} defaultOpen={defaultOpen} queue={development} sources={view.sources} stale={stale} />
       </QueueContext.Provider>}
+      <QueueContext.Provider value={{ client, refresh, myDayDate: view.myDay?.date, assistantName: view.assistantName }}>
+        <DevelopmentLane items={development.flatMap(entry => "item" in entry ? [entry.item] : [])} />
+      </QueueContext.Provider>
       <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />

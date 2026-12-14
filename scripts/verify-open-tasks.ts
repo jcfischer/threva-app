@@ -36,7 +36,7 @@ try {
       }
       switch (url.pathname) {
         case "/": return route.fulfill({ path: "dist/ui/index.html" });
-        case "/api/desk/contract": return route.fulfill({ json: { version: "2.17.0" } });
+        case "/api/desk/contract": return route.fulfill({ json: { version: "2.18.0" } });
         case "/api/desk": return route.fulfill({ json: view() });
         case "/api/desk/studio": return route.fulfill({ json: { studio: null } });
         case "/api/desk/my-day": return offline ? route.fulfill({ status: 503, json: { error: "Offline" } }) : route.fulfill({ json: served(fixture) });

@@ -7,16 +7,16 @@ const visibleHeight = 200;
 const desk = view({
   timeZone: "Europe/Zurich",
   items: [
-    item({ key: "run", kind: "agent-failed", source: "ranger", title: "Prepare the synthetic preview", attention: "action", urgency: "now",
+    item({ key: "run", kind: "reminder", source: "ranger", title: "Prepare the synthetic preview", attention: "action", urgency: "now",
       why: "Read the synthetic proposal and accept or refuse it.",
       detail: { summary: "The synthetic worker failed because it left an untracked file.", links: [] } }),
-    item({ key: "other", kind: "decision", title: "Another synthetic decision", urgency: "this-week" }),
+    item({ key: "other", kind: "reminder", title: "Another synthetic decision", urgency: "this-week" }),
   ],
   agents: { line: "1 agent working, 17 waiting on you", working: [{ title: "Synthetic handout", note: "", since: NOW }], waiting: 17 },
   corrections: [{ kind: "meeting", source: "calendar", mode: "less", label: "Synthetic meetings", createdAt: NOW }],
 });
 const routes = new Map<string, unknown>([
-  ["/api/desk/contract", { version: "2.17.0" }],
+  ["/api/desk/contract", { version: "2.18.0" }],
   ["/api/desk", desk],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/wall/v1/displays", { ok: false, error: "Synthetic Wall listener is unavailable." }],

@@ -21,8 +21,8 @@ test("Day opens the cited card without a write and drops the briefing on refresh
   });
   const desk = view({
     items: [
-      item({ key: "first", kind: "decision", title: "Later review", urgency: "this-week" }),
-      item({ key: "proof", kind: "decision", title: "Approve proof", why: "Print deadline today" }),
+      item({ key: "first", kind: "reminder", attention: "action", title: "Later review", urgency: "this-week" }),
+      item({ key: "proof", kind: "reminder", attention: "action", title: "Approve proof", why: "Print deadline today" }),
     ],
     sources: [{ id: "mail", ok: false, error: "private diagnostic" }],
     agents: { line: "", working: [{ title: "Prepare handout", note: "", since: NOW }], waiting: 0 },
@@ -72,7 +72,7 @@ function renderBrief(desk: DeskView, locale: Locale = "en") {
 test("deadlines respect Desk time, preserve dates and distinguish estimates", () => {
   const render = (dueAt: string, dueFrom?: "source" | "classifier") => renderBrief(view({
     timeZone: "America/New_York",
-    items: [item({ key: "proof", kind: "decision", dueAt, dueFrom })],
+    items: [item({ key: "proof", kind: "reminder", attention: "action", dueAt, dueFrom })],
   }));
   expect(render("2026-11-14T01:30:00Z", "source")).toMatch(/Due Nov 13, 2026(,| at) 8:30\sPM/);
   expect(render("2026-11-14", "classifier")).toContain("Estimated deadline · Nov 14, 2026</p>");
@@ -98,7 +98,7 @@ test("the briefing names a different Desk zone only when displaying a time", () 
   expect(renderBrief(desk)).toContain(`Times in ${timeZone}`);
   expect(renderBrief(desk, "de")).toContain(`Zeiten in ${timeZone}`);
   expect(renderBrief({ ...desk, timeZone: local })).not.toContain("Times in ");
-  const due = (dueAt: string) => renderBrief(view({ timeZone, items: [item({ key: "proof", kind: "decision", dueAt })] }));
+  const due = (dueAt: string) => renderBrief(view({ timeZone, items: [item({ key: "proof", kind: "reminder", attention: "action", dueAt })] }));
   expect(due("2026-11-14T01:30:00Z")).toContain(`Times in ${timeZone}`);
   expect(due("2026-11-14")).not.toContain("Times in ");
   expect(due("invalidT")).not.toContain("Times in ");

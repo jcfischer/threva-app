@@ -18,8 +18,8 @@ const evidence = [{ id: "ev-1", kind: "note", title: evidenceTitle, availability
 const desk = view({
   timeZone: "Europe/Zurich",
   items: [
-    item({ key: "other", kind: "decision", title: otherTitle, urgency: "this-week" }),
-    item({ key, kind: "decision", title, attention: "action", dueAt: "2026-11-13T12:00:00+01:00", dueFrom: "source",
+    item({ key: "other", kind: "reminder", title: otherTitle, urgency: "this-week" }),
+    item({ key, kind: "reminder", title, attention: "action", dueAt: "2026-11-13T12:00:00+01:00", dueFrom: "source",
       why,
       detail: { summary: "Synthetic deadline evidence", links: [], evidence: [{ kind: "note", title: evidenceTitle, url: origin + evidencePath }] },
       conversationSource: source,
@@ -29,7 +29,7 @@ const desk = view({
 });
 
 const routes = new Map<string, unknown>([
-  ["/api/desk/contract", { version: "2.17.0" }],
+  ["/api/desk/contract", { version: "2.18.0" }],
   ["/api/desk", desk],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/wall/v1/displays", { ok: false, error: "Synthetic Wall listener is unavailable." }],

@@ -37,7 +37,7 @@ for (const phase of ["proposed", "started"] as const) {
 
 test("a Day override restores all actionable cards and preserves unclassified and manually pinned entries", () => {
   const view = sunday();
-  view.items.push(item({ kind: "decision", key: "other" }));
+  view.items.push(item({ kind: "reminder", key: "other" }));
   const queue = buildQueue(view, null, EMPTY_SESSION, view.generatedAt);
   expect(queue[0]?.k).toBe("i:prompt-0");
   const focused = dayCards(view, pin(EMPTY_SESSION, "i:prompt-2"));
@@ -77,7 +77,7 @@ test("an ordinary mail round stays grouped while a set-aside item remains reacha
 test("a proposal stays intact at the first in-plan priority and live interruptions still lead", () => {
   const view = sunday("proposed");
   if (!view.dayOff || !view.myDay) throw new Error("Missing fixture");
-  view.items.push(item({ key: "unknown", kind: "decision" }));
+  view.items.push(item({ key: "unknown", kind: "reminder" }));
   view.dayOff.primary.push({ kind: "item", key: "unknown", reason: "unclassified" });
   const cards = () => dayCards(view);
   const first = cards()[0];

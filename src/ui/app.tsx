@@ -10,7 +10,7 @@ import { Portfolio } from "./settings/portfolio";
 import { SettingsScreen } from "./settings/view";
 import { useI18n } from "./i18n";
 import { QueueView } from "./queue/queue-view";
-import { buildQueue, EMPTY_SESSION, pin, type Entry, type Session } from "./queue/order";
+import { buildQueue, EMPTY_SESSION, isDevelopmentItem, pin, type Entry, type Session } from "./queue/order";
 import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
 import type { Startup } from "@desk/startup";
@@ -130,7 +130,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
     setSession(current => ({ ...current, pin: `i:${key}`, skip: current.skip.filter(k => k !== `i:${key}`) }));
   }), [notifier]);
   useEffect(() => {
-    if (state.view) watchInterruptions(state.view.items);
+    if (state.view) watchInterruptions(state.view.items.filter(item => !isDevelopmentItem(item)));
   }, [state.view, watchInterruptions]);
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];

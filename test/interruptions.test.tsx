@@ -17,7 +17,7 @@ const interrupt = (key: string, overrides: Partial<DeskInterrupt> = {}, extras: 
 const queueKeys = (items: DeskItem[], session = EMPTY_SESSION) => buildQueue(view({ items }), studio(thread("topic", true)), session, NOW).map(e => e.k);
 
 describe("Cortex interruption priority", () => {
-  const normal = item({ key: "normal", kind: "agent-blocked", score: 999 });
+  const normal = item({ key: "normal", kind: "meeting-after", score: 999 });
   test("interruptions of every item kind precede ordinary cards in Cortex order, regardless of score", () => {
     const urgent = [interrupt("mail"), interrupt("reminder", {}, { kind: "reminder", score: 100 }), interrupt("meeting", {}, { kind: "meeting", score: 500 })];
     expect(queueKeys([normal, ...urgent])).toEqual(["i:mail", "i:reminder", "i:meeting", "i:normal", "t:topic"]);
