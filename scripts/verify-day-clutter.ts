@@ -16,7 +16,7 @@ const desk = view({
   corrections: [{ kind: "meeting", source: "calendar", mode: "less", label: "Synthetic meetings", createdAt: NOW }],
 });
 const routes = new Map<string, unknown>([
-  ["/api/desk/contract", { version: "2.16.0" }],
+  ["/api/desk/contract", { version: "2.17.0" }],
   ["/api/desk", desk],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/wall/v1/displays", { ok: false, error: "Synthetic Wall listener is unavailable." }],

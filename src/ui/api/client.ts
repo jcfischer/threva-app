@@ -3,7 +3,7 @@ export { newRequestId, type RequestId } from "./request-id";
 import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, PlacementSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
 import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
-import type { ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
+import type { AskCardReference, ConversationAskResponse, ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
 import { placementResult } from "./placement";
 import { liveWorkResult } from "./live-work";
 import { subscribeLiveWork } from "./live-work-socket";
@@ -135,7 +135,7 @@ export interface StudioCalls {
 }
 
 export interface ConversationCalls {
-  ask(text: string, startId: RequestId): Call<ConversationWrittenResponse>;
+  ask(text: string, startId: RequestId, reference?: AskCardReference): Call<ConversationAskResponse>;
   read(id: string): Call<ConversationDetail>;
   entries(id: string, cursor?: string): Call<ConversationEntriesResponse>;
   send(id: string, text: string, inputId: RequestId): Call<ConversationInputResponse>;
@@ -275,7 +275,7 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       act: (act: StudioAct, requestId: RequestId) => write<{ message?: string }>(PATHS.studioAct, { ...act, requestId: hex(requestId) }),
     }),
     conversations: {
-      ask: (text, startId) => write(PATHS.conversationAsks, { text, startId }),
+      ask: (text, startId, reference) => write(PATHS.conversationAsks, { text, startId, ...(reference ? { reference, localOnly: true } : {}) }),
       read: (id) => read(conversationPath(id)),
       entries: (id, cursor) => read(`${conversationPath(id)}/entries?${new URLSearchParams({ limit: String(ENTRY_PAGE), ...(cursor ? { cursor } : {}) })}`),
       send: (id, text, inputId) => write(`${conversationPath(id)}/inputs`, { inputId, text, mode: "queue", transport: "web" }),

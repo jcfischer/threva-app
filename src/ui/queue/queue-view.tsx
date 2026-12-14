@@ -123,9 +123,12 @@ export interface QueueBodyProps {
   setSession: (s: Session) => void;
   now: number;
   onOpenDesk?: (slug: string) => void;
+  onBriefingOpen?: (key: string) => void;
+  focusRequested?: boolean;
+  onFocused?: () => void;
 }
 
-export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDesk }: QueueBodyProps) {
+export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDesk, onBriefingOpen, focusRequested, onFocused }: QueueBodyProps) {
   const i18n = useI18n();
   const { t, tn } = i18n;
   const outer = useQueue();
@@ -139,8 +142,14 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
   const first = queue.at(0);
   const front = first?.k ?? "";
   const cardStart = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusRequested || !state.view) return;
+    cardStart.current?.focus();
+    onFocused?.();
+  }, [focusRequested, state.view, onFocused]);
   const openFromBriefing = (key: string) => {
     if (front !== key) setSession(pin(session, key));
+    onBriefingOpen?.(key);
     cardStart.current?.focus();
   };
   useEffect(() => {

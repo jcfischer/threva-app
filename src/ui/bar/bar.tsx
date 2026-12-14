@@ -2,13 +2,48 @@ import { useReducer } from "react";
 import { useDeskAct, type DeskAct } from "../act/use-act";
 import { openSearchHit } from "./search-result";
 import { newRequestId, type DeskClient, type DeskSearchHit, type RequestId } from "@desk/client";
+import type { AskCardReference, AskRefusalReason, DeadlineEvidenceLink, DeskCardSource } from "@desk/types";
+import { safeHref } from "@desk/safe-link";
 import { create, filesAtOnce, propose, type Created, type Proposal } from "@desk/capture";
-import { useI18n, type I18n } from "../i18n";
+import { useI18n, type I18n, type TextKey } from "../i18n";
 import type { Entry } from "../queue/order";
 import { barReducer, canSubmit, INITIAL, type BarEvent, type BarState } from "./state";
 import { actFor, suggest, type Suggestion } from "./suggest";
 
 export type BarSend = (event: BarEvent) => void;
+
+const REFUSAL_TEXT = {
+  "evidence-revoked": "bar.refusal.evidenceRevoked",
+  "evidence-missing": "bar.refusal.evidenceMissing",
+  "local-unavailable": "bar.refusal.localUnavailable",
+} as const satisfies Record<AskRefusalReason, TextKey>;
+
+export function refusalReason(body: unknown): AskRefusalReason | undefined {
+  const reason = (body as { refusal?: { reason?: unknown } } | null | undefined)?.refusal?.reason;
+  return typeof reason === "string" && Object.hasOwn(REFUSAL_TEXT, reason) ? (reason as AskRefusalReason) : undefined;
+}
+
+export interface BarReference {
+  source: DeskCardSource;
+  evidence: readonly DeadlineEvidenceLink[];
+}
+
+function EvidenceLinks({ evidence }: { evidence: readonly DeadlineEvidenceLink[] }) {
+  const { t } = useI18n();
+  if (evidence.length === 0) return null;
+  return (
+    <ul className="plain bar-evidence" aria-label={t("bar.reference.evidence")}>
+      {evidence.map((link) => {
+        const href = safeHref(link.url);
+        return (
+          <li key={link.id}>
+            {href ? <a href={href} target="_blank" rel="noopener noreferrer">{link.title}</a> : <span>{link.title}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function rowLabel(t: I18n["t"], row: Suggestion): string {
   if (row.kind === "match") return row.title;
@@ -16,7 +51,7 @@ function rowLabel(t: I18n["t"], row: Suggestion): string {
   return row.kind === "ask" ? t("bar.row.ask", { text: row.text }) : t("bar.row.note", { text: row.text });
 }
 
-export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, onOpenConversation, entries = [] }: {
+export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, onOpenConversation, reference, onRemoveReference, onShowCard, entries = [] }: {
   state: BarState;
   send: (e: BarEvent) => void;
   onSubmit: (row?: Suggestion) => void;
@@ -27,11 +62,15 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
   onUndo: () => void;
   onOpenHit: (hit: DeskSearchHit) => void;
   onOpenConversation?: (id: string) => void;
+  reference?: BarReference | null;
+  onRemoveReference?: () => void;
+  onShowCard?: (key: string) => void;
   entries?: readonly Entry[];
 }) {
   const { t } = useI18n();
   const text = "text" in state ? state.text : "";
   const busy = state.phase === "asking" || state.phase === "creating" || state.phase === "talking" || state.phase === "searching";
+  const asked = state.phase === "conversation" ? state.reference : undefined;
   const rows = state.phase === "idle" ? suggest(text, entries) : [];
   const marked = state.phase === "idle" ? Math.min(state.active, Math.max(rows.length - 1, 0)) : 0;
   return (
@@ -56,6 +95,17 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
           if (e.key === "Escape") send({ type: "clear" });
         }}
       />
+      {reference && state.phase !== "conversation" && (
+        <div className="bar-reference" role="group" aria-label={t("bar.reference.label")}>
+          <span className="eyebrow">{t("bar.reference.label")}</span>
+          <span className="q">{reference.source.title}</span>
+          <button type="button" className="btn quiet" onClick={onRemoveReference}>
+            {t("bar.reference.remove", { title: reference.source.title })}
+          </button>
+          <span className="faint">{t("bar.reference.consent")}</span>
+          <EvidenceLinks evidence={reference.evidence} />
+        </div>
+      )}
       {rows.length > 0 && (
         <div className="sugg" role="listbox" aria-label={t("bar.list")}>
           {rows.map((row, i) => (
@@ -115,6 +165,12 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
               {t("bar.openConversation")}
             </button>
           )}
+          {asked && onShowCard && (
+            <button type="button" className="btn" onClick={() => { onShowCard(asked.card.key); }}>
+              {t("bar.reference.show", { title: asked.card.title })}
+            </button>
+          )}
+          {asked && <EvidenceLinks evidence={asked.evidence} />}
         </div>
       )}
       {state.phase === "search-error" && (
@@ -152,7 +208,7 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
       )}
       {state.phase === "error" && (
         <span className="faint" role="alert">
-          {state.message ?? t("error.network")}
+          {state.reason ? t(REFUSAL_TEXT[state.reason]) : (state.message ?? t("error.network"))}
         </span>
       )}
     </section>
@@ -188,24 +244,39 @@ export async function takeNote(client: DeskClient, text: string, send: BarSend, 
   await keepProposal(client, act, proposal, send, { message: () => "", undoable: (id) => id !== undefined });
 }
 
-export async function takeAsk(client: DeskClient, text: string, send: BarSend): Promise<void> {
+export async function takeAsk(client: DeskClient, text: string, send: BarSend, reference?: BarReference | null): Promise<boolean> {
   const typed = text.trim();
-  if (!typed) return;
+  if (!typed) return false;
   send({ type: "ask" });
-  const started = await client.conversations.ask(typed, newRequestId());
-  send(started.ok ? { type: "started", id: started.data.conversation.id } : { type: "failed", message: started.message });
+  const attached: AskCardReference | undefined = reference ? { card: reference.source, evidence: reference.evidence.map((link) => link.id) } : undefined;
+  const started = await client.conversations.ask(typed, newRequestId(), attached);
+  if (started.ok) {
+    send({ type: "started", id: started.data.conversation.id, ...(started.data.reference ? { reference: started.data.reference } : {}) });
+    return true;
+  }
+  const reason = refusalReason(started.body);
+  send({ type: "failed", message: started.message, ...(reason ? { reason } : {}) });
+  return false;
 }
 
-export function Bar({ client, entries = [], onPull, onChange, onOpenConversation }: {
+export function Bar({ client, entries = [], onPull, onChange, onOpenConversation, reference, onRemoveReference, onAsked, onShowCard }: {
   client: DeskClient;
   entries?: readonly Entry[];
   onPull?: (k: string) => void;
   onChange: () => void;
   onOpenConversation?: (id: string) => void;
+  reference?: BarReference | null;
+  onRemoveReference?: () => void;
+  onAsked?: () => void;
+  onShowCard?: (key: string) => void;
 }) {
   const [state, send] = useReducer(barReducer, INITIAL);
   const { act } = useDeskAct(onChange);
   const text = "text" in state ? state.text : "";
+
+  const ask = async () => {
+    if (await takeAsk(client, text, send, reference)) onAsked?.();
+  };
 
   const onSearch = async () => {
     if (!canSubmit(state)) return;
@@ -219,7 +290,7 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
     const next = actFor(row);
     if (state.phase === "search-error" && !row) return onSearch();
     if (next.kind === "search") return onSearch();
-    if (next.kind === "ask") return takeAsk(client, text, send);
+    if (next.kind === "ask") return ask();
     if (next.kind === "match") {
       send({ type: "clear" });
       onPull?.(next.k);
@@ -260,10 +331,13 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
       onSearch={() => { void onSearch(); }}
       onNote={() => { void takeNote(client, text, send, act); }}
       onKeep={() => { void onKeep(); }}
-      onAsk={() => { void takeAsk(client, text, send); }}
+      onAsk={() => { void ask(); }}
       onUndo={() => { void onUndo(); }}
       onOpenHit={(hit) => { void onOpenHit(hit); }}
       onOpenConversation={onOpenConversation}
+      reference={reference}
+      onRemoveReference={onRemoveReference}
+      onShowCard={onShowCard}
     />
   );
 }
