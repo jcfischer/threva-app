@@ -93,6 +93,7 @@ const writes: Case[] = [
   ["capture.undo", (c) => c.capture.undo({ id: "capture-1", requestId: ID }), "POST", "/api/desk/capture/undo", { id: "capture-1", requestId: HEX }],
   ["studio.act", (c) => c.studio.act(act, ID), "POST", "/api/desk/studio/act", { ...(act as object), requestId: HEX }],
   ["conversations.ask", (c) => c.conversations.ask("q", ID), "POST", "/api/conversations/asks", { text: "q", startId: ID }],
+  ["conversations.ask.reference", (c) => c.conversations.ask("why", ID, { card: { kind: "desk-card", key: "k1", title: "Synthetic card" }, evidence: ["e1"] }), "POST", "/api/conversations/asks", { text: "why", startId: ID, reference: { card: { kind: "desk-card", key: "k1", title: "Synthetic card" }, evidence: ["e1"] }, localOnly: true }],
   ["conversations.send", (c) => c.conversations.send("c-1", "Thanks", ID), "POST", "/api/conversations/c-1/inputs", { inputId: ID, text: "Thanks", mode: "queue", transport: "web" }],
   ["conversations.organize.pin", (c) => c.conversations.organize("a b/c", { pinned: true }), "PATCH", "/api/conversations/a%20b%2Fc", { pinned: true }],
   ["conversations.organize.archive", (c) => c.conversations.organize("c-1", { state: "archived" }), "PATCH", "/api/conversations/c-1", { state: "archived" }],

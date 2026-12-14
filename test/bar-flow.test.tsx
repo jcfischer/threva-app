@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { act } from "react";
+import { act, useState } from "react";
 import { filesAtOnce, type Proposal } from "@desk/capture";
 import { createClient, type DeskClient, type Fetch } from "@desk/client";
 import { createMemoryClient, type MemoryClient } from "@desk/memory-client";
@@ -272,5 +272,63 @@ describe("searching the Desk from the bar", () => {
     await enter();
     expect(names()).toEqual(["search", "search"]);
     expect(dom.container.textContent).toContain("Nothing matched.");
+  });
+});
+
+
+describe("asking about a Desk card", () => {
+  const source = { kind: "desk-card", key: "k1", title: "Approve the synthetic proof" } as const;
+  const evidence = [{ id: "e1", kind: "note", title: "Synthetic deadline note", availability: "available", url: "https://example.org/n" }] as const;
+  const started = { ok: true, conversation: meta(), reference: { card: source, evidence } };
+
+  async function mountReference(desk: DeskClient, onAsked = () => {}) {
+    function Host() {
+      const [on, setOn] = useState(true);
+      return <Bar client={desk} onChange={() => {}} onAsked={onAsked} onShowCard={() => {}} reference={on ? { source, evidence } : null} onRemoveReference={() => { setOn(false); }} />;
+    }
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("en")}><Host /></I18nProvider>);
+    });
+  }
+
+  test("shows one removable reference, and sending carries it as a local-only question", async () => {
+    const wired = wire(() => started);
+    let asked = 0;
+    await mountReference(wired.client, () => { asked += 1; });
+    expect(dom.container.querySelectorAll(".bar-reference")).toHaveLength(1);
+    expect(dom.container.querySelector(".bar-reference")?.textContent).toContain(source.title);
+    expect(dom.container.querySelector<HTMLAnchorElement>(".bar-reference a")?.href).toBe("https://example.org/n");
+    expect(wired.sent).toEqual([]);
+    await type("Why before noon?");
+    expect(wired.sent).toEqual([]);
+    await enter();
+    expect(wired.sent).toHaveLength(1);
+    expect(wired.sent[0]?.body).toMatchObject({ text: "Why before noon?", reference: { card: source, evidence: ["e1"] }, localOnly: true });
+    expect(asked).toBe(1);
+    expect(dom.container.textContent).toContain("Back to the card: Approve the synthetic proof");
+    expect(dom.container.querySelector<HTMLAnchorElement>("a")?.textContent).toBe("Synthetic deadline note");
+  });
+
+  test("removing the reference before sending leaves it out of the request", async () => {
+    const wired = wire(() => ({ ok: true, conversation: meta() }));
+    await mountReference(wired.client);
+    await click(`Remove reference: ${source.title}`);
+    expect(dom.container.querySelector(".bar-reference")).toBeNull();
+    await type("Why before noon?");
+    await enter();
+    expect(Object.keys(wired.sent[0]?.body ?? {}).sort()).toEqual(["startId", "text"]);
+  });
+
+  test("a refusal shows Cortex's reason, keeps the words and the reference, and starts nothing", async () => {
+    const wired = wire(() => Response.json({ ok: false, error: "Access to the evidence behind this card was withdrawn. Nothing was sent.", refusal: { reason: "evidence-revoked", evidence: ["e1"] } }, { status: 409 }));
+    let asked = 0;
+    await mountReference(wired.client, () => { asked += 1; });
+    await type("Why before noon?");
+    await enter();
+    expect(dom.container.querySelector('[role="alert"]')?.textContent).toBe("Access to the evidence behind this card was withdrawn. Nothing was sent.");
+    expect(field().value).toBe("Why before noon?");
+    expect(dom.container.querySelectorAll(".bar-reference")).toHaveLength(1);
+    expect(dom.container.textContent).not.toContain("Open the conversation");
+    expect(asked).toBe(0);
   });
 });

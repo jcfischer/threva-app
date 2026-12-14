@@ -119,6 +119,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const [openedEverything, setOpenedEverything] = useState(false);
   const [desk, setDesk] = useState<{ slug: string; from: Place } | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
+  const [attached, setAttached] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const watchInterruptions = useMemo(() => interruptionWatcher(notifier, key => {
     setView("day");
@@ -133,12 +134,21 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const hidden = desk !== null || conversation !== null || settings;
+  const entry = attached === null ? undefined : queue.find(candidate => candidate.k === attached);
+  const card = entry && "item" in entry ? entry.item : undefined;
+  const reference = card?.conversationSource ? { source: card.conversationSource, evidence: card.deadlineEvidence ?? [] } : null;
   const pull = (k: string) => { setSession((current) => (current.pin === k ? current : pin(current, k))); };
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
       <div className="wrap-body" hidden={hidden}>
         <Header onSettings={() => { setDesk(null); setConversation(null); setSettings(true); }} />
-        <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }} />
+        <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }}
+          reference={reference} onRemoveReference={() => { setAttached(null); }} onAsked={() => { setAttached(null); }}
+          onShowCard={key => {
+            const target = queue.find(candidate => "item" in candidate && candidate.item.key === key);
+            setView("day");
+            if (target) pull(target.k);
+            document.querySelector<HTMLElement>(".whyline")?.focus(); }} />
         <ViewSwitch view={view} onChange={next => {
           setView(next);
           if (next === "week") state.refreshOutline();
@@ -152,7 +162,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
-            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} />
+            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={setAttached} />
           </Activity>
         )}
         {view === "portfolio" && !hidden && (startup.state === "ready" ? <Portfolio workspace /> :
@@ -181,7 +191,7 @@ function DeskScreen({ client, slug, from, state, now, onBack }: { client: DeskCl
   return <Desk client={client} refresh={state.refresh} studio={state.studio} slug={slug} loading={state.view === null && state.error === null} backLabel={t(from === "day" ? "desk.back.day" : "desk.back.everything")} onBack={onBack} now={now} />;
 }
 
-export function DayView({ client, state, session, setSession, now, queue: given, onOpenDesk }: {
+export function DayView({ client, state, session, setSession, now, queue: given, onOpenDesk, onBriefingOpen }: {
   client: DeskClient;
   state: DeskState & { refresh: () => void };
   session: Session;
@@ -189,13 +199,14 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   now: number;
   queue?: readonly Entry[];
   onOpenDesk?: (slug: string) => void;
+  onBriefingOpen?: (key: string) => void;
 }) {
   const queue = given ?? (state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : []);
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
     <>
       <div className="daygrid one">
-        <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} />
+        <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} onBriefingOpen={onBriefingOpen} />
         {state.view && <aside className="rail">
           <TimelineView briefed={!state.error} view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
           <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} />

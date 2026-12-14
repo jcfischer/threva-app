@@ -3,7 +3,6 @@ import { chromium, type Locator, type Page, type Route } from "playwright-core";
 import { DAY, NOW, item, served, view } from "../test/fixtures/desk";
 import { CONVERSATION_ID, detail, said, answered } from "../test/fixtures/conversation";
 
-const dayOnly = process.argv.includes("--day-only");
 const origin = "http://127.0.0.1:20970";
 const title = "Approve the synthetic print proof";
 const key = "synthetic-print-proof";
@@ -13,6 +12,9 @@ const evidencePath = "/synthetic-deadline";
 const why = "The synthetic printer needs approval before noon.";
 const otherTitle = "Another synthetic decision";
 const conversationPath = "/api/conversations/" + CONVERSATION_ID;
+const asksPath = "/api/conversations/asks";
+const source = { kind: "desk-card", key, title } as const;
+const evidence = [{ id: "ev-1", kind: "note", title: evidenceTitle, availability: "available", url: origin + evidencePath }] as const;
 const desk = view({
   timeZone: "Europe/Zurich",
   items: [
@@ -20,12 +22,14 @@ const desk = view({
     item({ key, kind: "decision", title, attention: "action", dueAt: "2026-11-13T12:00:00+01:00", dueFrom: "source",
       why,
       detail: { summary: "Synthetic deadline evidence", links: [], evidence: [{ kind: "note", title: evidenceTitle, url: origin + evidencePath }] },
+      conversationSource: source,
+      deadlineEvidence: [...evidence],
     }),
   ],
 });
 
 const routes = new Map<string, unknown>([
-  ["/api/desk/contract", { version: "2.16.0" }],
+  ["/api/desk/contract", { version: "2.17.0" }],
   ["/api/desk", desk],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/wall/v1/displays", { ok: false, error: "Synthetic Wall listener is unavailable." }],
@@ -33,6 +37,12 @@ const routes = new Map<string, unknown>([
   [conversationPath, detail({ title: question })],
   [conversationPath + "/entries", { entries: [said("q", question), answered("a", "Inspect the synthetic printer deadline.")] }],
 ]);
+
+interface Write { path: string; body: Record<string, unknown> }
+type Reply = (body: Record<string, unknown>) => { status: number; json: unknown };
+
+const accepted: Reply = () => ({ status: 201, json: { ok: true, conversation: detail().conversation, reference: { card: source, evidence } } });
+const refused = (reason: string, status: number, error: string): Reply => () => ({ status, json: { ok: false, error, refusal: { reason, card: source, evidence: ["ev-1"] } } });
 
 async function assertSelected(page: Page) {
   const cardTitles = page.locator(".cards .card .q");
@@ -42,13 +52,20 @@ async function assertSelected(page: Page) {
   assert.match(await page.locator(".whyline").innerText(), new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "The why line must belong to the selected card");
 }
 
+async function focused(locator: Locator) {
+  return locator.evaluate(el => el === document.activeElement);
+}
+
+async function tabTo(page: Page, locator: Locator, what: string) {
+  for (let i = 0; i < 60 && !await focused(locator); i++) await page.keyboard.press("Tab");
+  assert(await focused(locator), `${what} must be reachable with Tab`);
+}
+
 async function keyboardSelect(page: Page) {
-  const open = page.getByRole("button", { name: `Open ${title} in Day`, exact: true });
-  for (let i = 0; i < 40 && !await open.evaluate(el => el === document.activeElement); i++) await page.keyboard.press("Tab");
-  assert(await open.evaluate(el => el === document.activeElement), "The briefing card must be reachable with Tab");
+  await tabTo(page, page.getByRole("button", { name: `Open ${title} in Day`, exact: true }), "The briefing card");
   await page.keyboard.press("Enter");
   await assertSelected(page);
-  assert(await page.locator(".whyline").evaluate(el => el === document.activeElement), "Selecting the briefing card must restore keyboard focus in Day");
+  assert(await focused(page.locator(".whyline")), "Selecting the briefing card must restore keyboard focus in Day");
 }
 
 async function reject(route: Route, unexpected: string[], label: string) {
@@ -56,14 +73,18 @@ async function reject(route: Route, unexpected: string[], label: string) {
   await route.abort();
 }
 
-async function installRoutes(page: Page, writes: { path: string; body: unknown }[], unexpected: string[]) {
+async function installRoutes(page: Page, writes: Write[], unexpected: string[], reply: Reply) {
   await page.context().route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== origin) return reject(route, unexpected, request.method() + " " + url.origin);
     if (request.method() !== "GET") {
-      writes.push({ path: url.pathname, body: request.postDataJSON() as unknown });
-      if (url.pathname === "/api/conversations/asks") return route.fulfill({ json: { ok: true, conversation: detail().conversation } });
+      const body = request.postDataJSON() as Record<string, unknown>;
+      writes.push({ path: url.pathname, body });
+      if (url.pathname === asksPath) {
+        const { status, json } = reply(body);
+        return route.fulfill({ status, json });
+      }
       return reject(route, unexpected, request.method() + " " + url.pathname);
     }
     if (routes.has(url.pathname)) return route.fulfill({ json: routes.get(url.pathname) });
@@ -74,69 +95,122 @@ async function installRoutes(page: Page, writes: { path: string; body: unknown }
   });
 }
 
-async function assertReferenceControl(page: Page, bar: Locator, unexpected: string[], width: number) {
-  const remove = bar.getByRole("button", { name: /remove.*reference|remove.*context/i });
-  assert.equal(await remove.count(), 1, "#370 requires one visible removable reference before sending; the existing local ask boundary cannot carry a Desk reference");
-  assert(await remove.isVisible());
-  await bar.getByText(title, { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  assert.deepEqual(unexpected, []);
-  console.log(`${width}px: visible removable reference prerequisite passed; request and evidence journey still require the Cortex contract`);
+async function openBriefingCard(page: Page, writes: Write[]) {
+  await page.goto(origin);
+  const brief = page.locator(".day-brief");
+  await brief.getByText(title, { exact: true }).waitFor();
+  assert.match(await brief.innerText(), /Due.*12:00/);
+  await page.locator(".cards .card .q").filter({ hasText: otherTitle }).waitFor();
+  assert.equal(await page.getByRole("group", { name: "Asking about", exact: true }).count(), 0, "No reference may be attached before a briefing card is opened");
+  await keyboardSelect(page);
+  assert.equal(writes.length, 0, "Selecting a card must not submit context or perform a Desk write");
+  const bar = page.getByRole("region", { name: "Capture, or ask", exact: true });
+  const chip = bar.getByRole("group", { name: "Asking about", exact: true });
+  await chip.waitFor();
+  assert.equal(await bar.getByRole("group", { name: "Asking about", exact: true }).count(), 1, "Exactly one reference may be attached");
+  assert.equal(await chip.getByText(title, { exact: true }).count(), 1, "The reference names the Day card");
+  const remove = chip.getByRole("button", { name: `Remove reference: ${title}`, exact: true });
+  assert(await remove.isVisible(), "The reference must be removable");
+  const input = bar.getByRole("textbox");
+  await input.fill(question);
+  assert.equal(writes.length, 0, "Typing must not submit a question or card context");
+  return { bar, chip, remove, input };
 }
 
-async function assertTextOnlyAsk(page: Page, input: Locator, writes: { path: string; body: unknown }[], unexpected: string[], width: number) {
+async function assertFits(page: Page) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "The page must fit the viewport");
+}
+
+async function sendWithReference(page: Page, writes: Write[], width: number) {
+  const { bar, input } = await openBriefingCard(page, writes);
+  await assertFits(page);
   await input.press("Enter");
   const open = page.getByRole("button", { name: "Open the conversation", exact: true });
   await open.waitFor();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0]?.path, "/api/conversations/asks");
-  const sent = writes[0]?.body;
-  assert(sent && typeof sent === "object" && "text" in sent && "startId" in sent);
-  assert.equal(sent.text, question);
-  assert.match(String(sent.startId), /^[0-9a-f-]{36}$/);
-  assert.deepEqual(Object.keys(sent).sort(), ["startId", "text"], "The existing question has no attached reference");
+  const sent = writes[0];
+  assert.equal(sent.path, asksPath);
+  assert.equal(sent.body.text, question);
+  assert.match(String(sent.body.startId), /^[0-9a-f-]{36}$/);
+  assert.deepEqual(sent.body.reference, { card: source, evidence: ["ev-1"] }, "The request carries the Day card and its evidence");
+  assert.equal(sent.body.localOnly, true, "A reference is only sent for local processing");
+  assert.equal(await bar.getByRole("group", { name: "Asking about", exact: true }).count(), 0, "The reference is spent once it is sent");
+  const link = bar.getByRole("link", { name: evidenceTitle, exact: true });
+  await tabTo(page, link, "The cited evidence");
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+  await popup.getByText(evidenceTitle, { exact: true }).waitFor();
+  await popup.close();
   await open.click();
   const conversation = page.locator(".conversation");
   await conversation.getByText("Inspect the synthetic printer deadline.", { exact: true }).waitFor();
   await conversation.getByRole("button", { name: "Back", exact: true }).click();
+  const back = bar.getByRole("button", { name: `Back to the card: ${title}`, exact: true });
+  await tabTo(page, back, "Back to the card");
+  await page.keyboard.press("Enter");
   await assertSelected(page);
-  assert.deepEqual(unexpected, []);
-  console.log(`${width}px: Day noon deadline, Tab/Enter selection, focus, explicit text-only request and selected-card return passed`);
+  assert(await focused(page.locator(".whyline")), "Returning to the card must restore keyboard focus in Day");
+  assert.equal(writes.length, 1, "Opening evidence and returning must not write");
+  console.log(`${width}px: reference chip, explicit send with reference, evidence opened and return to the same card with focus passed`);
 }
+
+async function removeThenSend(page: Page, writes: Write[], width: number) {
+  const { chip, remove, input } = await openBriefingCard(page, writes);
+  await tabTo(page, remove, "The remove control");
+  await page.keyboard.press("Enter");
+  await chip.waitFor({ state: "detached" });
+  assert.equal(writes.length, 0, "Removing the reference must not write");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Open the conversation", exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(Object.keys(writes[0]?.body ?? {}).sort(), ["startId", "text"], "A removed reference must not be sent");
+  await assertSelected(page);
+  console.log(`${width}px: removing the reference excludes it from the request`);
+}
+
+async function refusedSend(page: Page, writes: Write[], width: number, message: string) {
+  const { bar, chip, input } = await openBriefingCard(page, writes);
+  await input.press("Enter");
+  await bar.getByRole("alert").getByText(message, { exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]?.body.localOnly, true);
+  assert.equal(await page.getByRole("button", { name: "Open the conversation", exact: true }).count(), 0, "A refused question starts no conversation");
+  assert.equal(await input.inputValue(), question, "A refusal keeps the typed question");
+  assert.equal(await chip.count(), 1, "A refusal keeps the reference so the person can decide");
+  await assertFits(page);
+  console.log(`${width}px: refusal "${message}" is visible and nothing is opened`);
+}
+
+const scenarios: { name: string; reply: Reply; run: (page: Page, writes: Write[], width: number) => Promise<void> }[] = [
+  { name: "send", reply: accepted, run: sendWithReference },
+  { name: "remove", reply: accepted, run: removeThenSend },
+  { name: "revoked", reply: refused("evidence-revoked", 409, "Access to the evidence behind this card was withdrawn. Nothing was sent."), run: (page, writes, width) => refusedSend(page, writes, width, "Access to the evidence behind this card was withdrawn. Nothing was sent.") },
+  { name: "missing", reply: refused("evidence-missing", 409, "The card or the evidence behind its deadline is no longer there. Nothing was sent."), run: (page, writes, width) => refusedSend(page, writes, width, "The card or the evidence behind its deadline is no longer there. Nothing was sent.") },
+  { name: "local", reply: refused("local-unavailable", 503, "No local model is configured. Nothing was sent; no cloud fallback is used."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is configured. Nothing was sent; no cloud fallback is used.") },
+];
 
 const browser = await chromium.launch();
 const failures: string[] = [];
 try {
   for (const width of [390, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "en", timezoneId: "Europe/Zurich", serviceWorkers: "block" });
-    page.setDefaultTimeout(3000);
-    const writes: { path: string; body: unknown }[] = [];
-    const unexpected: string[] = [];
-    page.on("pageerror", error => unexpected.push(error.message));
-    await page.clock.install({ time: NOW });
-    await page.routeWebSocket("**/*", socket => socket.close());
-    await installRoutes(page, writes, unexpected);
-    try {
-      await page.goto(origin);
-      const brief = page.locator(".day-brief");
-      await brief.getByText(title, { exact: true }).waitFor();
-      assert.match(await brief.innerText(), /Due.*12:00/);
-      await page.locator(".cards .card .q").filter({ hasText: otherTitle }).waitFor();
-      await keyboardSelect(page);
-      assert.equal(writes.length, 0, "Selecting a card must not submit context or perform a Desk write");
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "Day must fit the viewport");
-      const bar = page.getByRole("region", { name: "Capture, or ask", exact: true });
-      const input = bar.getByRole("textbox");
-      await input.fill(question);
-      assert.equal(writes.length, 0, "Typing must not submit a question or card context");
-      if (dayOnly) await assertTextOnlyAsk(page, input, writes, unexpected, width);
-      else await assertReferenceControl(page, bar, unexpected, width);
-    } catch (error) {
-      const message = `${width}px: ${error instanceof Error ? error.message : String(error)}`;
-      failures.push(message);
-      console.error(message);
-    } finally {
-      await page.close();
+    for (const scenario of scenarios) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "en", timezoneId: "Europe/Zurich", serviceWorkers: "block" });
+      page.setDefaultTimeout(3000);
+      const writes: Write[] = [];
+      const unexpected: string[] = [];
+      page.on("pageerror", error => unexpected.push(error.message));
+      await page.clock.install({ time: NOW });
+      await page.routeWebSocket("**/*", socket => socket.close());
+      await installRoutes(page, writes, unexpected, scenario.reply);
+      try {
+        await scenario.run(page, writes, width);
+        assert.deepEqual(unexpected, []);
+      } catch (error) {
+        const message = `${width}px ${scenario.name}: ${error instanceof Error ? error.message : String(error)}`;
+        failures.push(message);
+        console.error(message);
+      } finally {
+        await page.close();
+      }
     }
   }
 } finally {

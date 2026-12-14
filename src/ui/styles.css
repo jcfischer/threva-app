@@ -249,6 +249,9 @@ section{display:flex;flex-direction:column;gap:14px}
 @media (prefers-reduced-motion:no-preference){.frame .body{animation:in .18s ease-out}@keyframes in{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}}
 html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!important}
 .bar1{position:relative}
+.bar-reference{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.bar-reference .faint{flex-basis:100%}
+.bar-evidence{flex-basis:100%;margin:0}
 .bar1 input{width:100%;font-size:17px;padding:13px 14px;border:1.5px solid var(--accent);border-radius:10px;box-sizing:border-box}
 .sugg{position:absolute;top:100%;left:0;right:0;z-index:20;display:flex;flex-direction:column;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;background:var(--panel);margin-top:-4px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.14)}
 .interrupt{display:flex;flex-direction:column;gap:5px;border:1.5px solid var(--warn,#c77d00);border-radius:10px;padding:12px 14px;background:var(--panel)}
