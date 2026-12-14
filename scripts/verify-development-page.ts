@@ -73,6 +73,9 @@ async function openVia(page: Page, entry: "switch" | "footer") {
   } else {
     const tab = page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Development", exact: true });
     await tabUntil(page, () => tab.evaluate(el => el === document.activeElement), "The Development view");
+    await page.keyboard.press("Enter");
+    assert.equal(await tab.getAttribute("aria-pressed"), "true");
+    return;
   }
   await page.keyboard.press("Enter");
 }

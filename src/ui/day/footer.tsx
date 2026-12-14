@@ -125,12 +125,13 @@ function RankingSection({ corrections, client, refresh }: { corrections: readonl
 }
 
 export function Footer({ view, client, refresh, queue = [], onPull, onOpenDevelopment, stale = false }: { stale?: boolean; view: DeskView; client: DeskClient; refresh: () => void; queue?: readonly Entry[]; onPull?: (k: string) => void; onOpenDevelopment?: () => void }) {
+  const development = developmentItems(view);
   return (
     <section className="rail">
       <InboxLine view={view} queue={queue} onPull={onPull} />
       {view.routines && <RoutinesLine routines={view.routines} />}
       {view.agents && <DelegatedLine agents={view.agents} stale={stale} />}
-      <DevelopmentLine count={developmentItems(view).length} partial={developmentCountsDiffer(view, developmentItems(view))} onOpen={onOpenDevelopment} />
+      <DevelopmentLine count={development.length} partial={developmentCountsDiffer(view, development)} onOpen={onOpenDevelopment} />
       <Delegated client={client} items={stale ? null : view.items} />
       <KeepInMind notes={view.notes ?? []} client={client} refresh={refresh} />
       <RankingSection corrections={view.corrections ?? []} client={client} refresh={refresh} />
