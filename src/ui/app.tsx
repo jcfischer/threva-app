@@ -15,6 +15,7 @@ import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
 import type { Startup } from "@desk/startup";
 import { WeekView } from "./week/view";
+import { DevelopmentPage } from "./development/page";
 import { EverythingView } from "./everything/view";
 import { Desk } from "./desk/desk";
 import { ConversationScreen } from "./conversation/screen";
@@ -26,7 +27,7 @@ import { WallDetail } from "./wall/detail";
 import { readDisplays } from "@desk/displays";
 import { safeHref, type SafeHref } from "@desk/safe-link";
 
-const VIEWS = ["day", "week", "everything", "conversations", "portfolio", "strategy"] as const;
+const VIEWS = ["day", "week", "everything", "conversations", "development", "portfolio", "strategy"] as const;
 type View = typeof VIEWS[number];
 type Place = "day" | "everything";
 
@@ -104,7 +105,7 @@ function DayApp({ client, notifier: givenNotifier, view }: AppProps & { view?: s
   if (view === "attention") {
     return <AttentionItem client={api} startup={startup} />;
   }
-  return <Workspace initial={view === "strategy" ? "strategy" : "day"} api={api} startup={startup} givenNotifier={givenNotifier} />;
+  return <Workspace initial={view === "strategy" || view === "development" ? view : "day"} api={api} startup={startup} givenNotifier={givenNotifier} />;
 }
 
 function Workspace({ api, startup, givenNotifier, initial }: { initial: View; api: DeskClient; startup: Startup; givenNotifier?: Notifier }) {
@@ -160,11 +161,13 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
           <Strategy drafts={drafts} selected={outcome} choose={chooseOutcome} items={state.view?.items ?? []} queue={queue}
             openDay={key => { pull(key); setView("day"); }} /> :
           <p role="status">{t(startup.state === "failed" ? "wall.connection.failed" : "wall.connection.checking")}</p>)}
+        {view === "development" && !hidden && (state.view ? <DevelopmentPage view={state.view} client={api} refresh={state.refresh} stale={state.error !== null} /> :
+          <p role="status">{t(state.error ? "wall.connection.failed" : "queue.loading")}</p>)}
         {view === "day" && outcome && <button type="button" className="btn trial-back" onClick={() => { setView("strategy"); }}>{t("trial.back")}</button>}
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
-            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={setAttached} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
+            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={setAttached} onOpenDevelopment={() => { setView("development"); }} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
           </Activity>
         )}
         {view === "portfolio" && !hidden && (startup.state === "ready" ? <Portfolio workspace /> :
@@ -193,7 +196,7 @@ function DeskScreen({ client, slug, from, state, now, onBack }: { client: DeskCl
   return <Desk client={client} refresh={state.refresh} studio={state.studio} slug={slug} loading={state.view === null && state.error === null} backLabel={t(from === "day" ? "desk.back.day" : "desk.back.everything")} onBack={onBack} now={now} />;
 }
 
-export function DayView({ client, state, session, setSession, now, queue: given, onOpenDesk, onBriefingOpen, focusRequested, onFocused }: {
+export function DayView({ client, state, session, setSession, now, queue: given, onOpenDesk, onBriefingOpen, onOpenDevelopment, focusRequested, onFocused }: {
   client: DeskClient;
   state: DeskState & { refresh: () => void };
   session: Session;
@@ -202,6 +205,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   queue?: readonly Entry[];
   onOpenDesk?: (slug: string) => void;
   onBriefingOpen?: (key: string) => void;
+  onOpenDevelopment?: () => void;
   focusRequested?: boolean;
   onFocused?: () => void;
 }) {
@@ -213,7 +217,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
         <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} onBriefingOpen={onBriefingOpen} focusRequested={focusRequested} onFocused={onFocused} />
         {state.view && <aside className="rail">
           <TimelineView briefed={!state.error} view={state.view} studio={state.studio} clock={clockAt(now)} queue={queue} onPull={onPull} />
-          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} />
+          <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} onOpenDevelopment={onOpenDevelopment} />
         </aside>}
       </div>
     </>

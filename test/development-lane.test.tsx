@@ -26,18 +26,18 @@ let dom: MountedDom;
 beforeEach(() => { dom = mountDom(); });
 afterEach(async () => { await dom.cleanup(); });
 
-async function mount(data: DeskView, locale: Locale = "en") {
+async function mount(data: DeskView, locale: Locale = "en", onOpenDevelopment?: () => void) {
   await act(async () => {
     dom.root.render(
       <I18nProvider value={createI18n(locale)}>
-        <DayView client={createMemoryClient()} state={{ view: data, studio: null, error: null, refresh: () => {} }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} />
+        <DayView client={createMemoryClient()} state={{ view: data, studio: null, error: null, refresh: () => {} }} session={EMPTY_SESSION} setSession={() => {}} now={NOW} onOpenDevelopment={onOpenDevelopment} />
       </I18nProvider>,
     );
   });
 }
 
-const lane = () => dom.container.querySelector<HTMLButtonElement>(".development-toggle");
-const open = () => act(async () => { lane()?.click(); });
+const line = () => dom.container.querySelector<HTMLButtonElement>("aside.rail button.slot");
+const listed = () => dom.container.querySelector(".development-list");
 
 describe("development cards in the Day", () => {
   test("never lead, never appear in Then, and never count, while personal cards exist", async () => {
@@ -54,37 +54,31 @@ describe("development cards in the Day", () => {
     expect(cards).not.toContain("Choose a synthetic format");
   });
 
-  test("with only development cards Day is empty and the lane holds all of them", async () => {
+  test("with only development cards Day is empty and the footer line counts them without listing any", async () => {
     const data = view({ items: development });
     expect(buildQueue(data, null, EMPTY_SESSION, NOW)).toEqual([]);
     expect(briefing(data, [], NOW).judgment).toBeUndefined();
     await mount(data);
     expect(dom.container.querySelector(".cards")?.textContent).toContain("No cards in this queue.");
-    expect(lane()?.textContent).toContain("Development");
-    expect(lane()?.textContent).toContain("5 cards");
-    expect(lane()?.getAttribute("aria-expanded")).toBe("false");
-    expect(dom.container.querySelector(".development-list")).toBeNull();
-    await open();
-    expect(lane()?.getAttribute("aria-expanded")).toBe("true");
-    const rows = [...dom.container.querySelectorAll(".development-list > li")];
-    expect(rows).toHaveLength(5);
-    for (const card of development) expect(dom.container.querySelector(".development-list")?.textContent).toContain(card.title);
+    const rail = dom.container.querySelector("aside.rail")?.textContent ?? "";
+    expect(rail).toContain("Development");
+    expect(rail).toContain("5 cards");
+    expect(listed()).toBeNull();
+    for (const card of development) expect(rail).not.toContain(card.title);
     expect(developmentEntries(data).map(entry => entry.k)).toEqual(development.map(card => `i:${card.key}`));
   });
 
-  test("the lane is a button, hides again, and is named in German", async () => {
-    await mount(view({ items: [development[0]] }), "de");
-    expect(lane()?.tagName).toBe("BUTTON");
-    expect(lane()?.textContent).toContain("Entwicklung");
-    expect(lane()?.textContent).toContain("1 Karte");
-    await open();
-    expect(dom.container.querySelector(".development-list")).not.toBeNull();
-    await open();
-    expect(dom.container.querySelector(".development-list")).toBeNull();
+  test("the footer line is a button that opens the page, and is named in German", async () => {
+    let opened = 0;
+    await mount(view({ items: [development[0]] }), "de", () => { opened += 1; });
+    const button = [...dom.container.querySelectorAll<HTMLButtonElement>("aside.rail button")].find(b => b.textContent.includes("Entwicklung"));
+    expect(button?.textContent).toContain("1 Karte");
+    await act(async () => { button?.click(); });
+    expect(opened).toBe(1);
   });
 
-  test("without development cards there is no lane", async () => {
+  test("without development cards there is no line", async () => {
     await mount(view({ items: personal }));
-    expect(lane()).toBeNull();
+    expect(dom.container.querySelector("aside.rail")?.textContent).not.toContain("Development");
   });
 });
