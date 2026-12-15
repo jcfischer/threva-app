@@ -13,7 +13,7 @@ import { useAct, useAssistantName, useQueue, type MailReceipt } from "./act";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
 function mailLink(item: DeskItem): SafeHref | undefined {
-  return item.detail.links.map((l) => safeHref(l.url)).find(Boolean) ?? item.actions.map((a) => safeHref(a.url)).find(Boolean);
+  return safeHref(item.detail.links.find((link) => link.kind === "mail")?.url) ?? safeHref(listedAction(item, "open")?.url);
 }
 
 function OpenInMail({ item }: { item: DeskItem }) {
@@ -55,8 +55,10 @@ const OUTCOME_LABEL: Record<Outcome, TextKey> = {
   archive: "card.mail.archive",
   attach: "card.mail.attach",
   draft: "card.mail.draft",
-  ask: "card.mail.ask",
+  ask: "card.mail.snooze",
 };
+
+const isSnoozeOutcome = (outcome: Outcome) => outcome === "ask";
 
 const MAIL_ACTION_LABEL: Record<MailAction, TextKey> = {
   "mail.spam": "card.mail.spam",
@@ -120,19 +122,17 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const [instruction, setInstruction] = useState("");
   const [handFailed, setHandFailed] = useState(false);
   const [proposal, setProposal] = useState<StudioProposal | null>(initialProposal);
-  const [snoozing, setSnoozing] = useState(false);
   const [body, setBody] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const [invite, setInvite] = useState<InviteAsk | null>(null);
   const [confirm, setConfirm] = useState<SenderRequestMove | null>(null);
-  const suggested = item.outcome ?? null;
+  const suggested = item.outcome && !isSnoozeOutcome(item.outcome) ? item.outcome : null;
   const more = wiredActions(item, MAIL_ACTIONS);
   const handable = wiredActions(item, [HAND_TO_ASSISTANT]).length > 0;
   const moves = wiredActions(item, SENDER_MOVES);
   const clearPanels = () => {
     setDone(null);
     setPanel(null);
-    setSnoozing(false);
     setInvite(null);
     setConfirm(null);
   };
@@ -143,7 +143,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       await sendMail(card, client, requests.move(item.key, "archive"), noop);
       return;
     }
-    setPanel(outcome);
+    setPanel(isSnoozeOutcome(outcome) && panel === outcome ? null : outcome);
     if (outcome === "attach") {
       setProposal(null);
       const body = requests.propose(item.key);
@@ -228,6 +228,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       <span className="faint">{item.why}</span>
       {item.handoff && SHOWS_HANDOFF_LINE.has(item.handoff.state) && <span className="faint">{item.handoff.line}</span>}
       {item.suspicious && item.detail.suspicion?.map((s) => <span key={s} className="faint">{s}</span>)}
+      <OpenInMail item={item} />
       {learning && <span className="faint">{t("card.mail.learning")}</span>}
       {suggested && <span className="faint">{t("card.mail.suggested", { outcome: t(OUTCOME_LABEL[suggested]) })}</span>}
       <div className="row" role="group" aria-label={t("card.mail.outcomes")}>
@@ -236,7 +237,8 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             key={outcome}
             type="button"
             className={outcome === suggested ? "btn pri" : "btn"}
-            aria-pressed={panel === outcome}
+            aria-pressed={isSnoozeOutcome(outcome) ? undefined : panel === outcome}
+            aria-expanded={isSnoozeOutcome(outcome) ? panel === outcome : undefined}
             disabled={busy}
             onClick={() => void choose(outcome)}
           >
@@ -244,7 +246,6 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
           </button>
         ))}
         <MakeTaskButton item={item} act={card} />
-        <OpenInMail item={item} />
         {more.map((action) => (
           <button key={action} type="button" className="btn quiet" disabled={busy} onClick={() => void act(action)}>
             {t(MAIL_ACTION_LABEL[action])}
@@ -349,18 +350,12 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
         </div>
       )}
       {panel === "ask" && (
-        <div className="row">
-          {snoozing ? (
-            SNOOZE_TIMES.map((kind) => (
-              <button key={kind} type="button" className="btn" disabled={busy} onClick={() => void snooze(kind)}>
-                {t(SNOOZE_LABEL[kind])}
-              </button>
-            ))
-          ) : (
-            <button type="button" className="btn" disabled={busy} onClick={() => setSnoozing(true)}>
-              {t("card.mail.snooze")}
+        <div className="row" role="group" aria-label={t("card.mail.snooze")}>
+          {SNOOZE_TIMES.map((kind) => (
+            <button key={kind} type="button" className="btn" disabled={busy} onClick={() => void snooze(kind)}>
+              {t(SNOOZE_LABEL[kind])}
             </button>
-          )}
+          ))}
           <button type="button" className="btn quiet" onClick={() => setPanel(null)}>
             {t("card.mail.cancel")}
           </button>

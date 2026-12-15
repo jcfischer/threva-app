@@ -48,6 +48,41 @@ const buttons = () => Array.from(dom.container.querySelectorAll("button")).map((
 const button = (text: string) => Array.from(dom.container.querySelectorAll("button")).find((b) => b.textContent === text)!;
 const click = (text: string) => act(async () => { button(text).click(); });
 
+describe("mail preview controls", () => {
+  test("Snooze immediately offers times, and only selecting one writes", async () => {
+    await mount(<MailCard item={mail([], { outcome: "ask" })} />);
+    expect(dom.container.textContent).not.toContain("Suggested: Snooze");
+    expect(button("Snooze").classList.contains("pri")).toBe(false);
+    expect(button("Snooze").getAttribute("aria-expanded")).toBe("false");
+    await click("Snooze");
+    expect(button("Snooze").getAttribute("aria-expanded")).toBe("true");
+    expect(buttons()).toEqual(expect.arrayContaining(["Later today", "Tomorrow", "Next week"]));
+    await click("Cancel");
+    expect(buttons()).not.toContain("Tomorrow");
+    expect(sends()).toEqual([]);
+    await click("Snooze");
+    await click("Tomorrow");
+    expect(sends()).toEqual([{ action: "snooze", key: "mail:1", until: { kind: "tomorrow" } }]);
+    await mount(<MailCard item={mail([])} />, "de");
+    await click("Später zeigen");
+    expect(buttons()).toContain("Morgen");
+  });
+
+  test("only a mail link or a wired open action can open the original", async () => {
+    const url = "https://news.example.com/unsubscribe";
+    const detail: DeskItem["detail"] = { summary: "", links: [{ kind: "unsubscribe-page", url }, { kind: "mail", url: "javascript:bad()" }] };
+    const actions = [{ ...action("mail.unsubscribe.page"), url }, { ...action("open", false), url: "message:disabled" }];
+    await mount(<MailCard item={mail(actions, { detail })} />);
+    expect(dom.container.textContent).not.toContain("Open in Mail");
+    expect(dom.container.textContent).toContain("Open the unsubscribe page");
+    const more = [{ ...action("open"), url: "message:original" }];
+    await mount(<MailCard item={mail(actions, { detail, more, suspicious: true })} />);
+    expect(dom.container.querySelector("a")?.getAttribute("href")).toBe("message:original");
+    expect(dom.container.textContent).toMatch(/Looks suspicious.*Open in Mail.*Archive/);
+    expect(sends()).toEqual([]);
+  });
+});
+
 describe("the archive outcome", () => {
   test("is called Archive, and Archivieren in German, and moves the mail to the archive", async () => {
     await mount(<MailCard item={mail([])} />);
@@ -77,7 +112,7 @@ describe("the mail actions Cortex lists", () => {
     await mount(<MailCard item={mail(listed)} />);
     const row = dom.container.querySelector('[role="group"]')!;
     const quiet = Array.from(row.querySelectorAll(".btn.quiet")).map((b) => b.textContent);
-    expect(quiet).toEqual(["Open in Mail", "Spam", "Delete", "Accept", "Decline"]);
+    expect(quiet).toEqual(["Spam", "Delete", "Accept", "Decline"]);
 
     await mount(<MailCard item={mail(listed)} />, "de");
     expect(buttons()).toEqual(expect.arrayContaining(["Spam", "Löschen", "Zusagen", "Absagen"]));
@@ -88,14 +123,14 @@ describe("the mail actions Cortex lists", () => {
       more: [action("vip.add"), action("mail.spam"), action("mail.unimportant"), action("mail.snooze")],
     });
     await mount(<MailCard item={it} />);
-    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Ask me", "Spam", "Delete", "Unimportant sender"]);
+    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Snooze", "Spam", "Delete", "Unimportant sender"]);
     await click("Spam");
     expect(sends()).toEqual([{ action: "move", key: "mail:1", target: "junk" }]);
   });
 
   test("unlisted and unwired actions are not shown", async () => {
     await mount(<MailCard item={mail([action("mail.spam", false), action("invite.accept")])} />);
-    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Ask me", "Accept"]);
+    expect(buttons()).toEqual(["Archive", "Attach", "Draft a reply", "Snooze", "Accept"]);
   });
 
   test("Spam and Delete move the mail to Junk and Trash and show what Cortex answers", async () => {
@@ -227,13 +262,13 @@ describe("the sender and list moves Cortex lists", () => {
 
   test("show one button each after Spam and Delete, and none for a move Cortex does not list", async () => {
     await mount(<MailCard item={mail([action("mail.spam"), action("mail.trash"), ...moves])} />);
-    expect(quiet()).toEqual(["Open in Mail", "Spam", "Delete", "Unimportant sender", "Unsubscribe", "Archive what this list sends", "Not phishing", "Report phishing"]);
+    expect(quiet()).toEqual(["Spam", "Delete", "Unimportant sender", "Unsubscribe", "Archive what this list sends", "Not phishing", "Report phishing"]);
 
     await mount(<MailCard item={mail([action("mail.trust", false)], { more: [action("mail.report")] })} />);
-    expect(quiet()).toEqual(["Open in Mail", "Report phishing"]);
+    expect(quiet()).toEqual(["Report phishing"]);
 
     await mount(<MailCard item={mail(moves)} />, "de");
-    expect(quiet()).toEqual(["In Mail öffnen", "Unwichtiger Absender", "Abmelden", "Archivieren, was diese Liste schickt", "Kein Phishing", "Phishing melden"]);
+    expect(quiet()).toEqual(["Unwichtiger Absender", "Abmelden", "Archivieren, was diese Liste schickt", "Kein Phishing", "Phishing melden"]);
   });
 
   test("the unsubscribe page is a link only when its URL is safe", async () => {

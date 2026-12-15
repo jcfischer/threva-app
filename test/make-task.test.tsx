@@ -55,14 +55,14 @@ const click = (text: string) => act(async () => { button(text).click(); });
 const todo = (key: string) => ({ name: "myDay.change", args: [DAY, { op: "todo", key, fingerprint: FINGERPRINT }, expect.stringMatching(UUID)] });
 
 describe("Make it a task on a mail card", () => {
-  test("sits with the outcomes, not under Ask me, and is Als Aufgabe in German", async () => {
+  test("sits with the outcomes, not under Snooze, and is Als Aufgabe in German", async () => {
     await mount(<MailCard item={mail()} />);
     const outcomes = dom.container.querySelector('[role="group"]')!;
     expect(Array.from(outcomes.querySelectorAll("button")).map((b) => b.textContent)).toContain("Make it a task");
-    await click("Ask me");
+    await click("Snooze");
     expect(buttons().filter((b) => b === "Make it a task")).toHaveLength(1);
     expect(buttons()).not.toContain("Keep as a task");
-    expect(buttons()).toContain("Snooze");
+    expect(buttons()).toContain("Tomorrow");
 
     await mount(<MailCard item={mail()} />, { locale: "de" });
     expect(buttons()).toContain("Als Aufgabe");

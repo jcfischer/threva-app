@@ -984,7 +984,6 @@ export const de: Messages = {
   "card.mail.open": "In Mail öffnen",
   "card.mail.outcomes": "Was mit dieser Mail geschieht",
   "card.mail.attach": "Anhängen",
-  "card.mail.ask": "Frag mich",
   "card.mail.suggested": "Vorschlag: {outcome}",
   "card.mail.learning": "Lernphase: Jede Mail kommt zu dir, bis du die erste Regel bestätigst.",
   "card.mail.attach.looking": "Sucht ein passendes Thema im Studio …",
