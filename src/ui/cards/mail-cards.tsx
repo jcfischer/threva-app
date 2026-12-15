@@ -58,6 +58,8 @@ const OUTCOME_LABEL: Record<Outcome, TextKey> = {
   ask: "card.mail.snooze",
 };
 
+const isSnoozeOutcome = (outcome: Outcome) => outcome === "ask";
+
 const MAIL_ACTION_LABEL: Record<MailAction, TextKey> = {
   "mail.spam": "card.mail.spam",
   "mail.trash": "card.mail.trash",
@@ -124,7 +126,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
   const [done, setDone] = useState<string | null>(null);
   const [invite, setInvite] = useState<InviteAsk | null>(null);
   const [confirm, setConfirm] = useState<SenderRequestMove | null>(null);
-  const suggested = item.outcome ?? null;
+  const suggested = item.outcome && !isSnoozeOutcome(item.outcome) ? item.outcome : null;
   const more = wiredActions(item, MAIL_ACTIONS);
   const handable = wiredActions(item, [HAND_TO_ASSISTANT]).length > 0;
   const moves = wiredActions(item, SENDER_MOVES);
@@ -141,7 +143,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       await sendMail(card, client, requests.move(item.key, "archive"), noop);
       return;
     }
-    setPanel(outcome === "ask" && panel === outcome ? null : outcome);
+    setPanel(isSnoozeOutcome(outcome) && panel === outcome ? null : outcome);
     if (outcome === "attach") {
       setProposal(null);
       const body = requests.propose(item.key);
@@ -235,8 +237,8 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
             key={outcome}
             type="button"
             className={outcome === suggested ? "btn pri" : "btn"}
-            aria-pressed={outcome === "ask" ? undefined : panel === outcome}
-            aria-expanded={outcome === "ask" ? panel === outcome : undefined}
+            aria-pressed={isSnoozeOutcome(outcome) ? undefined : panel === outcome}
+            aria-expanded={isSnoozeOutcome(outcome) ? panel === outcome : undefined}
             disabled={busy}
             onClick={() => void choose(outcome)}
           >

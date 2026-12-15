@@ -62,7 +62,7 @@ describe("Make it a task on a mail card", () => {
     await click("Snooze");
     expect(buttons().filter((b) => b === "Make it a task")).toHaveLength(1);
     expect(buttons()).not.toContain("Keep as a task");
-    expect(buttons()).toContain("Snooze");
+    expect(buttons()).toContain("Tomorrow");
 
     await mount(<MailCard item={mail()} />, { locale: "de" });
     expect(buttons()).toContain("Als Aufgabe");

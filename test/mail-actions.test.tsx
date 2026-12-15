@@ -51,6 +51,8 @@ const click = (text: string) => act(async () => { button(text).click(); });
 describe("mail preview controls", () => {
   test("Snooze immediately offers times, and only selecting one writes", async () => {
     await mount(<MailCard item={mail([], { outcome: "ask" })} />);
+    expect(dom.container.textContent).not.toContain("Suggested: Snooze");
+    expect(button("Snooze").classList.contains("pri")).toBe(false);
     expect(button("Snooze").getAttribute("aria-expanded")).toBe("false");
     await click("Snooze");
     expect(button("Snooze").getAttribute("aria-expanded")).toBe("true");
