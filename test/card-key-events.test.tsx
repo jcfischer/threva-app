@@ -51,7 +51,7 @@ describe("front-card keyboard events", () => {
         expect((await press(child)).defaultPrevented).toBe(false);
         expect(writes).toEqual([]);
       }
-      for (const html of ['<a href="#target"><span>Link</span></a>', '<div role="button" tabindex="0"><span>Control</span></div>', '<button><svg><path /></svg></button>']) {
+      for (const html of ['<a href="#target"><span>Link</span></a>', '<div role="button" tabindex="0"><span>Control</span></div>', '<button><svg><path /></svg></button>', '<details><summary><span>Read</span></summary></details>']) {
         const host = document.createElement("div");
         host.innerHTML = html;
         document.body.append(host);

@@ -6,9 +6,9 @@ import { STUDIO_AREA } from "./dev-stack-studio";
 
 export const DEFAULT_PORT = 8790;
 
-export const MIN_CORTEX_TAG = "v6.66.0";
+export const MIN_CORTEX_TAG = "v6.69.0";
 
-export const CORTEX_ADAPTERS_TAG = "v0.3.0";
+export const CORTEX_ADAPTERS_TAG = "v0.6.0";
 
 export function checkCortexMinimum(cortexDir: string, minTag: string = MIN_CORTEX_TAG): Checked<string> {
   const git = (...args: string[]) => spawnSync("git", ["-C", cortexDir, ...args], { encoding: "utf8" });

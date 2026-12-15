@@ -49,5 +49,5 @@ export function allowsCardKey(event: KeyboardEvent): boolean {
   const target = event.target;
   if (!(target instanceof Element)) return true;
   if ((target instanceof HTMLElement && target.isContentEditable) || target.closest("input, textarea, select, [role=textbox]")) return false;
-  return event.key !== "Enter" || !target.closest("button, a[href], [role=button]");
+  return event.key !== "Enter" || !target.closest("button, summary, a[href], [role=button]");
 }

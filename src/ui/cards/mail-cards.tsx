@@ -10,6 +10,7 @@ import { useI18n, type TextKey } from "../i18n";
 import { roundPhraseText, sweepText } from "../i18n/served";
 import { sweepEnter } from "../queue/keys";
 import { useAct, useAssistantName, useQueue, type MailReceipt } from "./act";
+import { MailDetail } from "./mail-detail";
 import { Card, ErrorLine, MakeTaskButton } from "./parts";
 
 function mailLink(item: DeskItem): SafeHref | undefined {
@@ -229,6 +230,7 @@ export function MailCard({ item, learning = false, initialPanel = null, initialP
       {item.handoff && SHOWS_HANDOFF_LINE.has(item.handoff.state) && <span className="faint">{item.handoff.line}</span>}
       {item.suspicious && item.detail.suspicion?.map((s) => <span key={s} className="faint">{s}</span>)}
       <OpenInMail item={item} />
+      <MailDetail key={item.key} mailKey={item.key} />
       {learning && <span className="faint">{t("card.mail.learning")}</span>}
       {suggested && <span className="faint">{t("card.mail.suggested", { outcome: t(OUTCOME_LABEL[suggested]) })}</span>}
       <div className="row" role="group" aria-label={t("card.mail.outcomes")}>

@@ -38,7 +38,7 @@ type CallLists = { readonly [G in keyof DeskClient]?: readonly (keyof DeskClient
 
 const GROUPS = {
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
-  mail: ["rules", "rule", "send", "inviteReply", "studioAdd", "hand", "roundPutBack", "roundUndo"],
+  mail: ["detail", "rules", "rule", "send", "inviteReply", "studioAdd", "hand", "roundPutBack", "roundUndo"],
   capture: ["ask", "create", "undo"],
   conversations: ["ask", "read", "entries", "send", "overview", "organize"],
   outline: ["ask"],

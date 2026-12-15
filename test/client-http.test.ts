@@ -38,6 +38,7 @@ const reads: Case[] = [
   ["liveWork", (c) => c.liveWork(), "GET", "/api/desk/live-work", undefined],
   ["placement", (c) => c.placement(), "GET", "/api/desk/placement", undefined],
   ["queue.desk", (c) => c.queue.desk(), "GET", "/api/desk", undefined],
+  ["mail.detail", (c) => c.mail.detail("mail:reply@example.org"), "POST", "/api/desk/mail/detail", { key: "mail:reply@example.org" }],
   ["mail.rules", (c) => c.mail.rules(), "GET", "/api/desk/mail/rules", undefined],
   ["rules", (c) => c.rules(), "GET", "/api/desk/mail/rules", undefined],
   ["myDay", (c) => c.myDay(), "GET", "/api/desk/my-day", undefined],

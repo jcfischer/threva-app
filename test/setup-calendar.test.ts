@@ -45,3 +45,10 @@ test("a probe error other than declined access keeps the calendar configured", a
   expect(config.sources).toEqual([{ id: "calendar", command: [calendar, "--days", "5"] }]);
   expect(config.ask?.writers).toEqual({ calendar: [calendar, "--create"], reminder: [reminders] });
 });
+
+test.each([1, 2, 127])("Reminders stays unavailable when the access check exits %i", async status => {
+  const { messages, config } = await configure(0, status);
+  expect(config.sources).toEqual([{ id: "calendar", command: [calendar, "--days", "5"] }]);
+  expect(config.ask?.writers).toEqual({ calendar: [calendar, "--create"] });
+  expect(messages).toEqual([`Reminders is not usable yet because the adapter could not check access (exit ${status}).`]);
+});

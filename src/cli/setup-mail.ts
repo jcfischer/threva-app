@@ -12,7 +12,7 @@ const ACCOUNT_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const HOST_NAME = /^[a-z0-9][a-z0-9.-]*[a-z0-9]$/i;
 const EXISTING_ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const EMAIL = /^[^\s@<>,;"'()]+@[^\s@<>,;"'()]+\.[^\s@<>,;"'()]+$/;
-export const ADAPTERS = ["desk-imap", "desk-mail-move", "desk-mail-draft", "desk-mail-invite", "desk-mail-report"] as const;
+export const ADAPTERS = ["desk-imap", "desk-mail-move", "desk-mail-draft", "desk-mail-detail", "desk-mail-invite", "desk-mail-report"] as const;
 
 type MailDeps = Pick<SetupDeps, "ask" | "say" | "which" | "readFile" | "security" | "mailProbe" | "storeMailPassword" | "writeMailConfig">;
 type Adapter = typeof ADAPTERS[number];
@@ -24,7 +24,7 @@ interface MailSource {
 }
 export interface MailPlan {
   sources: MailSource[];
-  actions?: { move: string[]; trash: string[]; draft: string[] };
+  actions?: { move: string[]; trash: string[]; draft: string[]; detail: string[] };
   invitations?: { command: string[] };
   report?: { command: string[]; to: string };
 }
@@ -41,16 +41,18 @@ function readAccounts(text: string | null): MailConfig {
 }
 
 function mailPlan(config: MailConfig, command: (adapter: Adapter) => string[]): MailPlan {
-  const sources = Object.entries(config.accounts).flatMap(([name, value]) => {
-    if (!EXISTING_ACCOUNT_NAME.test(name) || !isRecord(value) || !isRecord(value.imap) || value.imap.enabled !== true) return [];
-    return [{
-      id: `mail-${name}`, command: [...command("desk-imap"), "--account", name, "--sent"], everySeconds: 300, timeoutSeconds: 60,
-    }];
-  });
+  const accounts = Object.entries(config.accounts)
+    .filter(([name, value]) => EXISTING_ACCOUNT_NAME.test(name) && isRecord(value) && isRecord(value.imap) && value.imap.enabled === true)
+    .map(([name]) => name);
+  const sources = accounts.map(name => ({
+    id: `mail-${name}`, command: [...command("desk-imap"), "--account", name, "--sent"], everySeconds: 300, timeoutSeconds: 60,
+  }));
   if (!sources.length) return { sources };
   return {
     sources,
-    actions: { move: command("desk-mail-move"), trash: command("desk-mail-move"), draft: command("desk-mail-draft") },
+    actions: { move: command("desk-mail-move"), trash: command("desk-mail-move"), draft: command("desk-mail-draft"),
+      detail: [...command("desk-mail-detail"), ...accounts.flatMap(name => ["--account", name])],
+    },
     invitations: { command: command("desk-mail-invite") },
     ...(typeof config.phishingReportTo === "string" && EMAIL.test(config.phishingReportTo)
       ? { report: { command: command("desk-mail-report"), to: config.phishingReportTo } }
