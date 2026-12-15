@@ -2,7 +2,7 @@ import type { RequestId } from "./request-id";
 export { newRequestId, type RequestId } from "./request-id";
 import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, PlacementSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
 
-import type { DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
+import type { DeskMailDetailRequest, DeskMailDetailResponse, DeskSearchResponse } from "@the-metafactory/cortex/desk-api";
 import type { AskCardReference, ConversationAskResponse, ConversationDetail, ConversationEntriesResponse, ConversationInputResponse, ConversationState, ConversationWrittenResponse, Organize, OverviewPage } from "./types";
 import { placementResult } from "./placement";
 import { liveWorkResult } from "./live-work";
@@ -60,6 +60,7 @@ const PATHS = {
   interruptionFeedback: "/api/desk/interruptions/feedback",
   interruptions: "/api/desk/interruptions",
   mail: "/api/desk/mail",
+  mailDetail: "/api/desk/mail/detail",
   mailRules: "/api/desk/mail/rules",
   mailRound: "/api/desk/mail/round",
   myDay: "/api/desk/my-day",
@@ -99,6 +100,7 @@ export interface QueueCalls {
 }
 
 export interface MailCalls {
+  detail(key: string, signal?: AbortSignal): Call<DeskMailDetailResponse>;
   rules(): Call<MailRules>;
   rule(proposal: string, op: "approve" | "later" | "never"): Call<Json>;
   send<T = Json>(body: Json): Call<T>;
@@ -250,6 +252,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       interruptionFeedback: (body) => write(PATHS.interruptionFeedback, body),
     },
     mail: {
+      detail: (key, signal) => call(fetchImpl, PATHS.mailDetail, {
+        method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", signal,
+        body: JSON.stringify({ key } satisfies DeskMailDetailRequest),
+      }),
       rules,
       rule: (proposal, op) => write(PATHS.mailRules, { op, proposal }),
       send: (body) => write(PATHS.mail, body),

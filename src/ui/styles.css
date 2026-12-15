@@ -866,3 +866,12 @@ span.open-wall small { max-width:28ch }
   .day-brief{padding:9px 12px;margin-bottom:8px}
   .day-brief-why{display:none}
 }
+
+.mail-detail summary {
+  cursor: pointer;
+}
+
+.mail-detail-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

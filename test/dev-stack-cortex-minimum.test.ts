@@ -62,9 +62,9 @@ describe("checkCortexMinimum", () => {
     expect(MIN_CORTEX_TAG).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
-  test("pins the published Cortex v6.66.0 release that serves the card lane", () => {
-    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.66.0");
-    expect(MIN_CORTEX_TAG).toBe("v6.66.0");
+  test("pins the published Cortex v6.69.0 release that serves mail detail", () => {
+    expect(manifest.devDependencies["@the-metafactory/cortex"]).toBe("github:the-metafactory/cortex#v6.69.0");
+    expect(MIN_CORTEX_TAG).toBe("v6.69.0");
   });
 
   test("the default minimum refuses the older checkout and accepts the required tag", () => {
@@ -73,11 +73,11 @@ describe("checkCortexMinimum", () => {
     commit(dir, "before-feature");
     git(dir, "tag", "v6.63.0");
     commit(dir, "with-feature");
-    git(dir, "tag", "v6.66.0");
+    git(dir, "tag", "v6.69.0");
     git(dir, "checkout", "-q", "v6.63.0");
     expect(checkCortexMinimum(dir).ok).toBe(false);
-    git(dir, "checkout", "-q", "v6.66.0");
-    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.66.0" });
+    git(dir, "checkout", "-q", "v6.69.0");
+    expect(checkCortexMinimum(dir)).toEqual({ ok: true, value: "v6.69.0" });
   });
 });
 

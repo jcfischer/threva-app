@@ -80,7 +80,9 @@ test("probes IMAP with desk-imap --config, redacts the latest diagnostic, retrie
   }
   const desk = JSON.parse(h.files.get(stack) ?? "").mc.desk;
   expect(desk.sources).toEqual([{ id: "calendar", command: [calendar, "--days", "5"] }, mailSource(name)]);
-  expect(desk.mail.actions).toEqual({ move: args("desk-mail-move"), trash: args("desk-mail-move"), draft: args("desk-mail-draft") });
+  expect(desk.mail.actions).toEqual({ move: args("desk-mail-move"), trash: args("desk-mail-move"), draft: args("desk-mail-draft"),
+    detail: [...args("desk-mail-detail"), "--account", name],
+  });
   expect(desk.mail.invitations).toEqual({ command: args("desk-mail-invite") });
   expect(desk.mail.report).toEqual({ command: args("desk-mail-report"), to: reportTo });
 });
@@ -98,6 +100,7 @@ test("keeps configured accounts and sources on reconfigure after a failed login 
   const desk = JSON.parse(h.files.get(stack) ?? "").mc.desk;
   expect(desk.sources).toContainEqual(mailSource(name));
   expect(desk.sources).toContainEqual(mailSource("other"));
+  expect(desk.mail.actions.detail).toEqual([...args("desk-mail-detail"), "--account", name, "--account", "other"]);
   expect(desk.mail.report).toBeUndefined();
   expect(h.mailKeychainInput).toEqual([]);
 });

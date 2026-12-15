@@ -6,6 +6,7 @@ import { roundPhraseText } from "../i18n/served";
 import type { Entry } from "../queue/order";
 import { useQueue } from "./act";
 import { MailCard, SweepCard } from "./mail-cards";
+import { MailDetail } from "./mail-detail";
 import { Card, CardFooterContext, CardFrameContext, ErrorLine } from "./parts";
 
 const dayIn = (at: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
@@ -35,6 +36,7 @@ function MemberCard({ mail }: { mail: MailRoundMail }) {
     <Card eyebrow={t("round.eyebrow")} itemKey={mail.key}>
       <span className="q">{mail.subject}</span>
       <span className="sub">{mail.from}</span>
+      <MailDetail key={mail.key} mailKey={mail.key} />
       {link && (
         <div className="row">
           <a className="btn quiet" href={link} target="_blank" rel="noreferrer">
