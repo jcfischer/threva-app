@@ -982,7 +982,6 @@ export const en = {
   "card.mail.open": "Open in Mail",
   "card.mail.outcomes": "What happens to this mail",
   "card.mail.attach": "Attach",
-  "card.mail.ask": "Ask me",
   "card.mail.suggested": "Suggested: {outcome}",
   "card.mail.learning": "Learning phase: every mail comes to you until you approve a first rule.",
   "card.mail.attach.looking": "Looking for a matching Studio topic …",

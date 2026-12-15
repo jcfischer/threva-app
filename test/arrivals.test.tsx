@@ -65,7 +65,7 @@ describe("mail card", () => {
 
   test("shows the four outcomes with the suggested one marked", () => {
     const html = render({ item: fixtures.reply });
-    for (const label of ["Archive", "Attach", "Draft a reply", "Ask me"]) expect(html).toContain(`>${label}</button>`);
+    for (const label of ["Archive", "Attach", "Draft a reply", "Snooze"]) expect(html).toContain(`>${label}</button>`);
     expect(html).toContain("Suggested: Draft a reply");
     expect(html).toContain('class="btn pri" aria-pressed="false">Draft a reply</button>');
     expect(render({ item: fixtures.fyi }, "de")).toContain("Vorschlag: Archivieren");

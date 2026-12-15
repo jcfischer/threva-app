@@ -34,7 +34,7 @@
   },
   "src/ui/cards/mail-cards.tsx": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-misused-promises": {
       "count": 1

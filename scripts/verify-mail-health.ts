@@ -14,7 +14,7 @@ try {
     await page.clock.install();
     const home = "mail-home";
     const office = "office-mail";
-    const fresh = item({ kind: "mail", key: "mail:h", source: home, title: "Current letter", freshness: "fresh" });
+    const fresh = item({ kind: "mail", key: "mail:h", source: home, title: "Current letter", detail: { summary: "Preview", links: [{ kind: "mail", url: "message:original" }] }, freshness: "fresh" });
     const cached = item({ kind: "mail", key: "mail:o", source: office, title: "Private letter", freshness: "stale" });
     const good = (id: string) => ({ id, ok: true });
     const bad = (id: string) => ({ id, ok: false, error: "private-stderr" });
@@ -68,7 +68,13 @@ try {
     assert.match(await notice.innerText(), /office-mail.*Showing saved mail/);
     assert.doesNotMatch(await notice.innerText(), /mail-home|letter/);
     await inbox.getByText("Incomplete · 2 open mails · 0 groups to let go", { exact: true }).waitFor();
-    assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
+    const original = page.getByRole("link", { name: "Open in Mail", exact: true });
+    assert.equal(await original.getAttribute("href"), "message:original");
+    const snooze = page.getByRole("button", { name: "Snooze", exact: true });
+    await snooze.click();
+    await page.getByRole("button", { name: "Tomorrow", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal(await snooze.getAttribute("aria-expanded"), "false");
     await refresh(snapshot(failed, [cached]), "Saved copy · office-mail");
     assert.equal(await clear.count(), 0);
     await refresh(snapshot(healthy), "The inbox is clear.");
@@ -92,7 +98,7 @@ try {
     assert.equal(await notice.count(), 0);
     await inbox.getByText("1 open mail · 0 groups to let go", { exact: true }).waitFor();
     await page.locator(".day-brief").getByText("Calendar coverage is missing or incomplete for mail-home.").waitFor();
-    assert(await page.getByRole("button", { name: "Ask me", exact: true }).isEnabled());
+    assert(await page.getByRole("button", { name: "Snooze", exact: true }).isEnabled());
     assert.equal(loads, 1);
     assert.deepEqual(errors, []);
     console.log(`Day at ${width}px passed nine mail states without a reload.`);
