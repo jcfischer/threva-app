@@ -32,6 +32,15 @@ afterEach(async () => { await dom.cleanup(); });
 
 const writes = (client: ReturnType<typeof createMemoryClient>) => client.calls.filter(call => call.name === "trend.write");
 
+function trendApp() {
+  const client = createMemoryClient();
+  seededApp(client);
+  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
+  client.seed("trend.read", { ok: true, data: empty });
+  client.seed("trend.write", { ok: true, data: empty });
+  return client;
+}
+
 async function click(label: string) {
   const button = [...dom.container.querySelectorAll("button")].find(el => el.textContent === label);
   expect(button).toBeDefined();
@@ -75,11 +84,7 @@ test("shows server benefit, upkeep and issue refs separately and only applies pr
 });
 
 test("Day entries record once, including after navigation back to Day", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
-  client.seed("trend.read", { ok: true, data: empty });
-  client.seed("trend.write", { ok: true, data: empty });
+  const client = trendApp();
   const app = () => act(async () => { dom.root.render(<App client={client} />); });
   await app();
   expect(writes(client)).toHaveLength(1);
@@ -94,9 +99,7 @@ test("Day entries record once, including after navigation back to Day", async ()
 });
 
 test("a read-only trend shows evidence without recording Day openings or offering edits", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
+  const client = trendApp();
   client.seed("trend.read", { ok: true, data: { ...three, canRecord: false } });
   await act(async () => { dom.root.render(<App client={client} />); });
   expect(writes(client)).toHaveLength(0);
@@ -108,13 +111,9 @@ test("a read-only trend shows evidence without recording Day openings or offerin
 });
 
 test("opening is deferred until Day is loaded and visible, and closing Settings does not count again", async () => {
-  const client = createMemoryClient();
+  const client = trendApp();
   const desk = Promise.withResolvers<{ ok: true; data: ReturnType<typeof view> }>();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
   client.seed("desk", () => desk.promise);
-  client.seed("trend.read", { ok: true, data: empty });
-  client.seed("trend.write", { ok: true, data: empty });
   await act(async () => { dom.root.render(<App client={client} />); });
   expect(writes(client)).toHaveLength(0);
   await click("Account");
@@ -130,10 +129,7 @@ test("opening is deferred until Day is loaded and visible, and closing Settings 
 });
 
 test("an uncertain Day opening resends the same payload and request ID", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
-  client.seed("trend.read", { ok: true, data: empty });
+  const client = trendApp();
   client.seed("trend.write", () => writes(client).length === 1
     ? { ok: false, status: 503, message: null }
     : { ok: true, data: empty });
@@ -160,12 +156,9 @@ test("a Day opening version conflict refreshes the version while retaining the o
 });
 
 test("a background Day tab records once on the same day and records a new visit after the Cortex day changes", async () => {
-  const client = createMemoryClient();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
+  const client = trendApp();
   let snapshot = empty;
   client.seed("trend.read", () => ({ ok: true, data: snapshot }));
-  client.seed("trend.write", { ok: true, data: empty });
   let hidden = true;
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
   await act(async () => { dom.root.render(<App client={client} />); });
@@ -177,6 +170,8 @@ test("a background Day tab records once on the same day and records a new visit 
     });
     expect(writes(client)).toHaveLength(1);
   }
+  await click("Account");
+  await click("Settings");
   snapshot = { ...empty, version: "f".repeat(64), day: "2026-11-14" };
   for (const background of [true, false]) {
     await act(async () => {
@@ -184,14 +179,14 @@ test("a background Day tab records once on the same day and records a new visit 
       document.dispatchEvent(new window.Event("visibilitychange"));
     });
   }
+  expect(writes(client)).toHaveLength(1);
+  await click("Back");
   expect(writes(client)).toHaveLength(2);
   expect(writes(client)[1]?.args[0]).toMatchObject({ expectedVersion: snapshot.version });
 });
 
 test.each([true, false])("a transient Day read retries once and only warns about an unconfirmed opening (the retry succeeds: %s)", async recovered => {
-  const client = createMemoryClient();
-  seededApp(client);
-  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
+  const client = trendApp();
   let reads = 0;
   client.seed("trend.read", () => {
     reads += 1;
@@ -199,11 +194,31 @@ test.each([true, false])("a transient Day read retries once and only warns about
       ? { ok: false, status: 503, message: null }
       : { ok: true, data: empty };
   });
-  client.seed("trend.write", { ok: true, data: empty });
   await act(async () => { dom.root.render(<App client={client} />); });
   expect(reads).toBe(2);
   expect(writes(client)).toHaveLength(recovered ? 1 : 0);
   await click("Strategy");
   const notice = dom.container.textContent?.includes("An opening in this tab could not be confirmed.");
   expect(notice).toBe(!recovered);
+});
+
+test("an unreadable Cortex day after tab return warns about missing evidence", async () => {
+  const client = trendApp();
+  let offline = false;
+  let hidden = false;
+  client.seed("trend.read", () => offline ? { ok: false, status: 503, message: null } : { ok: true, data: empty });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  await act(async () => { dom.root.render(<App client={client} />); });
+  expect(writes(client)).toHaveLength(1);
+  offline = true;
+  for (const background of [true, false]) {
+    await act(async () => {
+      hidden = background;
+      document.dispatchEvent(new window.Event("visibilitychange"));
+    });
+  }
+  offline = false;
+  expect(writes(client)).toHaveLength(1);
+  await click("Strategy");
+  expect(dom.container.textContent).toContain("An opening in this tab could not be confirmed.");
 });

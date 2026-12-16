@@ -20,7 +20,7 @@ function recordOpening(trend: DeskClient["trend"], openingId: string, expectedVe
 
 async function recordVisit(trend: DeskClient["trend"], visit: Visit, isCurrent: () => boolean) {
   const current = await retryTransient(() => trend.read());
-  if (!current.ok) return visit.day !== null;
+  if (!current.ok) return false;
   if (visit.day === current.data.day) return true;
   visit.day = current.data.day;
   if (!current.data.canRecord) return true;
@@ -46,7 +46,7 @@ export function useDayOpening(trend: DeskClient["trend"], selectedDay: boolean, 
   const [unconfirmed, warn] = useState(false);
   useEffect(() => {
     const resumed = visible && !wasVisible.current;
-    wasVisible.current = visible;
+    if (!visible || visibleDay) wasVisible.current = visible;
     if (!selectedDay) {
       active.current = null;
       return;
