@@ -17,7 +17,7 @@ export function useStartup(client: DeskClient, retryMs: number = POLL_MS): Start
         if (answer.ok) {
           const found: unknown = answer.data.version;
           if (typeof found === "string") {
-            setStartup(sameDeskApiMajor(found) ? { state: "ready" } : { state: "refused", built: DESK_API_MAJOR, found });
+            setStartup(sameDeskApiMajor(found) ? { state: "ready", version: found } : { state: "refused", built: DESK_API_MAJOR, found });
             return;
           }
           setStartup({ state: "failed", message: t("startup.contract") });

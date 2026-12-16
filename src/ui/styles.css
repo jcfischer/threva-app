@@ -875,3 +875,33 @@ span.open-wall small { max-width:28ch }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.outcome-trend {
+  margin-block: 24px;
+}
+
+.trend-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-block: 8px;
+}
+
+.trend-values dd {
+  margin-inline-start: 0;
+  font-weight: 650;
+}
+
+.outcome-trend summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+
+.outcome-trend label.trend-claim {
+  display: flex;
+  align-items: baseline;
+}
+
+.outcome-trend .trend-claim input {
+  width: auto;
+}

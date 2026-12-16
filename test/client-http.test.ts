@@ -38,6 +38,7 @@ const reads: Case[] = [
   ["liveWork", (c) => c.liveWork(), "GET", "/api/desk/live-work", undefined],
   ["placement", (c) => c.placement(), "GET", "/api/desk/placement", undefined],
   ["queue.desk", (c) => c.queue.desk(), "GET", "/api/desk", undefined],
+  ["trend.read", (c) => c.trend.read(), "GET", "/api/desk/portfolio/outcomes/trend", undefined],
   ["mail.detail", (c) => c.mail.detail("mail:reply@example.org"), "POST", "/api/desk/mail/detail", { key: "mail:reply@example.org" }],
   ["mail.rules", (c) => c.mail.rules(), "GET", "/api/desk/mail/rules", undefined],
   ["rules", (c) => c.rules(), "GET", "/api/desk/mail/rules", undefined],
@@ -129,6 +130,25 @@ describe("HTTP adapter sends what the call sites send", () => {
       else expect(sent[0]?.body).toBeUndefined();
     });
   }
+});
+
+test("trend changes carry the request UUID in the portfolio header and require a matching receipt", async () => {
+  const input = { approved: true, expectedVersion: "a".repeat(64), action: { kind: "open", openingId: ID } } as const;
+  const snapshot = {
+    version: input.expectedVersion, day: "2026-12-15", dayStartedAt: 1797292800000, canRecord: true,
+    trend: { outcome: "situational-awareness", goal: "G11", maturity: "provisional",
+      openings: [], counterevidence: [], helped: null, missed: null, unknown: null, upkeepMinutes: null, proposal: null },
+  };
+  const write = (receipt: { requestId: string; replayed: boolean }) => createClient(async (url, request) => {
+    expect(url).toBe("/api/desk/portfolio/outcomes/trend");
+    expect(request).toMatchObject({ method: "POST", mode: "same-origin", cache: "no-store", redirect: "error" });
+    expect(new Headers(request?.headers).get("X-Request-Id")).toBe(ID);
+    expect(typeof request?.body === "string" ? JSON.parse(request.body) : null).toEqual(input);
+    return Response.json({ ...snapshot, receipt });
+  }).trend.write(input, ID);
+
+  expect((await write({ requestId: ID, replayed: true })).ok).toBeTrue();
+  expect((await write({ requestId: newRequestId(), replayed: false })).ok).toBeFalse();
 });
 
 describe("request ids", () => {

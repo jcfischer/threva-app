@@ -37,6 +37,7 @@ const UNSEEDED: Result<never> = { ok: false, message: null, status: 0 };
 type CallLists = { readonly [G in keyof DeskClient]?: readonly (keyof DeskClient[G] & string)[] };
 
 const GROUPS = {
+  trend: ["read", "write"],
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
   mail: ["detail", "rules", "rule", "send", "inviteReply", "studioAdd", "hand", "roundPutBack", "roundUndo"],
   capture: ["ask", "create", "undo"],

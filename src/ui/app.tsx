@@ -5,6 +5,8 @@ import { Footer } from "./day/footer";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
 import { AccountMenu } from "./about/about";
+import { OutcomeTrend } from "./portfolio/outcome-trend";
+import { useDayOpening } from "./portfolio/day-opening";
 import { Strategy, useTrialDrafts } from "./portfolio/strategy";
 import { Portfolio } from "./settings/portfolio";
 import { SettingsScreen } from "./settings/view";
@@ -13,6 +15,7 @@ import { QueueView } from "./queue/queue-view";
 import { buildQueue, EMPTY_SESSION, isDevelopmentItem, pin, type Entry, type Session } from "./queue/order";
 import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
+import { supportsOutcomeTrend } from "@desk/desk-version";
 import type { Startup } from "@desk/startup";
 import { WeekView } from "./week/view";
 import { DevelopmentPage } from "./development/page";
@@ -136,6 +139,8 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const hidden = desk !== null || conversation !== null || settings;
+  const trendAvailable = startup.state === "ready" && supportsOutcomeTrend(startup.version ?? "");
+  const dayOpening = useDayOpening(api.trend, trendAvailable && view === "day", !hidden && state.view !== null);
   const entry = attached === null ? undefined : queue.find(candidate => candidate.k === attached);
   const card = entry && "item" in entry ? entry.item : undefined;
   const reference = card?.conversationSource ? { source: card.conversationSource, evidence: card.deadlineEvidence ?? [] } : null;
@@ -159,7 +164,9 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         }} />
         {view === "strategy" && !hidden && (startup.state === "ready" ?
           <Strategy drafts={drafts} selected={outcome} choose={chooseOutcome} items={state.view?.items ?? []} queue={queue}
-            openDay={key => { pull(key); setView("day"); }} /> :
+            openDay={key => { pull(key); setView("day"); }}>
+            {trendAvailable && <OutcomeTrend client={api.trend} pendingOpening={dayOpening.current} />}
+          </Strategy> :
           <p role="status">{t(startup.state === "failed" ? "wall.connection.failed" : "wall.connection.checking")}</p>)}
         {view === "development" && !hidden && (state.view ? <DevelopmentPage view={state.view} client={api} refresh={state.refresh} stale={state.error !== null} /> :
           <p role="status">{t(state.error ? "wall.connection.failed" : "queue.loading")}</p>)}

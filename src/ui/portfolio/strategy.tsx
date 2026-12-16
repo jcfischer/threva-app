@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { OutcomeRequest, OutcomeReview, OutcomeWorkspace } from "@the-metafactory/cortex/desk-api";
 import type { DeskItem } from "@desk/types";
 import { outcomesClient, results } from "@desk/outcomes";
@@ -49,6 +49,7 @@ export function useTrialDrafts() {
 type Submit = (action: Action) => void;
 interface Props {
   client?: ReturnType<typeof outcomesClient>;
+  children?: ReactNode;
   drafts: ReturnType<typeof useTrialDrafts>;
   items: readonly DeskItem[];
   queue: readonly Entry[];
@@ -170,7 +171,7 @@ function History({ reviews }: { reviews: OutcomeReview[] }) {
   </section>;
 }
 
-export function Strategy({ client: api = client, selected, choose, items, queue, openDay, drafts }: Props) {
+export function Strategy({ client: api = client, selected, choose, items, queue, openDay, drafts, children }: Props) {
   const { t } = useI18n();
   const [data, show] = useState<OutcomeWorkspace>();
   const [adding, add] = useState(false);
@@ -216,6 +217,7 @@ export function Strategy({ client: api = client, selected, choose, items, queue,
     <div className="portfolio-head"><h2>{t("view.strategy")}</h2>
       {data && !adding && <button disabled={busy || !!retry || failure === "conflict"} type="button" className="btn" onClick={() => { add(true); }}>{t("trial.add")}</button>}
     </div>
+    {children}
     <p>{t("trial.scope")}</p>
     {busy && <p role="status">{t("trial.loading")}</p>}
     {failure && <div role="alert"><p>{t(`trial.${failure}`)}</p>
