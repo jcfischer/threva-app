@@ -1,3 +1,4 @@
+import { outcomeTrendResult, type OutcomeTrendRequest, type OutcomeTrendWorkspace } from "./outcome-trend";
 import type { RequestId } from "./request-id";
 export { newRequestId, type RequestId } from "./request-id";
 import type { CalendarChange, DeskCalendar, DeskCorrection, DeskCorrectionMode, DeskItemKind, InterruptReasonView, LiveWorkSnapshot, PlacementSnapshot, SenderRow, DeskView, MailRoundAnswer, MailRules, MyDayChange, MyDayCommand, MyDayOutline, MyDayRead, StudioAct, StudioDraft, StudioList } from "./types";
@@ -53,6 +54,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 const PATHS = {
   desk: "/api/desk",
   placement: "/api/desk/placement",
+  outcomeTrend: "/api/desk/portfolio/outcomes/trend",
   liveWork: "/api/desk/live-work",
   action: "/api/desk/action",
   search: "/api/desk/search",
@@ -206,6 +208,7 @@ export interface DeskClient {
   liveWork(signal?: AbortSignal): Call<LiveWorkSnapshot>;
   subscribeLiveWork: typeof subscribeLiveWork;
   rules(): Call<MailRules>;
+  trend: { read(): Call<OutcomeTrendWorkspace>; write(input: OutcomeTrendRequest, requestId: RequestId): Call<OutcomeTrendWorkspace> };
   queue: QueueCalls;
   mail: MailCalls;
   myDay: MyDayCalls;
@@ -245,6 +248,15 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       signal,
     ),
     rules,
+    trend: {
+      read: async () => outcomeTrendResult(await call<unknown>(fetchImpl, PATHS.outcomeTrend, {
+        cache: "no-store", mode: "same-origin", redirect: "error",
+      })),
+      write: async (input, requestId) => outcomeTrendResult(await call<unknown>(fetchImpl, PATHS.outcomeTrend, {
+        method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
+        headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
+      }), requestId),
+    },
     queue: {
       desk,
       ruling: (key, text, requestId) => write(PATHS.ruling, { key, text, requestId: hex(requestId) }),
