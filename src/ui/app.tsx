@@ -165,7 +165,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "strategy" && !hidden && (startup.state === "ready" ?
           <Strategy drafts={drafts} selected={outcome} choose={chooseOutcome} items={state.view?.items ?? []} queue={queue}
             openDay={key => { pull(key); setView("day"); }}>
-            {trendAvailable && <OutcomeTrend client={api.trend} pendingOpening={dayOpening.current} />}
+            {trendAvailable && <OutcomeTrend client={api.trend} pendingOpening={dayOpening.pending.current} unconfirmedOpening={dayOpening.unconfirmed} />}
           </Strategy> :
           <p role="status">{t(startup.state === "failed" ? "wall.connection.failed" : "wall.connection.checking")}</p>)}
         {view === "development" && !hidden && (state.view ? <DevelopmentPage view={state.view} client={api} refresh={state.refresh} stale={state.error !== null} /> :

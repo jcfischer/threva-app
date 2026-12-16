@@ -71,7 +71,7 @@ Open **Strategy** from Day or go to `/?view=strategy`. Choose an outcome or use 
 
 Select **Helped**, **Mixed** or **Missed**, enter an observation and choose **Save review**. Leave unknown time estimates blank. Enter zero for a measured zero. The recent reviews for the selected outcome come from the latest 100 reviews across outcomes. Reviews stay private and leave maturity, goals, planning and Wall sharing unchanged.
 
-Strategy shows the current-day **Situational awareness** trend from Cortex. Day records an opening when its loaded view becomes visible. In Strategy, record Helped, Missed or Unknown and optional upkeep minutes for each opening. Add same-day dogfooding issue references as counterevidence. Cortex proposes maturity changes, which take effect when confirmed in Strategy. Recording uses the personal stack's existing `mc.desk.soma.projectEdits` grant; a stack without that grant can display its trend.
+Strategy shows the current-day **Situational awareness** trend from Cortex. Day records an opening when its loaded view becomes visible. Returning to a parked Day tab on a new Cortex day records a fresh opening. In Strategy, record Helped, Missed or Unknown and optional upkeep minutes for each opening. Add same-day dogfooding issue references as counterevidence. Cortex proposes maturity changes, which take effect when confirmed in Strategy. Recording uses the personal stack's existing `mc.desk.soma.projectEdits` grant; a stack without that grant can display its trend.
 
 ### Browse and edit strategic projects
 

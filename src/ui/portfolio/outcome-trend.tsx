@@ -96,7 +96,9 @@ function TrendSummary({ data }: { data: OutcomeTrendWorkspace }) {
 
 type Failure = "unavailable" | "conflict" | "invalid" | "uncertain";
 
-export function OutcomeTrend({ client, pendingOpening }: { client: DeskClient["trend"]; pendingOpening: Promise<void> }) {
+export function OutcomeTrend({ client, pendingOpening, unconfirmedOpening = false }: {
+  client: DeskClient["trend"]; pendingOpening: Promise<void>; unconfirmedOpening?: boolean;
+}) {
   const { t } = useI18n();
   const [data, setData] = useState<OutcomeTrendWorkspace>();
   const [failure, setFailure] = useState<Failure>();
@@ -145,6 +147,7 @@ export function OutcomeTrend({ client, pendingOpening }: { client: DeskClient["t
   const proposal = data?.trend.proposal;
   return <section className="strategy-trials outcome-trend" aria-label={t("trend.title")} aria-busy={busy}>
     <h3>{t("trend.title")}</h3>
+    {unconfirmedOpening && <p role="status">{t("trend.openingUnconfirmed")}</p>}
     {!data && !failure && <p role="status">{t("trend.loading")}</p>}
     {failure && <div role="alert"><p>{t(failure === "uncertain" ? "trial.uncertain" : `trend.${failure}`)}</p>
       {retry && <button type="button" className="btn" disabled={busy} onClick={() => { void save(retry); }}>{t("trial.retry")}</button>}

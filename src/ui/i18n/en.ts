@@ -20,6 +20,7 @@ export const en = {
   "trend.unknown": "Unknown",
   "trend.upkeepMinutes": "Upkeep (minutes)",
   "trend.upkeep": "Minutes correcting Threva, dismissing noise or checking another tool",
+  "trend.openingUnconfirmed": "An opening in this tab could not be confirmed. Some evidence may be missing.",
   "trend.openingUpkeep": "Upkeep (minutes) · {minutes}",
   "trend.score": "Score this Day opening",
   "trend.saveScore": "Save score",

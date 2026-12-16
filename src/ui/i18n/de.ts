@@ -22,6 +22,7 @@ export const de: Messages = {
   "trend.unknown": "Unbekannt",
   "trend.upkeepMinutes": "Aufwand (Minuten)",
   "trend.upkeep": "Minuten für Korrekturen an Threva, das Ausblenden irrelevanter Einträge oder die Prüfung in einem anderen Werkzeug",
+  "trend.openingUnconfirmed": "Ein Aufruf in diesem Tab ließ sich nicht bestätigen. Möglicherweise fehlen Beobachtungen.",
   "trend.openingUpkeep": "Aufwand (Minuten) · {minutes}",
   "trend.score": "Diesen Aufruf von Tag bewerten",
   "trend.saveScore": "Bewertung speichern",

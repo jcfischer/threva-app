@@ -159,11 +159,12 @@ test("a Day opening version conflict refreshes the version while retaining the o
   expect(retried?.[1]).not.toBe(initial?.[1]);
 });
 
-test("a background Day tab records its first visible visit and does not re-record on focus changes", async () => {
+test("a background Day tab records once on the same day and records a new visit after the Cortex day changes", async () => {
   const client = createMemoryClient();
   seededApp(client);
   client.seed("contract", { ok: true, data: { version: "2.22.0" } });
-  client.seed("trend.read", { ok: true, data: empty });
+  let snapshot = empty;
+  client.seed("trend.read", () => ({ ok: true, data: snapshot }));
   client.seed("trend.write", { ok: true, data: empty });
   let hidden = true;
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
@@ -176,4 +177,33 @@ test("a background Day tab records its first visible visit and does not re-recor
     });
     expect(writes(client)).toHaveLength(1);
   }
+  snapshot = { ...empty, version: "f".repeat(64), day: "2026-11-14" };
+  for (const background of [true, false]) {
+    await act(async () => {
+      hidden = background;
+      document.dispatchEvent(new window.Event("visibilitychange"));
+    });
+  }
+  expect(writes(client)).toHaveLength(2);
+  expect(writes(client)[1]?.args[0]).toMatchObject({ expectedVersion: snapshot.version });
+});
+
+test.each([true, false])("a transient Day read retries once and only warns about an unconfirmed opening (the retry succeeds: %s)", async recovered => {
+  const client = createMemoryClient();
+  seededApp(client);
+  client.seed("contract", { ok: true, data: { version: "2.22.0" } });
+  let reads = 0;
+  client.seed("trend.read", () => {
+    reads += 1;
+    return reads === 1 || (reads === 2 && !recovered)
+      ? { ok: false, status: 503, message: null }
+      : { ok: true, data: empty };
+  });
+  client.seed("trend.write", { ok: true, data: empty });
+  await act(async () => { dom.root.render(<App client={client} />); });
+  expect(reads).toBe(2);
+  expect(writes(client)).toHaveLength(recovered ? 1 : 0);
+  await click("Strategy");
+  const notice = dom.container.textContent?.includes("An opening in this tab could not be confirmed.");
+  expect(notice).toBe(!recovered);
 });
