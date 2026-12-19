@@ -55,9 +55,13 @@ export function useFocus(client: DeskClient, desk: DeskView | null | undefined, 
     const result = await client.attention(request, preview?.requestId ?? newRequestId());
     setBusy(false);
     if (!result.ok) {
-      if (result.status === 409 || result.status === 403 || result.status === 400) setPreview(undefined);
-      if (result.status === 409) refresh();
-      setError(result.status === 409 ? "focus.stale" : result.status === 403 ? "focus.denied" : result.status === 400 ? "focus.clarify" : "focus.failed");
+      switch (result.status) {
+        case 409: refresh(); setError("focus.stale"); break;
+        case 403: setError("focus.denied"); break;
+        case 400: setError("focus.clarify"); break;
+        default: setError("focus.failed"); return;
+      }
+      setPreview(undefined);
       return;
     }
     if (confirm) { reset(); close(); refresh(); }
