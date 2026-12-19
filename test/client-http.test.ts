@@ -1,3 +1,4 @@
+import { previewFixture } from "./fixtures/week-preview";
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -360,4 +361,21 @@ test("follow-up requests send the original confirmation UUID, then read the rece
   }
   expect(sent[2]?.body).toBeUndefined();
   expect(sent[2]?.method ?? "GET").toBe("GET");
+});
+
+test("the preview reads the exact Week revision and rejects invalid or cancelled requests", async () => {
+  const { preview } = previewFixture();
+  const urls: string[] = [];
+  const client = createClient(async (url, init) => {
+    expect(init?.method ?? "GET").toBe("GET");
+    expect(init?.cache).toBe("no-store");
+    expect(init?.redirect).toBe("error");
+    expect(init?.body).toBeUndefined();
+    urls.push(url);
+    return Response.json(preview);
+  });
+  expect(await client.weekPreview(preview.revision)).toEqual({ ok: true, data: preview });
+  expect((await client.weekPreview("a&revision=b")).ok).toBe(false);
+  expect((await client.weekPreview(preview.revision, AbortSignal.abort())).ok).toBe(false);
+  expect(urls).toEqual(["/api/desk/week/preview?revision=" + preview.revision]);
 });

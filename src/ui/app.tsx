@@ -216,7 +216,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
           <p role="status">{t(startup.state === "failed" ? "wall.connection.failed" : "wall.connection.checking")}</p>)}
         {(view === "week" || (view === "everything" && openEverythingRow)) && (
           <Activity mode={view === "week" ? "visible" : "hidden"}>
-            <WeekView state={state} onOpenRow={id => {
+            <WeekView state={state} refresh={state.refresh} client={view === "week" && !hidden && startup.state === "ready" && supportsMinor(startup.version ?? "", 29) ? api : undefined} onOpenRow={id => {
               setOpenEverythingRow(current => ({ id, request: (current?.request ?? 0) + 1 }));
               setOpenedEverything(true);
               setView("everything");
