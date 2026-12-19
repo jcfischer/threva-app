@@ -54,7 +54,7 @@ type UnlistedCalls = Exclude<keyof DeskClient, Bare | Groups | "subscribeLiveWor
 type UnlistedGroupCalls = { [G in Groups]: `${G}.${Exclude<Calls<DeskClient[G]>, Lists[G][number]>}` }[Groups];
 export const everyCallListed: [UnlistedCalls, UnlistedGroupCalls] extends [never, never] ? true : [UnlistedCalls, UnlistedGroupCalls] = true;
 
-const FLAT = ["evening", "carry", "follow", "receipts", "attention", "desk", "rules", "contract", "search", "liveWork", "placement"] as const satisfies readonly (keyof DeskClient)[];
+const FLAT = ["weekPreview", "evening", "carry", "follow", "receipts", "attention", "desk", "rules", "contract", "search", "liveWork", "placement"] as const satisfies readonly (keyof DeskClient)[];
 
 export function createMemoryClient(): MemoryClient {
   const calls: LoggedCall[] = [];

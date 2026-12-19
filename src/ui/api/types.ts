@@ -142,7 +142,7 @@ export interface RoutineView {
 }
 
 export type DeskView =
-  Pick<CortexDeskView, "generatedAt" | "displayName" | "dayOff" | "attention" | "prepared"> & {
+  Pick<CortexDeskView, "generatedAt" | "displayName" | "dayOff" | "attention" | "prepared" | "calendarDays" | "weekRevision"> & {
     items: DeskItem[];
     notes?: CortexDeskView["notes"];
     sources?: CortexDeskView["sources"];

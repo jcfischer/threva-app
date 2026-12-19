@@ -1,3 +1,4 @@
+import { validWeekRevision, weekPreviewResult, type WeekPreview } from "./week-preview";
 import { eveningResult, carryResult, type EveningRequest, type EveningReceipt, type EveningReview } from "./evening";
 import { followResult, receiptsResult, type FollowRequest, type FollowReceipt, type FollowAnswer } from "./follow";
 import { attentionResult, type AttentionReply, type AttentionRequest } from "./attention";
@@ -57,6 +58,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 const PATHS = {
   desk: "/api/desk",
   placement: "/api/desk/placement",
+  weekPreview: "/api/desk/week/preview",
   evening: "/api/desk/evening",
   follow: "/api/desk/follow",
   attention: "/api/desk/attention",
@@ -208,6 +210,7 @@ export interface DeskContract {
 export type ContractCalls = () => Call<DeskContract>;
 
 export interface DeskClient {
+  weekPreview(revision: string, signal?: AbortSignal): Call<WeekPreview>;
   evening(): Call<EveningReview>;
   carry(input: EveningRequest, requestId: RequestId): Call<EveningReceipt>;
   receipts(): Call<{ receipts: FollowReceipt[] }>;
@@ -259,6 +262,11 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       signal,
     ),
     rules,
+    weekPreview: async (revision, signal) => weekPreviewResult(
+      signal?.aborted || !validWeekRevision(revision) ? null : await call<unknown>(fetchImpl, PATHS.weekPreview + "?revision=" + revision, {
+        cache: "no-store", mode: "same-origin", redirect: "error", signal,
+      }), revision, signal,
+    ),
     evening: async () => eveningResult(await call<unknown>(fetchImpl, PATHS.evening, {
       cache: "no-store", mode: "same-origin", redirect: "error",
     })),

@@ -1,3 +1,4 @@
+import { previewFixture } from "./fixtures/week-preview";
 import { expect, test } from "bun:test";
 import { act } from "react";
 import { createMemoryClient } from "@desk/memory-client";
@@ -127,6 +128,38 @@ test("a slower Week selection cannot undo a newer full poll", async () => {
     await act(async () => poll.click());
     await act(async () => pending.resolve({ ok: true, data: weekDay(false) }));
     expect(dom.container.querySelector("output")?.textContent).toBe("2");
+  } finally {
+    await dom.cleanup();
+  }
+});
+
+test("cancelled or outdated reads never reopen a preview or retarget it to a newer outline", async () => {
+  const { desk, outline, preview } = previewFixture();
+  const client = createMemoryClient();
+  const dom = mountDom();
+  const show = async (revision: number) => {
+    const state = { view: desk, outline: { ...outline, revision }, studio: null, error: null };
+    await act(async () => dom.root.render(<WeekView client={client} state={state} onOpenRow={() => {}} refresh={() => {}} />));
+  };
+  const click = async (label: string) => {
+    const button = Array.from(dom.container.querySelectorAll("button")).find(item => item.textContent === label);
+    if (!button) throw new Error(label);
+    await act(async () => button.click());
+  };
+  try {
+    await show(outline.revision);
+    for (const cancel of [true, false]) {
+      const pending = Promise.withResolvers<Awaited<ReturnType<typeof client.weekPreview>>>();
+      client.seed("weekPreview", () => pending.promise);
+      await click("Preview");
+      if (cancel) await click("Cancel");
+      else await show(outline.revision + 1);
+      await act(async () => pending.resolve({ ok: true, data: preview }));
+      expect(dom.container.textContent).not.toContain("Draft outline");
+      expect(dom.container.textContent?.includes("Week changed")).toBe(!cancel);
+      expect(dom.container.querySelectorAll("[data-week-date]")).toHaveLength(7);
+    }
+    expect(client.calls.map(call => call.name)).toEqual(["weekPreview", "weekPreview"]);
   } finally {
     await dom.cleanup();
   }
