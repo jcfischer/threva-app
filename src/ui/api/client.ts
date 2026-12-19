@@ -1,3 +1,4 @@
+import type { CreationCalls } from "./conversation-actions";
 import { validWeekRevision, weekPreviewResult, type WeekPreview } from "./week-preview";
 import { eveningResult, carryResult, type EveningRequest, type EveningReceipt, type EveningReview } from "./evening";
 import { followResult, receiptsResult, type FollowRequest, type FollowReceipt, type FollowAnswer } from "./follow";
@@ -81,6 +82,8 @@ const PATHS = {
   studioAct: "/api/desk/studio/act",
   outlineAsk: "/api/desk/outline/ask",
   contract: "/api/desk/contract",
+  drafts: "/api/desk/drafts",
+  balanceAreas: "/api/desk/balance-surfaces/destinations",
   conversationAsks: "/api/conversations/asks",
   conversations: "/api/conversations",
   conversationOverview: "/api/conversations/overview",
@@ -146,7 +149,7 @@ export interface StudioCalls {
   act(act: StudioAct, requestId: RequestId): Call<{ message?: string }>;
 }
 
-export interface ConversationCalls {
+export interface ConversationCalls extends CreationCalls {
   ask(text: string, startId: RequestId, reference?: AskCardReference): Call<ConversationAskResponse>;
   read(id: string): Call<ConversationDetail>;
   entries(id: string, cursor?: string): Call<ConversationEntriesResponse>;
@@ -238,6 +241,10 @@ export interface DeskClient {
 }
 
 export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, init)): DeskClient {
+  const creation = <T,>(path: string, requestId?: RequestId, body?: object) => call<T>(fetchImpl, path, {
+    mode: "same-origin", cache: "no-store", redirect: "error",
+    ...(requestId ? { method: "POST", headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(body) } : {}),
+  });
   const read = <T,>(path: string, signal?: AbortSignal) => call<T>(fetchImpl, path, signal ? { signal } : undefined);
   const write = <T,>(path: string, body: unknown) => jsonPost<T>(fetchImpl, path, body);
   const send = <T,>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -330,6 +337,14 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       act: (act: StudioAct, requestId: RequestId) => write<{ message?: string }>(PATHS.studioAct, { ...act, requestId: hex(requestId) }),
     }),
     conversations: {
+      capabilities: () => creation(`${PATHS.conversations}/capabilities`),
+      proposals: id => creation(`${conversationPath(id)}/proposals`),
+      areas: () => creation(PATHS.balanceAreas),
+      targets: () => creation(PATHS.drafts),
+      propose: (id, entryId, fields, proposalId) => creation(`${conversationPath(id)}/proposals`, proposalId, { proposalId, entryId, type: "balance-task", fields }),
+      confirm: (id, proposalId, revision, digest, requestId) => creation(`${conversationPath(id)}/proposals/${encodeURIComponent(proposalId)}/confirm`, requestId, { revision, digest }),
+      make: (conversationId, entryId, { capabilityId, connectionId }, requestId, selectDraftId) =>
+        creation(PATHS.drafts, requestId, { conversationId, entryId, capabilityId, connectionId, selectDraftId }),
       ask: (text, startId, reference) => write(PATHS.conversationAsks, { text, startId, ...(reference ? { reference, localOnly: true } : {}) }),
       read: (id) => read(conversationPath(id)),
       entries: (id, cursor) => read(`${conversationPath(id)}/entries?${new URLSearchParams({ limit: String(ENTRY_PAGE), ...(cursor ? { cursor } : {}) })}`),

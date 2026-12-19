@@ -3,6 +3,7 @@ import type { DeskClient } from "@desk/client";
 import type { ConversationEntry, ConversationMeta } from "@desk/types";
 import { useI18n, type I18n } from "../i18n";
 import { LinkedWork } from "./linked-work";
+import { ExchangeActions } from "./actions";
 import { FollowTask, canOffer } from "./follow";
 import { Markdown } from "../markdown";
 import { isPending, saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
@@ -96,6 +97,7 @@ export function ConversationScreen({ canFollow, client, id, assistantName, onBac
   const name = assistantName ?? t("conversation.assistant");
   const shown = lines(c.entries);
   const last = shown.at(-1);
+  const question = shown.findLast(line => line.kind === "message" && line.who === "you");
   const retryable = last?.kind === "failure" && !archived ? last.id : null;
   const unsentLines = (item: Sent) => <div key={`sent:${item.inputId}`} className="conversation-sent">
     {saidCount(c.entries, item.text) <= item.before && <MessageLine who="you" text={item.text} name={you} />}
@@ -133,6 +135,8 @@ export function ConversationScreen({ canFollow, client, id, assistantName, onBac
     </div>
     {archived && <p className="faint" role="status">{t("conversation.archived")}</p>}
     {canFollow && !c.readError && conversation.id === id && canOffer(conversation) && <FollowTask key={id} client={client} id={id} />}
+    {conversation.state === "current" && c.currentHistory && !c.sent.length && c.live === null && !c.readError && !c.working && !c.organizing && !c.sending && conversation.id === id && question &&
+      <ExchangeActions key={JSON.stringify([id, question.key])} client={client} id={id} entryId={question.key} title={conversation.title} />}
     <Compose archived={archived} sending={c.sending} onSend={c.send} />
     {c.sendError && <p className="faint" role="alert">{c.sendError.message ?? t("conversation.unsent")}</p>}
   </section>;

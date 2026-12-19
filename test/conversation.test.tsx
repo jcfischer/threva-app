@@ -188,6 +188,7 @@ describe("reading a conversation", () => {
     await open();
     expect(client.calls.filter((call) => call.name === "conversations.entries")).toHaveLength(MAX_PAGES);
     expect(messages()).toHaveLength(MAX_PAGES);
+    expect(names()).not.toContain("conversations.targets");
   });
 
   test("a conversation Cortex refuses with 503 shows Cortex's text, offers Back and sends nothing", async () => {
@@ -203,6 +204,21 @@ describe("reading a conversation", () => {
 });
 
 describe("re-reading while open", () => {
+  test("refuses exchange actions after an incomplete history refresh until the new entries arrive", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([said("first", "Earlier question")]);
+    client.seed("conversations.targets", { ok: true, data: { targets: [{ capabilityId: "balance.task.create", connectionId: "south", label: "South" }] } });
+    await open();
+    expect(button("Make")).toBeDefined();
+    client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "later", status: "waiting" } }) });
+    client.seed("conversations.entries", { ok: false, status: 403, message: "Denied" });
+    await clock.fire();
+    expect(button("Make")).toBeUndefined();
+    seedEntries([said("second", "New question")]);
+    await clock.fire();
+    expect(button("Make")).toBeDefined();
+  });
+
   test("re-reads every 2 s while the assistant works and every 15 s when idle, entries only after a change", async () => {
     client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "1", status: "working" } }) });
     seedEntries([said("e1", "Is the workshop done?")]);
@@ -214,7 +230,7 @@ describe("re-reading while open", () => {
     client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "2", status: "idle" } }) });
     seedEntries([said("e1", "Is the workshop done?"), answered("e2", "Yes, it is.")]);
     await clock.fire();
-    expect(names().slice(3)).toEqual(["conversations.read", "conversations.entries"]);
+    expect(names().slice(3)).toEqual(["conversations.read", "conversations.entries", "conversations.capabilities", "conversations.proposals", "conversations.targets"]);
     expect(text()).toContain("Yes, it is.");
     expect(clock.waiting().map((job) => job.ms)).toEqual([IDLE_MS]);
   });

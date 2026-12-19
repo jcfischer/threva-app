@@ -280,7 +280,11 @@ test("UI and test API paths stay in their respective clients and HTTP contract t
   const discovery = "/api/desk/portfolio/discovery";
   const plan = ["/api/desk/portfolio/plan"];
   const outcomes = ["/api/desk/portfolio/outcomes"];
-  const portfolio = {
+  const exactPaths = {
+    "test/conversation-actions.test.tsx": [
+      "/api/conversations/c-1", "/api/conversations/capabilities", "/api/desk/drafts",
+      "/api/desk/balance-surfaces/destinations", "/api/conversations/c-1/proposals/${id}/confirm",
+    ],
     "src/ui/api/outcomes.ts": outcomes,
     "test/strategy.test.tsx": outcomes,
     "src/ui/api/planning.ts": plan,
@@ -290,8 +294,8 @@ test("UI and test API paths stay in their respective clients and HTTP contract t
     "test/portfolio.test.tsx": [...catalog, discovery],
   };
   const wall = ["src/ui/api/wall.ts", "src/ui/api/displays.ts", "src/ui/api/wall-layout.ts", "test/layout-editor.test.tsx", "src/ui/api/wall-pair.ts", "test/displays.test.tsx", "test/wall-client.test.ts"];
-  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall, ...Object.keys(portfolio)].sort());
-  for (const [file, paths] of Object.entries(portfolio)) {
+  expect(matches.sort()).toEqual(["src/ui/api/client.ts", "test/client-http.test.ts", ...wall, ...Object.keys(exactPaths)].sort());
+  for (const [file, paths] of Object.entries(exactPaths)) {
     const source = readFileSync(join(root, file), "utf8");
     const actual = source.match(/\/api\/[^"'`\s]*/g) ?? [];
     expect(new Set(actual)).toEqual(new Set(paths));
