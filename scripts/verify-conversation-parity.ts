@@ -22,12 +22,11 @@ async function checkFollowUp(screen: Locator) {
   assert(await make.isEnabled(), "Make must be enabled");
 }
 
-const strict = process.argv.includes("--require-parity");
 const dashboard = process.env.MC_UI_DIR;
 if (!dashboard) throw new Error("Set MC_UI_DIR to the built Mission Control dashboard-v2 directory.");
 const source = { owner: "graph-node" as const, id: "example/demo#7" };
 const denied = { owner: "graph-node" as const, id: "example/demo#8" };
-const exchange = detail({ title: "Plan the workshop", links: [source, denied] });
+const exchange = detail({ title: "Plan the workshop", activity: { lastAt: "2026-12-10T08:00:00Z", status: "waiting" }, links: [source, denied] });
 exchange.sources = [{ ref: source, state: "available", title: "Workshop outline", policy: "local", context: "Book room seven.", url: "https://example.invalid/project/7" }, { ref: denied, state: "unavailable", reason: "unauthorized" }];
 const history = [said("e1", "Where is the workshop?"), answered("e2", "We agreed on room seven.")];
 const path = "/api/conversations/" + CONVERSATION_ID;
@@ -45,7 +44,7 @@ const routes = new Map<string, unknown>([
   [path, exchange],
   [path + "/entries", { entries: history }],
   [path + "/proposals", { proposals: [], grants: [] }],
-  ["/api/conversations/capabilities", { types: [{ type: "balance-task", label: "Balance task", fields: [] }] }],
+  ["/api/conversations/capabilities", { types: [{ type: "balance-task", label: "Balance task", status: "ready", egress: "local", fields: [] }] }],
   ["/api/desk/drafts", { targets }],
 ]);
 const origin = "http://127.0.0.1:20961";
@@ -105,7 +104,7 @@ try {
     const target = screen.getByLabel("What to make");
     const link = screen.locator('a[href="https://example.invalid/project/7"]');
     await link.waitFor();
-    if (mc) await Promise.all([task.waitFor(), target.waitFor()]);
+    await Promise.all([task.waitFor(), target.waitFor()]);
     const attach = screen.getByRole("button", { name: /^(link|attach|add) (a |another )?(source|record)/i });
     assert.equal(await attach.count(), 0);
     const result = {
@@ -123,11 +122,15 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       assert.equal(await screen.getByText(denied.id, { exact: false }).count(), 0);
     }
-    assert.deepEqual(result, mc || strict ? full : { ...full, task: false, destination: false });
+    assert.deepEqual(result, full);
     await screen.getByRole("button", { name: mc ? "Leave" : "Back", exact: true }).click();
     await page.getByText("Archived", { exact: true }).first().click();
     await open(archived.conversation.title, archivedPath);
     assert(await composer.isDisabled());
+    if (!mc) {
+      assert.equal(await task.count(), 0);
+      assert.equal(await target.count(), 0);
+    }
     assert(await screen.getByRole("button", { name: "Send", exact: true }).isDisabled());
     assert(await screen.getByRole("button", { name: "Restore", exact: true }).isEnabled());
     console.log(client, width, "resumed, archived send disabled", result);
