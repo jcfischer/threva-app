@@ -1111,7 +1111,7 @@ export const en = {
   "focus.personalReason": "Routine during personal time",
   "focus.preview": "Preview focus",
   "focus.confirm": "Confirm focus",
-  "focus.clarify": "Which focus and end time today? Try “Focus on work until 18:30” or “Focus on personal time until 21:00”. Use the Desk time zone.",
+  "focus.clarify": "Which focus and end time today, within 24 hours? Try “Focus on work until 18:30” or “Focus on personal time until 21:00”. Use the Desk time zone.",
   "focus.stale": "This preview has expired or changed. Preview again.",
   "focus.denied": "You do not have permission to change focus.",
   "focus.failed": "Could not verify the result. Check Day or retry.",

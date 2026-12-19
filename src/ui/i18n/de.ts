@@ -1113,7 +1113,7 @@ export const de: Messages = {
   "focus.personalReason": "Routine während der privaten Zeit",
   "focus.preview": "Fokus prüfen",
   "focus.confirm": "Fokus bestätigen",
-  "focus.clarify": "Welcher Fokus und bis wann heute? Zum Beispiel „Fokus auf Arbeit bis 18:30“ oder „Fokus auf Privat bis 21:00“. Verwende die Desk-Zeitzone.",
+  "focus.clarify": "Welcher Fokus und bis wann heute (maximal 24 Stunden)? Zum Beispiel „Fokus auf Arbeit bis 18:30“ oder „Fokus auf Privat bis 21:00“. Verwende die Desk-Zeitzone.",
   "focus.stale": "Die Vorschau ist abgelaufen oder hat sich geändert. Prüfe sie erneut.",
   "focus.denied": "Du darfst den Fokus nicht ändern.",
   "focus.failed": "Ergebnis unklar. Prüfe den Tag oder versuche es erneut.",

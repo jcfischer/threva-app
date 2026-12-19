@@ -18,3 +18,10 @@ test("focus requires one future local time and an explicit phase", () => {
     expect(focusRequest("Focus on work until 02:30", Date.parse(time), zone)).toBeUndefined();
   }
 });
+
+test("the repeated-hour day still respects the service limit of 24 elapsed hours", () => {
+  const now = Date.parse("2026-10-24T22:30:00Z");
+  const zone = "Europe/Zurich";
+  expect(focusRequest("Focus on work until 23:30", now, zone)?.until).toBe(now + 86400000);
+  expect(focusRequest("Focus on work until 23:45", now, zone)).toBeUndefined();
+});

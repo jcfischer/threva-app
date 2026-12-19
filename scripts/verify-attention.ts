@@ -19,6 +19,7 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     const calls: { body: AttentionRequest; id: string }[] = [];
     let confirm = 409;
+    let version = "";
     await page.routeWebSocket("**/*", socket => socket.close());
     await page.context().route("**/*", route => {
       const request = route.request();
@@ -31,11 +32,13 @@ try {
           held: [{ key: "prompt-0", reason: body.phase }], commitments: ["Appointment"],
           shares: [{ title: "Family", weight: 40 }], gaps: ["Calendar B"],
         };
-        if (body.version) {
+        if (body.version === undefined) version = crypto.randomUUID();
+        else {
+          assert.equal(body.version, version);
           if (confirm !== 200) return route.fulfill({ status: confirm, json: {} });
           desk.attention = frame;
         }
-        return route.fulfill({ json: { frame, version: "sample", confirmed: !!body.version } });
+        return route.fulfill({ json: { frame, version, confirmed: !!body.version } });
       }
       if (url.origin !== origin || request.method() !== "GET") {
         errors.push(request.method() + url.pathname);
@@ -79,6 +82,7 @@ try {
     await input.press("Enter");
     await apply.click();
     await bar.getByText(/permission/).waitFor();
+    const retryStart = calls.length;
     confirm = 503;
     await input.press("Enter");
     await apply.click();
@@ -88,9 +92,10 @@ try {
     const active = page.getByText("Work until 18:30 (Europe/Zurich)");
     await bar.locator(".card").waitFor({ state: "detached" });
     await active.waitFor();
-    assert.equal(calls.length, 8);
-    assert.equal(new Set(calls.map(call => call.id)).size, 7);
-    assert.deepEqual(calls[6], calls[7]);
+    const attempts = calls.slice(retryStart);
+    assert.equal(attempts.length, 3);
+    assert.notEqual(attempts[0].id, attempts[1].id);
+    assert.deepEqual(attempts[1], attempts[2]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.clock.fastForward("10:31:00");
     await active.waitFor({ state: "detached" });

@@ -12,13 +12,15 @@ export function focusRequest(text: string, now: number, timeZone?: string): Atte
   const end = match[2].padStart(2, "0") + ":" + match[3];
   if (end <= clock.format(now)) return;
   const today = dateInZone(now, timeZone);
-  const first = Math.floor(now / 60000) * 60000;
-  let until: number | undefined;
-  for (let at = first + 60000; at <= first + 86400000; at += 60000) {
-    if (clock.format(at) !== end || dateInZone(at, timeZone) !== today) continue;
-    if (until !== undefined) return;
-    until = at;
+  const target = Date.parse(today + "T" + end + ":00Z");
+  const day = 86400000;
+  const candidates = new Set<number>();
+  for (const sample of [target - day, target, target + day]) {
+    const wall = Date.parse(dateInZone(sample, timeZone) + "T" + clock.format(sample) + ":00Z");
+    const at = target + sample - wall;
+    if (clock.format(at) === end && dateInZone(at, timeZone) === today) candidates.add(at);
   }
-  if (!until) return;
+  const [until] = candidates;
+  if (candidates.size !== 1 || until <= now || until - now > day) return;
   return { phase: /^(work|arbeit)$/i.test(match[1]) ? "work" : "personal", until };
 }
