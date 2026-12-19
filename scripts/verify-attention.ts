@@ -92,6 +92,8 @@ try {
     const active = page.getByText("Work until 18:30 (Europe/Zurich)");
     await bar.locator(".card").waitFor({ state: "detached" });
     await active.waitFor();
+    const independent = calls.slice(0, -1);
+    assert.equal(new Set(independent.map(call => call.id)).size, independent.length);
     const attempts = calls.slice(retryStart);
     assert.equal(attempts.length, 3);
     assert.notEqual(attempts[0].id, attempts[1].id);
