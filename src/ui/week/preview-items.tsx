@@ -72,6 +72,8 @@ export function PreviewItems({ data, leaves }: { data: WeekPreview; leaves: Map<
     </div>
     <strong>{t("week.suggested")}</strong>
     {data.suggestions.length ? <ul>{data.suggestions.map(item)}</ul> : <p>{t("week.none")}</p>}
-    {data.held.length > 0 && <><strong>{t("week.held")}</strong><ul>{data.held.map(item)}</ul></>}
+    {data.held.length > 0 && <><strong>{t("week.held")}</strong>
+      {data.held.some(entry => entry.reason === "duration") && <p>{t("week.estimateHint")}</p>}
+      <ul>{data.held.map(item)}</ul></>}
   </>;
 }

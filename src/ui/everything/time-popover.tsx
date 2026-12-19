@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { OutlineRow } from "@desk/types";
 import { useI18n } from "../i18n";
 import { sourceName } from "../source-mark";
-import { draftOf, isChanged, NEW_REPEAT, type RepeatDraft, type RepeatMode, type RepeatUnit, type TimeDraft } from "./time-edit";
+import { draftOf, isChanged, validEstimate, NEW_REPEAT, type RepeatDraft, type RepeatMode, type RepeatUnit, type TimeDraft } from "./time-edit";
 
 export type SaveTime = (draft: TimeDraft) => Promise<string | null>;
 
@@ -51,7 +51,7 @@ function SourceDue({ row }: { row: OutlineRow }) {
   </div>;
 }
 
-const valid = (draft: TimeDraft) => !draft.repeat || (Number.isInteger(draft.repeat.interval) && draft.repeat.interval >= 1);
+const valid = (draft: TimeDraft) => validEstimate(draft.estimate) && (!draft.repeat || (Number.isInteger(draft.repeat.interval) && draft.repeat.interval >= 1));
 
 export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; onSave: SaveTime; onDone?: () => void; onCancel?: () => void }) {
   const { t } = useI18n();
@@ -60,6 +60,7 @@ export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; o
   const setDraft = (next: TimeDraft) => {
     const base = draftOf(row);
     const kept: Partial<TimeDraft> = {};
+    if (next.estimate !== base.estimate) kept.estimate = next.estimate;
     if (next.start !== base.start) kept.start = next.start;
     if (next.away !== base.away) kept.away = next.away;
     if (isChanged(row, { ...base, repeat: next.repeat })) kept.repeat = next.repeat;
@@ -82,6 +83,13 @@ export function TimeForm({ row, onSave, onDone, onCancel }: { row: OutlineRow; o
   return <form className="time-form" onSubmit={event => { event.preventDefault(); if (changed && valid(draft) && !busy) void save(); }}>
     <SourceDue row={row} />
     <TimeFields draft={draft} disabled={busy} onDraft={next => { setDraft(next); setError(null); }} />
+    {!row.external && !row.children.length && <div className="time-fields">
+      <label>{t("time.estimate")}<input inputMode="numeric" value={draft.estimate} disabled={busy} aria-invalid={!validEstimate(draft.estimate)} onInput={event => {
+        setDraft({ ...draft, estimate: event.currentTarget.value });
+        setError(null);
+      }} /></label>
+      {!validEstimate(draft.estimate) && <p className="time-error" role="alert">{t("time.invalidEstimate")}</p>}
+    </div>}
     {error && <p className="faint time-error" role="alert">{error}</p>}
     <div className="row">
       <button type="submit" className="btn pri" disabled={busy || !changed || !valid(draft)}>{t("time.save")}</button>
