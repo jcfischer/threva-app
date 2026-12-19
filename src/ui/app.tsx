@@ -1,3 +1,4 @@
+import { Evening } from "./day/evening";
 import { ActiveFocus } from "./bar/attention";
 import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
@@ -205,8 +206,10 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
+            <Evening client={api} desk={state.view} enabled={!hidden && !!state.view && !state.error && startup.state === "ready" && supportsMinor(startup.version ?? "", 27)}>
             {canFollow && !hidden && state.view && <DayReceipts client={api} snapshot={state.view.generatedAt} zone={state.view.timeZone} onOpen={setConversation} />}
             <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={attach} onOpenDevelopment={() => { setView("development"); }} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
+            </Evening>
           </Activity>
         )}
         {view === "portfolio" && !hidden && (startup.state === "ready" ? <Portfolio workspace /> :

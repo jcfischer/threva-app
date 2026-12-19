@@ -1,3 +1,4 @@
+import { CarryLabel } from "./evening";
 import type { DeskView, StudioList, StudioOutcome, TodayTask } from "@desk/types";
 import { calendarReport, CalendarStatus, dateInZone, Occurrence, visibleEvents } from "../calendar";
 import { PlanLabel } from "../day/day-off";
@@ -30,7 +31,7 @@ function TaskChip({ task, queue, onPull }: { task: TodayTask; queue: readonly En
   const Chip = pull ? "button" : "div";
   return (
     <Chip className="chip" type={pull ? "button" : undefined} onClick={pull}>
-      <span>{task.task.title}</span><PlanLabel id={task.task.id} />
+      <span>{task.task.title}</span><PlanLabel id={task.task.id} /><CarryLabel id={task.task.id} />
       <span className="faint">{task.areaTitle}</span>
     </Chip>
   );
