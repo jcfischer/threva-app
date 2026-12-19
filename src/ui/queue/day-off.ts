@@ -28,16 +28,22 @@ export function dayOrder(view: DeskView, pin: string | null): DayOrder | undefin
   const rows = (refs: Reference[]) => refs.flatMap((ref): DayRow[] => {
     const k = ref.kind === "task" ? `d:${ref.id}` : `i:${ref.key}`;
     const item = ref.kind === "item" ? items.get(ref.key) : undefined;
+    if (item?.lane === "development") return [];
     if (ref.reason === "unclassified" && item?.kind === "mail" && grouped.has(item.key) && !item.interrupt?.reason) return [];
     const title = ref.kind === "task" ? ref.title : item?.title;
     if (title === undefined || seen.has(k)) return [];
     seen.add(k);
-    return [{ k, title, reason: pin === k ? "pinned" : ref.reason, inspect: ref.kind === "task" && !ref.inPlan, proposed: proposed && ref.kind === "task" && ref.inPlan }];
+    const urgent = item?.urgency === "now" || (item?.interrupt?.reason && item.interrupt.delivery !== "held");
+    const reason = urgent && ref.reason === "stale" ? "urgent" : ref.reason;
+    return [{ k, title, reason: pin === k ? "pinned" : reason, inspect: ref.kind === "task" && !ref.inPlan, proposed: proposed && ref.kind === "task" && ref.inPlan }];
   });
   const primary = rows(order.primary);
-  const setAside = rows(order.setAside);
-  const pinned = primary.find(row => row.k === pin) ?? setAside.find(row => row.k === pin);
-  if (pinned) return { date: order.date, primary: [pinned, ...primary.filter(row => row !== pinned)], setAside: setAside.filter(row => row !== pinned) };
+  const deferred = rows(order.setAside);
+  const canWait = (row: DayRow) => row.reason === "routine" || row.reason === "stale";
+  primary.push(...deferred.filter(row => !canWait(row)));
+  const setAside = deferred.filter(canWait);
+  const pinned = primary.find(row => row.k === pin);
+  if (pinned) return { date: order.date, primary: [pinned, ...primary.filter(row => row !== pinned)], setAside };
   return { date: order.date, primary, setAside };
 }
 

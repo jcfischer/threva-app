@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useI18n, type TextKey } from "../i18n";
 import type { DayOrder, DayRow } from "../queue/day-off";
 import type { Entry } from "../queue/order";
@@ -12,6 +12,19 @@ const reasons: Record<DayRow["reason"], TextKey> = {
   routine: "dayOff.routine",
   stale: "dayOff.stale",
 };
+
+export const DayOrderContext = createContext<DayOrder | undefined>(undefined);
+
+export function PlanLabel({ id }: { id: string }) {
+  const { t } = useI18n();
+  const order = useContext(DayOrderContext);
+  if (!order) return null;
+  const key = `d:${id}`;
+  const aside = order.setAside.some(row => row.k === key && !row.inspect);
+  const row = order.primary.find(row => row.k === key && !row.inspect);
+  if (!aside && row && row.reason !== "unclassified") return null;
+  return <small className="faint"> · {t(aside ? "dayOff.aside" : "dayOff.unknown")}</small>;
+}
 
 export function DayOff({ order, showAll, toggle, queue, onPull }: {
   order: DayOrder;
@@ -32,7 +45,7 @@ export function DayOff({ order, showAll, toggle, queue, onPull }: {
     </li>,
   )}</ol>;
   const count = order.setAside.length;
-  if (!count && !order.primary.length) return null;
+
   return <section className="day-off" aria-label={t("dayOff.title")}>
     <div className="day-off-top">
       <h2>{t("dayOff.title")}</h2>
@@ -40,6 +53,7 @@ export function DayOff({ order, showAll, toggle, queue, onPull }: {
         {t(showAll ? "dayOff.focus" : "dayOff.all")}
       </button>}
     </div>
+    <details><summary>{t("dayOff.preview")}</summary>{t("dayOff.active", { date: order.date })}</details>
     {order.primary.length > 0 && list(order.primary)}
     {count > 0 && <>
       <div className="day-off-foot">

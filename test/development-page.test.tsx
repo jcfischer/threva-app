@@ -7,6 +7,7 @@ import { Footer } from "../src/ui/day/footer";
 import { createI18n, I18nProvider, type Locale } from "../src/ui/i18n";
 import { developmentItems } from "../src/ui/queue/order";
 import { item, view } from "./fixtures/desk";
+import { blockers } from "./fixtures/blocked";
 import { waitingDesk } from "./fixtures/waiting";
 
 function page(desk: DeskView, locale: Locale = "en", stale = false) {
@@ -119,4 +120,17 @@ test("when Cortex counts waiting stops but none is listed, the footer still show
   expect(footer(desk, "de")).toContain("Die Zahlen stimmen nicht überein");
   desk.agents = { working: [], waiting: 0, line: "0 agents working" };
   expect(footer(desk)).not.toContain("Development");
+});
+
+test("multiple blockers from one source keep their individual cards apart from decisions", () => {
+  const desk = waitingDesk();
+  desk.items.push(blockers.decision, item({ key: "second", kind: "agent-blocked", title: "Restore workspace", source: "ranger", urgency: "now" }));
+  const groups = developmentGroups(developmentItems(desk));
+  expect(groups[0]?.items.map(card => card.title)).toEqual(["The export is blocked by a setup problem.", "Restore workspace"]);
+  expect(groups.find(group => group.id === "waiting")?.items).toContain(blockers.decision);
+  expect(groups.flatMap(group => group.items)).toHaveLength(desk.items.length);
+  const html = page(desk);
+  expect(html).toContain("Blockers from ranger");
+  expect(html).toContain("Restore workspace");
+  expect(html).toContain("Pick a color");
 });

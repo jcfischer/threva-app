@@ -17,7 +17,7 @@ const GROUPS: readonly Group[] = [
   { id: "grilling", title: "development.group.grilling", kinds: ["grilling"] },
 ];
 
-export interface DevelopmentGroup { id: string; title: TextKey; items: DeskItem[] }
+export interface DevelopmentGroup { id: string; title: TextKey; source?: string; items: DeskItem[] }
 
 export function developmentCountsDiffer(view: DeskView, items: readonly DeskItem[]): boolean {
   const waiting = view.agents?.waiting;
@@ -25,7 +25,19 @@ export function developmentCountsDiffer(view: DeskView, items: readonly DeskItem
 }
 
 export function developmentGroups(items: readonly DeskItem[]): DevelopmentGroup[] {
-  const named = GROUPS.map((group): DevelopmentGroup => ({ id: group.id, title: group.title, items: items.filter(item => group.kinds.includes(item.kind)) }));
+  const bySource = new Map<string, DeskItem[]>();
+  for (const item of items) {
+    if (item.kind !== "agent-blocked" || item.question || item.explanation) continue;
+    const reports = bySource.get(item.source) ?? [];
+    reports.push(item);
+    bySource.set(item.source, reports);
+  }
+  const repeated: DevelopmentGroup[] = [];
+  for (const [source, reports] of bySource) {
+    if (reports.length > 1) repeated.push({ id: `blocked:${source}`, title: "development.group.blockers", source, items: reports });
+  }
+  const grouped = new Set(repeated.flatMap(group => group.items));
+  const named = [...repeated, ...GROUPS.map((group): DevelopmentGroup => ({ id: group.id, title: group.title, items: items.filter(item => !grouped.has(item) && group.kinds.includes(item.kind)) }))];
   const listed = new Set(named.flatMap(group => group.items));
   const rest = items.filter(item => !listed.has(item));
   const groups = rest.length ? [...named, { id: "other", title: OTHER, items: rest }] : named;
@@ -52,8 +64,8 @@ export function DevelopmentPage({ view, client, refresh, stale }: { view: DeskVi
         {partial && <p role="status">{t("development.partial")}</p>}
         {items.length === 0 && <p>{t("development.empty")}</p>}
         {!stale && developmentGroups(items).map(group => (
-          <section key={group.id} aria-label={t(group.title)}>
-            <h3>{t(group.title)} <small className="faint">{group.items.length}</small></h3>
+          <section key={group.id} aria-label={t(group.title, { source: group.source ?? "" })}>
+            <h3>{t(group.title, { source: group.source ?? "" })} <small className="faint">{group.items.length}</small></h3>
             <ul className="plain development-list">
               {group.items.map(item => <li key={item.key}><Row item={item} failed={failed.has(item.source)} /></li>)}
             </ul>

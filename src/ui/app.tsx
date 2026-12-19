@@ -2,6 +2,8 @@ import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
 import { Bar } from "./bar/bar";
 import { Footer } from "./day/footer";
+import { DayOrderContext } from "./day/day-off";
+import { dayOrder } from "./queue/day-off";
 import { TimelineView } from "./day/timeline-view";
 import { clockAt } from "./day/timeline";
 import { AccountMenu } from "./about/about";
@@ -219,7 +221,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   const queue = given ?? (state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : []);
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
-    <>
+    <DayOrderContext.Provider value={state.view ? dayOrder(state.view, session.pin) : undefined}>
       <div className="daygrid one">
         <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} onBriefingOpen={onBriefingOpen} focusRequested={focusRequested} onFocused={onFocused} />
         {state.view && <aside className="rail">
@@ -227,6 +229,6 @@ export function DayView({ client, state, session, setSession, now, queue: given,
           <Footer stale={state.error !== null} view={state.view} client={client} refresh={state.refresh} queue={queue} onPull={onPull} onOpenDevelopment={onOpenDevelopment} />
         </aside>}
       </div>
-    </>
+    </DayOrderContext.Provider>
   );
 }
