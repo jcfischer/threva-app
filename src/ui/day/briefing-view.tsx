@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import type { DayOrder } from "../queue/day-off";
 import type { Entry } from "../queue/order";
 import { briefing } from "./briefing";
+import { PreparedBriefing } from "./prepared";
 
 function deadline(value: string | undefined, locale: string, timeZone?: string) {
   if (!value || !/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.test(value)) return;
@@ -54,6 +55,7 @@ export function BriefingView({ view, queue, now, order, onPull }: {
       </p>}
       {deferred && <p>{t("brief.deferred")} <b>{deferred.title}</b> · {deferred.until}</p>}
       {quiet && <p>{t("brief.quiet")}</p>}
+      <PreparedBriefing view={view} />
       {calendarUnknown && <p className="day-brief-gap" role="status">
         {stale.length > 0 && t("brief.stale", { sources: list.format(stale) })}{" "}
         {missing.length > 0 && t("brief.calendarSources", { sources: list.format(missing) })}{" "}
