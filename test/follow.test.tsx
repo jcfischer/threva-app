@@ -5,7 +5,7 @@ import { mountDom } from "./fixtures/dom";
 import { expect, test } from "bun:test";
 import { newRequestId } from "@desk/client";
 import { followResult, validReceipt } from "@desk/follow";
-import { canOffer, FollowTask } from "../src/ui/conversation/follow";
+import { canOffer, DayReceipts, FollowTask } from "../src/ui/conversation/follow";
 import { meta } from "./fixtures/conversation";
 
 const conversationId = crypto.randomUUID();
@@ -47,7 +47,10 @@ test("a lost confirmation checks Day and retries only on request with the same U
       version: input.version, title: "Proof", timeZone: "UTC", checkAt: edit.checkAt,
       authority: "my-day", destination: "inbox", existing: false,
     } } };
-    if (lost) return { ok: false, message: null, status: 0 };
+    if (lost) {
+      client.seed("receipts", { ok: true, data: { receipts: [{ requestId: id, conversationId, checkAt: edit.checkAt, status: "pending", due: false }] } });
+      return { ok: false, message: null, status: 0 };
+    }
     return { ok: true, data: { receipt: { ...receipt, requestId: id, checkAt: edit.checkAt, status: "created" } } };
   });
   try {
@@ -68,4 +71,28 @@ test("a lost confirmation checks Day and retries only on request with the same U
   } finally {
     await dom.cleanup();
   }
+});
+
+test("a stale Day still refreshes on return and opens each due receipt separately", async () => {
+  const dom = mountDom();
+  const client = createMemoryClient();
+  const opened: string[] = [];
+  let due = false;
+  const rows = [conversationId, crypto.randomUUID()].map(id => ({
+    conversationId: id, requestId: newRequestId(), checkAt: Date.now() + 10000, status: "pending" as const,
+  }));
+  client.seed("receipts", () => ({ ok: true, data: { receipts: rows.map(row => ({ ...row, due })) } }));
+  try {
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("en")}><DayReceipts client={client} snapshot={1} onOpen={id => opened.push(id)} /></I18nProvider>);
+    });
+    expect(dom.container.querySelector("details")).not.toBeNull();
+    due = true;
+    await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
+    expect(dom.container.querySelector("details")).toBeNull();
+    const buttons = [...dom.container.querySelectorAll("button")];
+    expect(new Set(buttons.map(button => button.textContent)).size).toBe(2);
+    buttons.forEach(button => button.click());
+    expect(opened).toEqual(rows.map(row => row.conversationId));
+  } finally { await dom.cleanup(); }
 });

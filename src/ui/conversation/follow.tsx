@@ -27,16 +27,36 @@ export function DayReceipts({ client, snapshot, zone, onOpen }: {
   const { t } = useI18n();
   const [rows, setRows] = useState<FollowReceipt[] | null>([]);
   useEffect(() => {
-    let live = true;
-    void client.receipts().then(result => {
-      if (live) setRows(result.ok ? result.data.receipts : result.status === 403 ? [] : null);
-    });
-    return () => { live = false; };
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = async () => {
+      clearTimeout(timer);
+      const current = ++generation;
+      const result = await client.receipts();
+      if (current !== generation) return;
+      const next = result.ok ? result.data.receipts : result.status === 403 ? [] : null;
+      setRows(next);
+      let delay = next ? Infinity : 30000;
+      for (const row of next ?? []) {
+        if (!row.due && (row.status === "pending" || row.status === "unknown")) {
+          delay = Math.min(delay, Math.max(1000, row.checkAt - Date.now()));
+        }
+      }
+      if (Number.isFinite(delay)) timer = setTimeout(() => { void refresh(); }, delay);
+    };
+    const visible = () => { if (document.visibilityState !== "hidden") void refresh(); };
+    document.addEventListener("visibilitychange", visible);
+    void refresh();
+    return () => {
+      generation++;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [client, snapshot]);
   if (!rows) return <p role="status">{t("follow.failed")}</p>;
   const group = (due: boolean) => rows.filter(row => row.due === due).map(row =>
     <p key={row.requestId}><Receipt row={row} zone={zone} />{" "}
-      <button type="button" className="btn" onClick={() => { onOpen(row.conversationId); }}>{t("follow.open")}</button>
+      <button type="button" className="btn" onClick={() => { onOpen(row.conversationId); }}>{t("follow.open")} · {row.requestId.slice(0, 8)}</button>
     </p>);
   return rows.length ? <section aria-label={t("follow.receipts")}>
     {group(true)}
@@ -69,7 +89,7 @@ export function FollowTask({ client, id }: { client: DeskClient; id: string }) {
     } else if (proposal) {
       const current = await client.receipts();
       const recovered = current.ok && current.data.receipts.find(row => row.requestId === proposal.requestId && row.conversationId === id && row.checkAt === checkAt);
-      if (recovered) setReceipt(recovered);
+      if (recovered && recovered.status !== "pending") setReceipt(recovered);
       else setError("follow.uncertain");
     } else setError("follow.failed");
     setBusy(false);
