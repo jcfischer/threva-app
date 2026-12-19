@@ -14,6 +14,7 @@ export type BarSend = (event: BarEvent) => void;
 
 const REFUSAL_TEXT = {
   "evidence-revoked": "bar.refusal.evidenceRevoked",
+  "evidence-unverified": "bar.refusal.evidenceUnverified",
   "evidence-missing": "bar.refusal.evidenceMissing",
   "local-unavailable": "bar.refusal.localUnavailable",
 } as const satisfies Record<AskRefusalReason, TextKey>;
@@ -26,6 +27,16 @@ export function refusalReason(body: unknown): AskRefusalReason | undefined {
 export interface BarReference {
   source: DeskCardSource;
   evidence: readonly DeadlineEvidenceLink[];
+  blocked?: "evidence-missing" | "evidence-unverified";
+}
+
+function blockedReason(reference: BarReference): AskRefusalReason | undefined {
+  if (reference.blocked) return reference.blocked;
+  const unavailable = reference.evidence.find(link => link.availability !== "available");
+  if (!unavailable) return;
+  if (unavailable.availability === "revoked") return "evidence-revoked";
+  if (unavailable.availability === "missing") return "evidence-missing";
+  return "evidence-unverified";
 }
 
 function EvidenceLinks({ evidence }: { evidence: readonly DeadlineEvidenceLink[] }) {
@@ -34,7 +45,7 @@ function EvidenceLinks({ evidence }: { evidence: readonly DeadlineEvidenceLink[]
   return (
     <ul className="plain bar-evidence" aria-label={t("bar.reference.evidence")}>
       {evidence.map((link) => {
-        const href = safeHref(link.url);
+        const href = link.availability === "available" && safeHref(link.url);
         return (
           <li key={link.id}>
             {href ? <a href={href} target="_blank" rel="noopener noreferrer">{link.title}</a> : <span>{link.title}</span>}
@@ -70,6 +81,8 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
   const { t } = useI18n();
   const text = "text" in state ? state.text : "";
   const busy = state.phase === "asking" || state.phase === "creating" || state.phase === "talking" || state.phase === "searching";
+  const blocked = reference && blockedReason(reference);
+  const refusedEvidence = state.phase === "error" && state.reason?.startsWith("evidence-");
   const asked = state.phase === "conversation" ? state.reference : undefined;
   const rows = state.phase === "idle" ? suggest(text, entries) : [];
   const marked = state.phase === "idle" ? Math.min(state.active, Math.max(rows.length - 1, 0)) : 0;
@@ -102,8 +115,11 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
           <button type="button" className="btn quiet" onClick={onRemoveReference}>
             {t("bar.reference.remove", { title: reference.source.title })}
           </button>
-          <span className="faint">{t("bar.reference.consent")}</span>
-          <EvidenceLinks evidence={reference.evidence} />
+          {!refusedEvidence && blocked && <span className="faint">{t(REFUSAL_TEXT[blocked])}</span>}
+          {!refusedEvidence && !blocked && <>
+            <span className="faint">{t("bar.reference.consent")}</span>
+            <EvidenceLinks evidence={reference.evidence} />
+          </>}
         </div>
       )}
       {rows.length > 0 && (
@@ -248,6 +264,11 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend, r
   const typed = text.trim();
   if (!typed) return false;
   send({ type: "ask" });
+  const blocked = reference && blockedReason(reference);
+  if (blocked) {
+    send({ type: "failed", message: null, reason: blocked });
+    return false;
+  }
   const attached: AskCardReference | undefined = reference ? { card: reference.source, evidence: reference.evidence.map((link) => link.id) } : undefined;
   const started = await client.conversations.ask(typed, newRequestId(), attached);
   if (started.ok) {
@@ -288,6 +309,7 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
   const onSubmit = async (row?: Suggestion) => {
     if (!canSubmit(state)) return;
     const next = actFor(row);
+    if (state.phase === "error" && state.reason && !row) return ask();
     if (state.phase === "search-error" && !row) return onSearch();
     if (next.kind === "search") return onSearch();
     if (next.kind === "ask") return ask();

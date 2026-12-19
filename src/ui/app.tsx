@@ -1,6 +1,6 @@
 import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
-import { Bar } from "./bar/bar";
+import { Bar, type BarReference } from "./bar/bar";
 import { Footer } from "./day/footer";
 import { PlanContext, planStatuses } from "./day/day-off";
 import { dayOrder } from "./queue/day-off";
@@ -17,7 +17,7 @@ import { QueueView } from "./queue/queue-view";
 import { buildQueue, EMPTY_SESSION, isDevelopmentItem, pin, type Entry, type Session } from "./queue/order";
 import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
-import { supportsOutcomeTrend } from "@desk/desk-version";
+import { supportsEvidenceChecks, supportsOutcomeTrend } from "@desk/desk-version";
 import type { Startup } from "@desk/startup";
 import { WeekView } from "./week/view";
 import { DevelopmentPage } from "./development/page";
@@ -113,6 +113,30 @@ function DayApp({ client, notifier: givenNotifier, view }: AppProps & { view?: s
   return <Workspace initial={view === "strategy" || view === "development" ? view : "day"} api={api} startup={startup} givenNotifier={givenNotifier} />;
 }
 
+function briefingReference(queue: Entry[], key: string): BarReference | null {
+  const entry = queue.find(candidate => candidate.k === key);
+  const card = entry && "item" in entry ? entry.item : undefined;
+  return card?.conversationSource ? { source: card.conversationSource, evidence: card.deadlineEvidence ?? [] } : null;
+}
+
+interface Attachment {
+  key: string;
+  source: BarReference["source"];
+  ids: Set<string>;
+}
+
+function currentReference(queue: Entry[], attached: Attachment | null, verifiedApi: boolean): BarReference | null {
+  if (!attached) return null;
+  const current = briefingReference(queue, attached.key);
+  const { source, ids } = attached;
+  if (current?.source.key !== source.key) return { source, evidence: [], blocked: "evidence-missing" };
+  const selected = new Set(current.evidence.map(link => link.id));
+  if (!verifiedApi || selected.size !== current.evidence.length || ids.size !== selected.size || current.evidence.some(link => !ids.has(link.id))) {
+    return { source, evidence: [], blocked: "evidence-unverified" };
+  }
+  return current;
+}
+
 function Workspace({ api, startup, givenNotifier, initial }: { initial: View; api: DeskClient; startup: Startup; givenNotifier?: Notifier }) {
   const { t } = useI18n();
   const notifier = useMemo(() => givenNotifier ?? browserNotifier(), [givenNotifier]);
@@ -125,7 +149,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const [openedEverything, setOpenedEverything] = useState(false);
   const [desk, setDesk] = useState<{ slug: string; from: Place } | null>(null);
   const [conversation, setConversation] = useState<string | null>(null);
-  const [attached, setAttached] = useState<string | null>(null);
+  const [attached, setAttached] = useState<Attachment | null>(null);
   const [focusDay, setFocusDay] = useState(false);
   const [settings, setSettings] = useState(false);
   const watchInterruptions = useMemo(() => interruptionWatcher(notifier, key => {
@@ -143,9 +167,11 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const hidden = desk !== null || conversation !== null || settings;
   const trendAvailable = startup.state === "ready" && supportsOutcomeTrend(startup.version ?? "");
   const dayOpening = useDayOpening(api.trend, trendAvailable && view === "day", !hidden && state.view !== null);
-  const entry = attached === null ? undefined : queue.find(candidate => candidate.k === attached);
-  const card = entry && "item" in entry ? entry.item : undefined;
-  const reference = card?.conversationSource ? { source: card.conversationSource, evidence: card.deadlineEvidence ?? [] } : null;
+  const reference = currentReference(queue, attached, startup.state === "ready" && supportsEvidenceChecks(startup.version ?? ""));
+  const attach = (key: string) => {
+    const selected = briefingReference(queue, key);
+    setAttached(selected && { key, source: selected.source, ids: new Set(selected.evidence.map(link => link.id)) });
+  };
   const pull = (k: string) => { setSession((current) => (current.pin === k ? current : pin(current, k))); };
   return (
     <main className={`wrap${desk ? " wide" : ""}`}>
@@ -176,7 +202,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
-            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={setAttached} onOpenDevelopment={() => { setView("development"); }} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
+            <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={attach} onOpenDevelopment={() => { setView("development"); }} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
           </Activity>
         )}
         {view === "portfolio" && !hidden && (startup.state === "ready" ? <Portfolio workspace /> :

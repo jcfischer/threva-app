@@ -292,6 +292,22 @@ describe("asking about a Desk card", () => {
     });
   }
 
+  for (const availability of ["missing", "revoked", "unverified"] as const) {
+    test(`a mixed reference with ${availability} evidence never submits or exposes a link`, async () => {
+      const wired = wire(() => started);
+      const mixed = [...evidence, { ...evidence[0], id: "e2", availability }];
+      await act(async () => {
+        dom.root.render(<I18nProvider value={createI18n("en")}><Bar client={wired.client} onChange={() => {}} reference={{ source, evidence: mixed }} /></I18nProvider>);
+      });
+      await type("Why before noon?");
+      await enter();
+      await enter();
+      expect(wired.sent).toEqual([]);
+      expect(dom.container.querySelector(".bar-reference a")).toBeNull();
+      expect(dom.container.querySelector('[role="alert"]')?.textContent).toContain("Nothing was sent.");
+    });
+  }
+
   test("shows one removable reference, and sending carries it as a local-only question", async () => {
     const wired = wire(() => started);
     let asked = 0;
@@ -334,7 +350,7 @@ describe("asking about a Desk card", () => {
   });
 
   test("each typed refusal reason has English and German text, and an unknown or missing reason falls back to Cortex's text", async () => {
-    const reasons = ["evidence-revoked", "evidence-missing", "local-unavailable"] as const;
+    const reasons = ["evidence-revoked", "evidence-missing", "evidence-unverified", "local-unavailable"] as const;
     const texts = new Set<string>();
     for (const locale of ["en", "de"] as const) {
       for (const reason of reasons) {
@@ -348,7 +364,7 @@ describe("asking about a Desk card", () => {
         texts.add(/role="alert">(.*?)<\/span>/.exec(html)?.[1] ?? "");
       }
     }
-    expect(texts.size).toBe(6);
+    expect(texts.size).toBe(8);
     expect(refusalReason({ refusal: { reason: "evidence-missing" } })).toBe("evidence-missing");
     expect(refusalReason({ refusal: { reason: "future-reason" } })).toBeUndefined();
     expect(refusalReason({ refusal: { reason: "toString" } })).toBeUndefined();
