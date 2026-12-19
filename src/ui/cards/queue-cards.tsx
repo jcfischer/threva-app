@@ -1,6 +1,7 @@
 import { safeHref } from "@desk/safe-link";
 import { memo, useState } from "react";
 import type { DeskDay, DeskItem, TodayTask } from "@desk/types";
+import { PlanLabel } from "../day/day-off";
 import { useI18n, type TextKey } from "../i18n";
 import { SourceLink, SourceMark } from "../source-mark";
 import { actionText, gapText, linkText, pickText } from "../i18n/served";
@@ -232,7 +233,7 @@ export function ProposalCard({ day }: { day: DeskDay }) {
           <li key={item.task.id}>
             <div className="row">
               <span>
-                {item.task.title}<SourceMark external={item.task.external} />
+                {item.task.title}<SourceMark external={item.task.external} /><PlanLabel id={item.task.id} />
                 {item.areaTitle && <span className="faint"> · {item.areaTitle}</span>}
               </span>
               <span className="row">

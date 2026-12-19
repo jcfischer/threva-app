@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useI18n, type TextKey } from "../i18n";
 import type { DayOrder, DayRow } from "../queue/day-off";
 import type { Entry } from "../queue/order";
@@ -12,6 +12,30 @@ const reasons: Record<DayRow["reason"], TextKey> = {
   routine: "dayOff.routine",
   stale: "dayOff.stale",
 };
+
+type PlanStatus = "primary" | "aside";
+export const PlanContext = createContext<ReadonlyMap<string, PlanStatus> | undefined>(undefined);
+
+export function planStatuses(order: DayOrder | undefined) {
+  if (!order) return;
+  const statuses = new Map<string, PlanStatus>();
+  for (const row of order.primary) {
+    if (!row.inspect && row.reason !== "unclassified") statuses.set(row.k, "primary");
+  }
+  for (const row of order.setAside) {
+    if (!row.inspect) statuses.set(row.k, "aside");
+  }
+  return statuses;
+}
+
+export function PlanLabel({ id }: { id: string }) {
+  const { t } = useI18n();
+  const statuses = useContext(PlanContext);
+  if (!statuses) return null;
+  const status = statuses.get(`d:${id}`);
+  if (status === "primary") return null;
+  return <small className="faint"> · {t(status === "aside" ? "dayOff.aside" : "dayOff.unknown")}</small>;
+}
 
 export function DayOff({ order, showAll, toggle, queue, onPull }: {
   order: DayOrder;
@@ -32,7 +56,7 @@ export function DayOff({ order, showAll, toggle, queue, onPull }: {
     </li>,
   )}</ol>;
   const count = order.setAside.length;
-  if (!count && !order.primary.length) return null;
+
   return <section className="day-off" aria-label={t("dayOff.title")}>
     <div className="day-off-top">
       <h2>{t("dayOff.title")}</h2>
@@ -40,6 +64,7 @@ export function DayOff({ order, showAll, toggle, queue, onPull }: {
         {t(showAll ? "dayOff.focus" : "dayOff.all")}
       </button>}
     </div>
+    <details><summary>{t("dayOff.preview")}</summary>{t("dayOff.active", { date: order.date })}</details>
     {order.primary.length > 0 && list(order.primary)}
     {count > 0 && <>
       <div className="day-off-foot">

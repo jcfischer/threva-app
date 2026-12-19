@@ -1,5 +1,6 @@
 import type { DeskView, StudioList, StudioOutcome, TodayTask } from "@desk/types";
 import { calendarReport, CalendarStatus, dateInZone, Occurrence, visibleEvents } from "../calendar";
+import { PlanLabel } from "../day/day-off";
 import { useI18n, type I18n, type TextKey } from "../i18n";
 import { meetingCard, taskCard } from "../queue/around";
 import type { Entry } from "../queue/order";
@@ -29,7 +30,7 @@ function TaskChip({ task, queue, onPull }: { task: TodayTask; queue: readonly En
   const Chip = pull ? "button" : "div";
   return (
     <Chip className="chip" type={pull ? "button" : undefined} onClick={pull}>
-      <span>{task.task.title}</span>
+      <span>{task.task.title}</span><PlanLabel id={task.task.id} />
       <span className="faint">{task.areaTitle}</span>
     </Chip>
   );

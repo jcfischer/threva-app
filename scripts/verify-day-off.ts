@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { POLL_MS } from "../src/ui/queue/use-desk";
-import { date, sunday } from "../test/fixtures/day-off";
+import { date, sunday, sundayWithRoutineInPlan } from "../test/fixtures/day-off";
 import { item, served } from "../test/fixtures/desk";
+import { blockers } from "../test/fixtures/blocked";
 import { row } from "../test/fixtures/outline";
 
 const origin = "http://127.0.0.1:20948";
@@ -107,6 +108,24 @@ try {
     await page.clock.fastForward(POLL_MS + 100);
     await brief.getByText("Calendar coverage is missing or incomplete for events.").waitFor();
     assert.equal((await page.locator("body").innerText()).match(/\bevents\b/g)?.length, 1);
+    await checkWidth();
+    for (const phase of ["proposed", "started"] as const) {
+      desk = sundayWithRoutineInPlan(phase);
+      desk.items.push(blockers.setup, { ...blockers.setup, key: "another", title: "Restore workspace", urgency: "now" });
+      await page.clock.fastForward(POLL_MS + 100);
+      await page.locator(".timeline").getByText("Set aside in Day", { exact: false }).waitFor();
+      if (phase === "proposed") await card.getByText("Set aside in Day", { exact: false }).waitFor();
+      await checkWidth();
+      delete desk.dayOff;
+      await page.clock.fastForward(POLL_MS + 100);
+      await section.waitFor({ state: "detached" });
+      await page.locator(".cards summary").filter({ hasText: "Day-off settings" }).click();
+      await page.getByText(/No day-off order/).waitFor();
+    }
+    await page.locator("aside.rail button").filter({ hasText: "Development" }).click();
+    const reports = page.getByRole("region", { name: "Blockers from ranger" });
+    await reports.getByText("Restore workspace", { exact: true }).waitFor();
+    await reports.getByText(blockers.setup.title, { exact: true }).waitFor();
     await checkWidth();
     assert.deepEqual(errors, []);
     console.log(`${width}px proposed and started, all 24 references, source warning, direct inspection, separate expansion and Show all refreshes, Focus reset, normal queue, personal lead over draft, source details, outage and no writes`);

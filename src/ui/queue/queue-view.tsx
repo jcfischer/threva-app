@@ -203,6 +203,8 @@ export function QueueBody({ state, fullQueue, session, setSession, now, onOpenDe
             {t("mail.check")}
           </p>
         )}
+        {!state.error && !state.view.dayOff && state.view.myDay && state.view.myDay.phase !== "closed" &&
+          <details className="faint"><summary>{t("dayOff.preview")}</summary>{t("dayOff.absent")}</details>}
         {state.view.dayOff && state.view.dayOff.date !== state.view.myDay?.date && <p role="status" className="mail-warning">{t("dayOff.mismatch")}</p>}
         {order && <DayOff key={order.date} order={order} showAll={showAll} toggle={() => { setAllDate(showAll ? null : order.date); }} queue={fullQueue ?? queue} onPull={openFromBriefing} />}
         {added !== null && (

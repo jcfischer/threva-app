@@ -4,7 +4,7 @@ import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { DayView } from "../src/ui/app";
 import { dayOrder } from "../src/ui/queue/day-off";
 import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
-import { sunday } from "./fixtures/day-off";
+import { sunday, sundayWithRoutineInPlan } from "./fixtures/day-off";
 import { item } from "./fixtures/desk";
 import { createMemoryClient } from "@desk/memory-client";
 
@@ -87,3 +87,23 @@ test("a proposal stays intact at the first in-plan priority and live interruptio
   view.items.push(item({ key: "urgent", kind: "mail", interrupt: { delivery: "pending", reason: { code: "mail.vip", target: "ada@example.org" } } }));
   expect(cards()[0]?.k).toBe("i:urgent");
 });
+
+for (const phase of ["proposed", "started"] as const) {
+  test(`day-off preview explains the unchanged ${phase} plan and preserves urgent and unknown cards`, () => {
+    const desk = sundayWithRoutineInPlan(phase);
+    if (!desk.dayOff) throw new Error("Missing day-off order");
+    desk.items.push(item({ key: "urgent", kind: "reminder", urgency: "now" }), item({ key: "unknown", kind: "reminder" }));
+    desk.dayOff.setAside.push({ kind: "item", key: "urgent", reason: "stale" }, { kind: "item", key: "unknown", reason: "unclassified" });
+    const before = JSON.stringify(desk);
+    expect(renderDay(desk).match(/Set aside in Day/g)).toHaveLength(phase === "proposed" ? 2 : 1);
+    expect(JSON.stringify(desk)).toBe(before);
+    const keys = dayCards(desk).map(row => row.k);
+    expect(keys).toContain("i:urgent");
+    expect(keys).toContain("i:unknown");
+    expect(keys).not.toContain("i:prompt-0");
+    expect(dayOrder(desk, "d:routine")?.primary[0]?.reason).toBe("pinned");
+    delete desk.dayOff;
+    expect(renderDay(desk)).toContain("No day-off order");
+    expect(renderDay(desk)).not.toContain("Set aside in Day");
+  });
+}

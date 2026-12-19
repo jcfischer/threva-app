@@ -21,3 +21,12 @@ export function sunday(phase: "started" | "proposed" = "started"): DeskView {
     },
   });
 }
+
+export function sundayWithRoutineInPlan(phase: "started" | "proposed"): DeskView {
+  const desk = sunday(phase);
+  const routine = desk.dayOff?.setAside.find(row => row.reason === "routine");
+  if (!desk.myDay || routine?.kind !== "task") throw new Error("Missing routine task");
+  routine.inPlan = true;
+  desk.myDay.items = [...desk.myDay.items, { task: { id: routine.id, title: routine.title }, areaTitle: "Work" }];
+  return desk;
+}
