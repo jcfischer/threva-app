@@ -26,7 +26,7 @@ export interface Sent {
 
 export type Failure = { message: string | null } | null;
 
-export async function readAllEntries(client: DeskClient, id: string): Promise<Result<ConversationEntry[]>> {
+export async function readAllEntries(client: DeskClient, id: string): Promise<Result<{ entries: ConversationEntry[]; complete: boolean }>> {
   const all: ConversationEntry[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -36,7 +36,7 @@ export async function readAllEntries(client: DeskClient, id: string): Promise<Re
     cursor = reply.data.next;
     if (!cursor) break;
   }
-  return { ok: true, data: all };
+  return { ok: true, data: { entries: all, complete: !cursor } };
 }
 
 export const isPending = (status: SubmissionView["status"]): boolean => status === "queued" || status === "placed";
@@ -47,13 +47,14 @@ export const isBusy = (detail: ConversationDetail): boolean =>
 const refused = (status: number): boolean => status === 503 || (status >= 400 && status < 500);
 
 const signatureOf = (detail: ConversationDetail): string =>
-  JSON.stringify([detail.conversation.activity, detail.pending.map((p) => [p.inputId, p.status])]);
+  JSON.stringify([detail.conversation.id, detail.conversation.activity, detail.pending.map((p) => [p.inputId, p.status])]);
 
 export const saidCount = (entries: readonly ConversationEntry[], text: string): number =>
   entries.filter((entry) => entry.role === "user" && entry.text === text).length;
 
 export function useConversation(client: DeskClient, id: string, schedule: Schedule = timeout, openStream: OpenStream = eventSource) {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
+  const [history, setHistory] = useState("");
   const [stream, dispatch] = useReducer(streamReducer, EMPTY_STREAM);
   const { entries } = stream;
   const [readError, setReadError] = useState<Failure>(null);
@@ -109,8 +110,12 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
         const listed = await readAllEntries(client, id);
         if (gone()) return;
         if (listed.ok) {
-          list = listed.data;
+          list = listed.data.entries;
+          setHistory(listed.data.complete ? signature : "");
           seen = signature;
+        } else {
+          seen = "";
+          setHistory("");
         }
       }
       if (list) {
@@ -171,5 +176,6 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
     kick.current();
   };
 
-  return { detail, entries, live: stream.liveText === "" ? null : stream.liveText, working: stream.working && !stream.liveText, readError, sendError, sent, sending, send, retry, organize, organizing, organizeFailed };
+  const currentHistory = detail !== null && history === signatureOf(detail) && !isBusy(detail);
+  return { detail, currentHistory, entries, live: stream.liveText === "" ? null : stream.liveText, working: stream.working && !stream.liveText, readError, sendError, sent, sending, send, retry, organize, organizing, organizeFailed };
 }

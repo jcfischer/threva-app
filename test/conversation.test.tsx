@@ -188,6 +188,7 @@ describe("reading a conversation", () => {
     await open();
     expect(client.calls.filter((call) => call.name === "conversations.entries")).toHaveLength(MAX_PAGES);
     expect(messages()).toHaveLength(MAX_PAGES);
+    expect(names()).not.toContain("conversations.targets");
   });
 
   test("a conversation Cortex refuses with 503 shows Cortex's text, offers Back and sends nothing", async () => {
@@ -203,6 +204,110 @@ describe("reading a conversation", () => {
 });
 
 describe("re-reading while open", () => {
+  test("leaving while areas load prevents the disabled surface from starting a Desk read", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([said("entry", "Question")]);
+    client.seed("conversations.capabilities", { ok: true, data: { types: [{ type: "balance-task", status: "ready", egress: "local" }] } });
+    client.seed("conversations.proposals", { ok: true, data: { proposals: [] } });
+    const pending = Promise.withResolvers<{ enabled: false }>();
+    client.seed("conversations.areas", async () => {
+      return { ok: true, data: await pending.promise };
+    });
+    await open();
+    await click("Balance task");
+    expect(names()).toContain("conversations.areas");
+    await act(async () => { dom.root.render(<div />); });
+    pending.resolve({ enabled: false });
+    await settle();
+    expect(names()).not.toContain("desk");
+  });
+
+  test("a lost draft reply keeps its request ID through a temporary read failure", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([said("entry", "Question")]);
+    const target = { connectionId: "south", capabilityId: "balance.task.create", label: "South" };
+    client.seed("conversations.targets", { ok: true, data: { targets: [target] } });
+    client.seed("conversations.make", { ok: false, status: 0, message: "Lost draft response" });
+    const submit = async () => {
+      const picker = dom.container.querySelector("select")!;
+      await act(async () => {
+        picker.selectedIndex = 1;
+        picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+      await click("Make");
+    };
+    await open();
+    await submit();
+    const writes = () => client.calls.filter(call => call.name === "conversations.make");
+    const first = writes()[0];
+    expect(first.args[3]).toMatch(DASHED);
+    client.seed("conversations.read", { ok: false, status: 0, message: "Offline" });
+    await clock.fire();
+    expect(button("Make")).toBeUndefined();
+    client.seed("conversations.read", { ok: true, data: detail() });
+    await clock.fire();
+    expect(writes()).toHaveLength(1);
+    await submit();
+    expect(writes()).toEqual([first, first]);
+  });
+
+  test("a lost task reply and temporary read failure preserve the original submission and recover its receipt", async () => {
+    const capability = { type: "balance-task", status: "ready", egress: "local" };
+    client.seed("conversations.read", { ok: true, data: detail({ title: "Original title" }) });
+    seedEntries([said("entry", "Question")]);
+    client.seed("conversations.capabilities", { ok: true, data: { types: [capability] } });
+    client.seed("conversations.proposals", { ok: true, data: { proposals: [] } });
+    client.seed("conversations.areas", { ok: true, data: { enabled: true, areas: [{ ref: "office", label: "Office" }] } });
+    client.seed("conversations.propose", { ok: false, status: 0, message: "Lost reply" });
+    await open();
+    await click("Balance task");
+    const area = dom.container.querySelector("select")!;
+    await act(async () => {
+      area.value = "office";
+      area.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    await click("Submit task");
+    const submissions = () => client.calls.filter(call => call.name === "conversations.propose");
+    const first = submissions()[0];
+    expect(first.args[3]).toMatch(DASHED);
+    const recover = async () => {
+      client.seed("conversations.read", { ok: false, status: 0, message: "Offline" });
+      await clock.fire();
+      expect(button("Balance task")).toBeUndefined();
+      expect(dom.container.querySelector("input")).toBeNull();
+      client.seed("conversations.read", { ok: true, data: detail({ title: "Changed title", activity: { status: "waiting", lastAt: "later" } }) });
+      await clock.fire();
+    };
+    await recover();
+    expect(dom.container.querySelector("input")?.value).toBe("Original title");
+    expect(dom.container.querySelector("select")?.value).toBe("office");
+    await click("Submit task");
+    expect(submissions()).toEqual([first, first]);
+    client.seed("conversations.proposals", { ok: true, data: { proposals: [{
+      proposal: { conversationId: CONVERSATION_ID, entryId: "entry", type: "balance-task", revision: 1, proposalId: String(first.args[3]), fields: { title: "Original title", area: "office" } },
+      sentence: "Original title in Office", feedback: "created", refusal: null, digest: "a".repeat(64), missing: [], capability,
+    }] } });
+    await recover();
+    expect(text()).toContain("Task created.");
+    expect(button("Submit task")).toBeUndefined();
+    expect(submissions()).toHaveLength(2);
+  });
+
+  test("refuses exchange actions after an incomplete history refresh until the new entries arrive", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([said("first", "Earlier question")]);
+    client.seed("conversations.targets", { ok: true, data: { targets: [{ capabilityId: "balance.task.create", connectionId: "south", label: "South" }] } });
+    await open();
+    expect(button("Make")).toBeDefined();
+    client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "later", status: "waiting" } }) });
+    client.seed("conversations.entries", { ok: false, status: 403, message: "Denied" });
+    await clock.fire();
+    expect(button("Make")).toBeUndefined();
+    seedEntries([said("second", "New question")]);
+    await clock.fire();
+    expect(button("Make")).toBeDefined();
+  });
+
   test("re-reads every 2 s while the assistant works and every 15 s when idle, entries only after a change", async () => {
     client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "1", status: "working" } }) });
     seedEntries([said("e1", "Is the workshop done?")]);
@@ -214,7 +319,8 @@ describe("re-reading while open", () => {
     client.seed("conversations.read", { ok: true, data: detail({ activity: { lastAt: "2", status: "idle" } }) });
     seedEntries([said("e1", "Is the workshop done?"), answered("e2", "Yes, it is.")]);
     await clock.fire();
-    expect(names().slice(3)).toEqual(["conversations.read", "conversations.entries"]);
+    expect(names().slice(3, 5)).toEqual(["conversations.read", "conversations.entries"]);
+    expect(names().slice(5).sort()).toEqual(["conversations.capabilities", "conversations.proposals", "conversations.targets"]);
     expect(text()).toContain("Yes, it is.");
     expect(clock.waiting().map((job) => job.ms)).toEqual([IDLE_MS]);
   });

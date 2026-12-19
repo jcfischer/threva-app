@@ -41,7 +41,7 @@ const GROUPS = {
   queue: ["desk", "ruling", "action", "interruptionFeedback"],
   mail: ["detail", "rules", "rule", "send", "inviteReply", "studioAdd", "hand", "roundPutBack", "roundUndo"],
   capture: ["ask", "create", "undo"],
-  conversations: ["ask", "read", "entries", "send", "overview", "organize"],
+  conversations: ["capabilities", "proposals", "areas", "targets", "propose", "confirm", "make", "ask", "read", "entries", "send", "overview", "organize"],
   outline: ["ask"],
   notes: ["done"],
   ranking: ["correct", "undo"],
