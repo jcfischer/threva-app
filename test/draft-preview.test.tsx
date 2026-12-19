@@ -31,5 +31,8 @@ test("the reopened draft displays declared, permitted values as plain text and f
 });
 
 test("no draft values are shown without a disclosure list", () => {
-  expect(preview()).not.toMatch(/Workshop|private|removed|undeclared/);
+  const html = preview();
+  expect(html).toContain("context has changed");
+  expect(html).toContain("needs more information");
+  expect(html).not.toMatch(/Workshop|private|removed|undeclared/);
 });

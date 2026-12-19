@@ -28,18 +28,19 @@ interface Submission {
   confirming: boolean;
 }
 
-function useTaskAttempt() {
+function useExchangeAttempt() {
   const [proposalId] = useState(newRequestId);
   const [confirmationId] = useState(newRequestId);
   const [submission, setSubmission] = useState<Submission>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  return { proposalId, confirmationId, submission, setSubmission, busy, setBusy, lock };
+  const requests = useRef(new Map<string, RequestId>());
+  return { requests, proposalId, confirmationId, submission, setSubmission, busy, setBusy, lock };
 }
 
-type TaskAttempt = ReturnType<typeof useTaskAttempt>;
+type ExchangeAttempt = ReturnType<typeof useExchangeAttempt>;
 
-function Task({ client, id, entryId, title, pending, attempt }: Exchange & { pending?: Proposal; attempt: TaskAttempt }) {
+function Task({ client, id, entryId, title, pending, attempt }: Exchange & { pending?: Proposal; attempt: ExchangeAttempt }) {
   const { t } = useI18n();
   const api = client.conversations;
   const [areas, setAreas] = useState<Area[]>([]);
@@ -118,7 +119,7 @@ function Task({ client, id, entryId, title, pending, attempt }: Exchange & { pen
   </div>;
 }
 
-function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }) {
+function Make({ client, id, entryId, targets, requests }: Exchange & { targets: Target[]; requests: ExchangeAttempt["requests"] }) {
   const { t } = useI18n();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -126,7 +127,6 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
   const [done, setDone] = useState<SavedDraft>();
   const [choices, setChoices] = useState<{ draftId: string; updatedAt: string }[]>([]);
   const lock = useRef(false);
-  const requests = useRef(new Map<string, RequestId>());
   const selected = targets.find(item => targetId(item) === key);
   const active = useRef(true);
   useEffect(() => {
@@ -182,11 +182,11 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
 }
 
 export function ExchangeActions({ enabled, ...props }: Exchange & { enabled: boolean }) {
-  const attempt = useTaskAttempt();
+  const attempt = useExchangeAttempt();
   return enabled ? <AvailableActions {...props} attempt={attempt} /> : null;
 }
 
-function AvailableActions({ attempt, ...props }: Exchange & { attempt: TaskAttempt }) {
+function AvailableActions({ attempt, ...props }: Exchange & { attempt: ExchangeAttempt }) {
   const { client, id, entryId } = props;
   const { t } = useI18n();
   const [allowed, setAllowed] = useState(false);
@@ -229,7 +229,7 @@ function AvailableActions({ attempt, ...props }: Exchange & { attempt: TaskAttem
   if (!allowed && !targets.length && !notice && !draftNotice) return null;
   return <section className="exchange-actions" aria-label={t("exchange.group")}>
     {allowed && <button className="btn" type="button" aria-expanded={open ?? false} onClick={() => { setOpen(!open); }}>{t("exchange.task")}</button>}
-    {!!targets.length && <Make {...props} targets={targets} />}
+    {!!targets.length && <Make {...props} targets={targets} requests={attempt.requests} />}
     {draftNotice && <span className="faint" role="status">{draftNotice}</span>}
     {notice && <p role="alert">{notice}</p>}
     {allowed && open !== undefined && <div hidden={!open}><Task {...props} pending={pending} attempt={attempt} /></div>}

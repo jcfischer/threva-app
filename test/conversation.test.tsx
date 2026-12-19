@@ -222,6 +222,35 @@ describe("re-reading while open", () => {
     expect(names()).not.toContain("desk");
   });
 
+  test("a lost draft reply keeps its request ID through a temporary read failure", async () => {
+    client.seed("conversations.read", { ok: true, data: detail() });
+    seedEntries([said("entry", "Question")]);
+    const target = { connectionId: "south", capabilityId: "balance.task.create", label: "South" };
+    client.seed("conversations.targets", { ok: true, data: { targets: [target] } });
+    client.seed("conversations.make", { ok: false, status: 0, message: "Lost draft response" });
+    const submit = async () => {
+      const picker = dom.container.querySelector("select")!;
+      await act(async () => {
+        picker.selectedIndex = 1;
+        picker.dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+      await click("Make");
+    };
+    await open();
+    await submit();
+    const writes = () => client.calls.filter(call => call.name === "conversations.make");
+    const first = writes()[0];
+    expect(first.args[3]).toMatch(DASHED);
+    client.seed("conversations.read", { ok: false, status: 0, message: "Offline" });
+    await clock.fire();
+    expect(button("Make")).toBeUndefined();
+    client.seed("conversations.read", { ok: true, data: detail() });
+    await clock.fire();
+    expect(writes()).toHaveLength(1);
+    await submit();
+    expect(writes()).toEqual([first, first]);
+  });
+
   test("a lost task reply and temporary read failure preserve the original submission and recover its receipt", async () => {
     const capability = { type: "balance-task", status: "ready", egress: "local" };
     client.seed("conversations.read", { ok: true, data: detail({ title: "Original title" }) });
