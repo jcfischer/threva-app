@@ -22,6 +22,8 @@ const review: EveningReview = {
 test("evening snapshots reject duplicate tasks and contradictory dates", () => {
   const valid = (data: EveningReview) => eveningResult({ ok: true, data }).ok;
   expect(valid(review)).toBe(true);
+  expect(valid({ ...review, intentions: null })).toBe(true);
+  expect(valid({ ...review, intentions: [...review.intentions!, ...review.intentions!] })).toBe(false);
   expect(valid({ ...review, carryOver: [...review.carryOver, ...review.carryOver] })).toBe(false);
   expect(valid({ ...review, day: "2026-11-14" })).toBe(false);
 });
@@ -36,20 +38,29 @@ test("the receipt must match the requested task, ID and next local date", () => 
   expect(valid({ forDay: DAY })).toBe(false);
 });
 
-test("Day preserves unknown upkeep and retries only the confirmed request", async () => {
+function eveningPanel() {
   const client = createMemoryClient();
   client.seed("evening", { ok: true, data: review });
-  client.seed("carry", { ok: false, status: 0, message: null });
   const dom = mountDom();
   const click = async (title: string) => {
     const button = [...dom.container.querySelectorAll("button")].find(node => node.textContent === title);
     if (!button) throw new Error(title);
     await act(async () => { button.click(); });
   };
-  try {
+  const show = async (enabled = true, delta = 0) => {
+    const desk = view({ generatedAt: NOW + delta, timeZone: "Europe/Zurich" });
     await act(async () => {
-      dom.root.render(<I18nProvider value={createI18n("en")}><Evening client={client} desk={view({})} enabled>{null}</Evening></I18nProvider>);
+      dom.root.render(<I18nProvider value={createI18n("en")}><Evening client={client} desk={desk} enabled={enabled}>{null}</Evening></I18nProvider>);
     });
+  };
+  return { dom, click, show, client };
+}
+
+test("Day preserves unknown upkeep and retries only the confirmed request", async () => {
+  const { dom, click, show, client } = eveningPanel();
+  client.seed("carry", { ok: false, status: 0, message: null });
+  try {
+    await show();
     expect(dom.container.textContent).toContain("Helped · 3. Missed · 0.");
     expect(dom.container.textContent).toContain("Weekly review · Skipped");
     expect(dom.container.textContent).toContain("Upkeep in minutes · Unknown");
@@ -68,16 +79,34 @@ test("Day preserves unknown upkeep and retries only the confirmed request", asyn
   }
 });
 
+test("a 409 survives refresh, while selection and uncertain retries belong to one review version", async () => {
+  const { dom, click, show, client } = eveningPanel();
+  try {
+    await show();
+    await click("Carry forward");
+    client.seed("carry", { ok: false, status: 409, message: null });
+    client.seed("evening", { ok: true, data: { ...review, version: "b".repeat(64) } });
+    await click("Confirm carry-over");
+    expect(dom.container.querySelector('[role="status"]')?.textContent).toBe("The day changed. Check the latest review.");
+    expect(dom.container.textContent).not.toContain("Confirm carry-over");
+    await click("Carry forward");
+    expect(dom.container.querySelector('[role="status"]')).toBeNull();
+    client.seed("carry", { ok: false, status: 0, message: null });
+    await click("Confirm carry-over");
+    expect(dom.container.textContent).toContain("Retry same request");
+    client.seed("evening", { ok: true, data: { ...review, version: "c".repeat(64) } });
+    await show(true, 1);
+    expect(dom.container.querySelector('[role="status"]')).toBeNull();
+    expect(dom.container.textContent).not.toContain("Retry same request");
+    await click("Carry forward");
+    expect(dom.container.textContent).toContain("Confirm carry-over");
+  } finally {
+    await dom.cleanup();
+  }
+});
+
 test("a fresh review is required after Day changes date or recovers from an error", async () => {
-  const dom = mountDom();
-  const client = createMemoryClient();
-  client.seed("evening", { ok: true, data: review });
-  const show = async (enabled: boolean, delta = 0) => {
-    const desk = view({ generatedAt: NOW + delta, timeZone: "Europe/Zurich" });
-    await act(async () => {
-      dom.root.render(<I18nProvider value={createI18n("en")}><Evening client={client} desk={desk} enabled={enabled}>{null}</Evening></I18nProvider>);
-    });
-  };
+  const { dom, client, show } = eveningPanel();
   try {
     await show(true);
     expect(dom.container.textContent).toContain("Read proof");

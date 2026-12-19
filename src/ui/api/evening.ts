@@ -21,10 +21,14 @@ const review = shape<EveningReview>({
 });
 const receipt = shape<EveningReceipt>({ day: date, forDay: date, taskId: text, requestId: text });
 
+function uniqueTasks(items: readonly { taskId: string }[]) {
+  return new Set(items.map(row => row.taskId)).size === items.length;
+}
+
 export function eveningResult(result: unknown) {
   return checkedResult(result, (value): value is EveningReview =>
     review(value) && value.weekly.through === value.day && value.weekly.from <= value.day &&
-    new Set(value.carryOver.map(row => row.taskId)).size === value.carryOver.length);
+    uniqueTasks(value.carryOver) && uniqueTasks(value.intentions ?? []));
 }
 
 export function carryResult(result: unknown, input: EveningRequest, requestId: string) {
