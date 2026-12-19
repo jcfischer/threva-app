@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newRequestId, type RequestId, type DeskClient } from "@desk/client";
-import { ready, targetId, validTargets, type Area, type Proposal, type Target, type TaskFields } from "@desk/conversation-actions";
+import { DraftPreview } from "./draft-preview";
+import { type SavedDraft, ready, targetId, validTargets, type Area, type Proposal, type Target, type TaskFields } from "@desk/conversation-actions";
 import { useI18n } from "../i18n";
 
 interface Exchange { client: DeskClient; id: string; entryId: string; title: string }
@@ -122,7 +123,7 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
+  const [done, setDone] = useState<SavedDraft>();
   const [choices, setChoices] = useState<{ draftId: string; updatedAt: string }[]>([]);
   const lock = useRef(false);
   const requests = useRef(new Map<string, RequestId>());
@@ -155,7 +156,7 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
         reply.view.draft.conversationId === id && reply.view.draft.entryId === entryId && reply.view.draft.draftId &&
         (!selectDraftId || reply.view.draft.draftId === selectDraftId)) {
         setChoices([]);
-        setDone(t(reply.reopened ? "exchange.opened" : "exchange.saved"));
+        setDone(reply);
       } else setError(t("exchange.unconfirmed"));
     } finally {
       lock.current = false;
@@ -164,7 +165,7 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
   }
   return <>
     <label>{t("exchange.target")}<select value={key} disabled={busy} onChange={e => {
-      setKey(e.target.value); setChoices([]); setDone(""); setError("");
+      setKey(e.target.value); setChoices([]); setDone(undefined); setError("");
     }}>
       <option value="">{t("exchange.choose")}</option>
       {targets.map(item => <option key={targetId(item)} value={targetId(item)}>{item.label}</option>)}
@@ -172,7 +173,10 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
     <button className="btn" type="button" disabled={busy || !selected || !!done || !!choices.length} onClick={() => { void make(); }}>{t("exchange.make")}</button>
     <span className="faint">{t("exchange.draftOnly")}</span>
     {choices.map(item => <button key={item.draftId} className="btn" type="button" disabled={busy} onClick={() => { void make(item.draftId); }}>{t("exchange.reopen", { at: item.updatedAt })}</button>)}
-    {done && <span role="status">{done}</span>}
+    {done && <>
+      <span role="status">{t(done.reopened ? "exchange.opened" : "exchange.saved")}</span>
+      <DraftPreview result={done} />
+    </>}
     {error && <span role="alert">{error}</span>}
   </>;
 }

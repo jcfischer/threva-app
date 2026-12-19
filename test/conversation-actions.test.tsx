@@ -43,7 +43,9 @@ async function open(options: { archived?: boolean; denied?: boolean; stale?: boo
       const body = JSON.parse(init.body) as Record<string, unknown>;
       writes.push({ path, body, request: new Headers(init.headers).get("X-Request-Id") });
       if (options.retry && writes.length === 1) return Response.json({ error: "Not confirmed" }, { status: 503 });
-      if (path === "/api/desk/drafts") return Response.json({ kind: "draft", reopened: false, view: { draft: {
+      if (path === "/api/desk/drafts") return Response.json({ kind: "draft", reopened: false,
+        fields: [{ pointer: "/title", label: "Headline" }],
+        view: { withheld: [], draft: { fields: { "/title": { presence: "present", value: "South draft body" } },
         ...body, draftId: "saved", ...(options.mismatch ? { connectionId: "north" } : {}),
       } } });
       if (path.endsWith("/proposals")) proposal = { ...body, conversationId: "c-1", revision: 2 };
@@ -96,6 +98,7 @@ test("draft chooses the exact connection, retries the same request and never del
   await click("Make", true);
   await click("Make");
   expect(writes).toHaveLength(2);
+  expect(dom.container.textContent).toContain("South draft body");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0].request).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
   expect(writes[0].path).toBe("/api/desk/drafts");

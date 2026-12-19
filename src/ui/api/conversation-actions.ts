@@ -15,7 +15,21 @@ export interface Proposal {
   capability: Capability | null;
 }
 interface Capability { type: string; status: string; egress: string; reason?: string }
-type Draft = { kind: "draft"; reopened: boolean; view?: { draft?: { draftId: string; conversationId: string; entryId: string; capabilityId: string; connectionId: string } } }
+export interface SavedDraft {
+  kind: "draft";
+  reopened: boolean;
+  fields?: ({ pointer: string; label: string } | null)[];
+  view?: {
+    draft?: {
+      draftId: string; conversationId: string; entryId: string; capabilityId: string; connectionId: string;
+      fields?: Partial<Record<string, { presence: string; value?: unknown }>>;
+    };
+    status?: string;
+    withheld?: string[];
+    outdated?: string[];
+  };
+}
+type Draft = SavedDraft
   | { kind: "select"; candidates: { draftId: string; updatedAt: string }[] };
 
 export interface CreationCalls {
