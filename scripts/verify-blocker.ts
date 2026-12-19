@@ -35,7 +35,10 @@ try {
       }
     });
     await page.goto(origin);
-    const card = page.locator(".cards .card").filter({ has: page.locator(".agent-report") });
+    const views = page.getByRole("group", { name: "View", exact: true });
+    await views.getByRole("button", { name: "Development", exact: true }).click();
+    const development = page.getByRole("region", { name: "Development", exact: true });
+    const card = development.locator(".card").filter({ has: page.locator(".agent-report") });
     const checkWidth = async () => { assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); };
     await card.getByText(blockers.setup.why).waitFor();
     await card.getByText(/A task is a reminder/).waitFor();
@@ -68,7 +71,7 @@ try {
     assert.equal(await card.getByRole("button", { name: "Decide and tell the agent" }).isEnabled(), true);
     await checkWidth();
     assert.deepEqual(errors, []);
-    console.log(`Day at ${width}px opened the intercepted issue and showed setup, conditional guidance and ordinary decision. No mutations.`);
+    console.log(`Development at ${width}px opened the intercepted issue and showed setup, conditional guidance and ordinary decision. No mutations.`);
     await page.close();
   }
 } finally {
