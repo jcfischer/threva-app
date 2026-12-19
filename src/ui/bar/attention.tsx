@@ -56,6 +56,7 @@ export function useFocus(client: DeskClient, desk: DeskView | null | undefined, 
     setBusy(false);
     if (!result.ok) {
       if (result.status === 409 || result.status === 403 || result.status === 400) setPreview(undefined);
+      if (result.status === 409) refresh();
       setError(result.status === 409 ? "focus.stale" : result.status === 403 ? "focus.denied" : result.status === 400 ? "focus.clarify" : "focus.failed");
       return;
     }
