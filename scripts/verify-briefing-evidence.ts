@@ -1,3 +1,4 @@
+import { POLL_MS } from "../src/ui/queue/use-desk";
 import assert from "node:assert/strict";
 import { chromium, type Locator, type Page, type Route } from "playwright-core";
 import { DAY, NOW, item, served, view } from "../test/fixtures/desk";
@@ -29,7 +30,12 @@ const desk = view({
 });
 
 const routes = new Map<string, unknown>([
-  ["/api/desk/contract", { version: "2.18.0" }],
+  ["/api/desk/contract", { version: "2.23.0" }],
+  ["/api/desk/portfolio/outcomes/trend", {
+    version: "a".repeat(64), day: DAY, dayStartedAt: NOW - 36000000, canRecord: false,
+    trend: { outcome: "situational-awareness", goal: "G11", maturity: "provisional",
+      openings: [], counterevidence: [], helped: null, missed: null, unknown: null, upkeepMinutes: null, proposal: null },
+  }],
   ["/api/desk", desk],
   ["/api/desk/studio", { studio: null }],
   ["/api/desk/wall/v1/displays", { ok: false, error: "Synthetic Wall listener is unavailable." }],
@@ -182,15 +188,51 @@ async function refusedSend(page: Page, writes: Write[], width: number, message: 
   assert.equal(await page.getByRole("button", { name: "Open the conversation", exact: true }).count(), 0, "A refused question starts no conversation");
   assert.equal(await input.inputValue(), question, "A refusal keeps the typed question");
   assert.equal(await chip.count(), 1, "A refusal keeps the reference so the person can decide");
+  await Promise.all([page.waitForResponse(response => response.url() === origin + asksPath), input.press("Enter")]);
+  await bar.getByRole("alert").getByText(message, { exact: true }).waitFor();
+  assert.deepEqual(writes.map(write => write.path), [asksPath, asksPath]);
+  assert.deepEqual(writes[1]?.body.reference, writes[0]?.body.reference);
+  assert.equal(writes[1]?.body.localOnly, true);
   await assertFits(page);
   console.log(`${width}px: refusal "${message}" is visible and nothing is opened`);
+}
+
+const unverified = "Access to the evidence behind this card could not be verified. Nothing was sent.";
+const missing = "The card or the evidence behind its deadline is no longer there. Nothing was sent.";
+
+function blockedAsk(change: "older" | "withdrawn" | "replacement" | "unverified") {
+  return async (page: Page, writes: Write[], width: number) => {
+    if (change === "older") await page.route(origin + "/api/desk/contract", route => route.fulfill({ json: { version: "2.22.0" } }));
+    const { bar, chip, input } = await openBriefingCard(page, writes);
+    if (change !== "older") {
+      const updated = structuredClone(desk);
+      const link = updated.items[1].deadlineEvidence?.[0];
+      assert(link);
+      if (change === "withdrawn") updated.items.pop();
+      else if (change === "replacement") link.id = "different";
+      else link.availability = "unverified";
+      await page.route(origin + "/api/desk", route => route.fulfill({ json: updated }));
+      await page.clock.fastForward(POLL_MS + 100);
+    }
+    const message = change === "withdrawn" ? missing : unverified;
+    await chip.getByText(message, { exact: true }).waitFor();
+    assert.equal(await chip.getByRole("link").count(), 0);
+    await input.press("Enter");
+    await bar.getByRole("alert").getByText(message, { exact: true }).waitFor();
+    assert.equal(await input.inputValue(), question);
+    assert.deepEqual(writes, []);
+    await assertFits(page);
+    console.log(`${width}px: ${change} reference blocks the ask before submission`);
+  };
 }
 
 const scenarios: { name: string; reply: Reply; run: (page: Page, writes: Write[], width: number) => Promise<void> }[] = [
   { name: "send", reply: accepted, run: sendWithReference },
   { name: "remove", reply: accepted, run: removeThenSend },
+  ...(["older", "withdrawn", "replacement", "unverified"] as const).map(name => ({ name, reply: accepted, run: blockedAsk(name) })),
+  { name: "send-time unverified", reply: refused("evidence-unverified", 409, "Synthetic served text."), run: (page, writes, width) => refusedSend(page, writes, width, unverified) },
   { name: "revoked", reply: refused("evidence-revoked", 409, "Synthetic served text one."), run: (page, writes, width) => refusedSend(page, writes, width, "Access to the evidence behind this card was withdrawn. Nothing was sent.") },
-  { name: "missing", reply: refused("evidence-missing", 409, "Synthetic served text two."), run: (page, writes, width) => refusedSend(page, writes, width, "The card or the evidence behind its deadline is no longer there. Nothing was sent.") },
+  { name: "missing", reply: refused("evidence-missing", 409, "Synthetic served text two."), run: (page, writes, width) => refusedSend(page, writes, width, missing) },
   { name: "local", reply: refused("local-unavailable", 503, "Synthetic served text three."), run: (page, writes, width) => refusedSend(page, writes, width, "No local model is available. Nothing was sent. A question that carries a card is answered only by a local model.") },
   { name: "unknown", reply: refused("future-reason", 409, "Synthetic served text four."), run: (page, writes, width) => refusedSend(page, writes, width, "Synthetic served text four.") },
 ];
