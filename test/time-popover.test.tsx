@@ -61,6 +61,7 @@ describe("the popover", () => {
       if (refuse) return Response.json({ message: refuse.message }, { status: refuse.status });
       if (body.command.op === "outline-edit") {
         const node = pathTo(day.outline, body.command.id)!.at(-1)!;
+        node.estimateMinutes = body.command.details.estimateMinutes ?? undefined;
         node.deferredUntil = body.command.details.deferredUntil === "" ? undefined : body.command.details.deferredUntil;
         node.repeat = body.command.details.repeat ?? undefined;
       }
@@ -73,12 +74,13 @@ describe("the popover", () => {
     return { ...dom, commands, margin };
   }
 
-  test("clicking the margin opens the three fields, and Escape closes it without saving", async () => {
+  test("clicking the margin opens the time fields, and Escape closes it without saving", async () => {
     const { container, commands, margin, cleanup } = await open();
     try {
       expect(margin().textContent).toBe("Set a time");
       await act(async () => margin().click());
       const dialog = find(container, ".time-popover")!;
+      expect(dialog.textContent).toContain("Estimated minutes");
       expect(dialog.textContent).toContain("Start");
       expect(dialog.textContent).toContain("Put away until");
       expect(dialog.textContent).toContain("Repeat");
@@ -89,6 +91,41 @@ describe("the popover", () => {
       expect(find(container, ".time-popover")).toBeNull();
       expect(commands).toEqual([]);
     } finally { await cleanup(); }
+  });
+
+  test("invalid estimates cannot save, and a valid estimate can be revised and cleared", async () => {
+    const { container, commands, margin, cleanup } = await open();
+    const minutes = () => container.querySelector<HTMLInputElement>('.time-popover input[inputmode="numeric"]')!;
+    const submit = () => container.querySelector<HTMLButtonElement>(".time-popover button[type=submit]")!;
+    try {
+      await act(async () => margin().click());
+      for (const invalid of ["0", "-1", "0.5", "1e3", " ", "9007199254740992"]) {
+        await inputText(minutes(), invalid);
+        expect(submit().disabled).toBe(true);
+        expect(minutes().getAttribute("aria-invalid")).toBe("true");
+      }
+      expect(commands).toHaveLength(0);
+      await inputText(minutes(), "");
+      for (const [previous, next] of [["", "20"], ["20", "35"], ["35", ""]]) {
+        expect(minutes().value).toBe(previous);
+        await inputText(minutes(), next);
+        await act(async () => submit().click());
+        const sent = commands.at(-1)!;
+        expect(sent.op === "outline-edit" && sent.details.estimateMinutes).toBe(next ? Number(next) : null);
+        await act(async () => margin().click());
+      }
+      expect(minutes().value).toBe("");
+      expect(commands).toHaveLength(3);
+    } finally { await cleanup(); }
+  });
+
+  test("an estimate preserves protected details without changing the schedule", () => {
+    const task = row("linked", { title: "Linked task", note: "Notes", dueDate: DATE, startDate: DATE, repeat: { unit: "week", interval: 2 } });
+    const body = timeDetails(task, DATE, { ...draftOf(task), estimate: "25" });
+    expect(body).toMatchObject({ title: task.title, note: task.note, dueDate: DATE, estimateMinutes: 25 });
+    expect(body).not.toHaveProperty("repeat");
+    expect(body).not.toHaveProperty("startDate");
+    expect(body).not.toHaveProperty("deferredUntil");
   });
 
   test("a change is sent as one edit and the margin shows what Cortex returns", async () => {
@@ -138,6 +175,7 @@ describe("the popover", () => {
     try {
       await act(async () => dom.root.render(<I18nProvider value={createI18n("de")}><EverythingView client={client} initialDay={day} openRow={{ id: "plain", request: 1 }} /></I18nProvider>));
       const section = find(dom.container, ".time-section")!;
+      expect(section.textContent).toContain("Geschätzte Minuten");
       expect(section.textContent).toContain("Beginn");
       expect(section.textContent).toContain("Weggelegt bis");
       expect(section.textContent).toContain("Wiederholung");

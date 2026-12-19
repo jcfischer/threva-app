@@ -76,7 +76,7 @@ try {
     assert.equal(await grid.innerHTML(), original);
     assert.equal(await grid.locator(".calendar-gap").count(), 1);
     await grid.locator('[data-week-date="2027-03-10"] .calendar-gap').waitFor();
-    for (const content of ["45", "Calendar B", "Waiting for approval", "Check duration", t("week.hold.duration"), t("week.off")]) {
+    for (const content of ["45", "Calendar B", "Waiting for approval", "Check duration", t("week.hold.duration"), t("week.estimateHint"), t("week.off")]) {
       assert((await panel.innerText()).includes(content), content);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
