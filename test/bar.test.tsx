@@ -66,6 +66,6 @@ describe("bar rendering", () => {
 
   test("an error shows Cortex's message, in German the bar's labels change", () => {
     expect(render({ phase: "error", text: "x", message: "Tasks are not set up on this stack." })).toContain("Tasks are not set up on this stack.");
-    expect(render(INITIAL, "de")).toContain("Schreib etwas auf oder stell eine Frage");
+    expect(render(INITIAL, "de")).toContain("Notiz, Frage oder „Fokus auf Arbeit bis 18:30“");
   });
 });

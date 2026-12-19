@@ -1,3 +1,6 @@
+import { useFocus } from "./attention";
+import { focusCommand } from "./focus";
+import type { DeskView } from "@desk/types";
 import { useReducer } from "react";
 import { useDeskAct, type DeskAct } from "../act/use-act";
 import { openSearchHit } from "./search-result";
@@ -62,7 +65,8 @@ function rowLabel(t: I18n["t"], row: Suggestion): string {
   return row.kind === "ask" ? t("bar.row.ask", { text: row.text }) : t("bar.row.note", { text: row.text });
 }
 
-export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, onOpenConversation, reference, onRemoveReference, onShowCard, entries = [] }: {
+export function BarView({ focus, state, send, onSubmit, onSearch, onNote, onKeep, onAsk, onUndo, onOpenHit, onOpenConversation, reference, onRemoveReference, onShowCard, entries = [] }: {
+  focus?: ReturnType<typeof useFocus>;
   state: BarState;
   send: (e: BarEvent) => void;
   onSubmit: (row?: Suggestion) => void;
@@ -80,11 +84,11 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
 }) {
   const { t } = useI18n();
   const text = "text" in state ? state.text : "";
-  const busy = state.phase === "asking" || state.phase === "creating" || state.phase === "talking" || state.phase === "searching";
+  const busy = focus?.busy === true || state.phase === "asking" || state.phase === "creating" || state.phase === "talking" || state.phase === "searching";
   const blocked = reference && blockedReason(reference);
   const refusedEvidence = state.phase === "error" && state.reason?.startsWith("evidence-");
   const asked = state.phase === "conversation" ? state.reference : undefined;
-  const rows = state.phase === "idle" ? suggest(text, entries) : [];
+  const rows = !focus && state.phase === "idle" ? suggest(text, entries) : [];
   const marked = state.phase === "idle" ? Math.min(state.active, Math.max(rows.length - 1, 0)) : 0;
   return (
     <section className="bar1" aria-label={t("bar.label")}>
@@ -97,7 +101,9 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
         onChange={(e) => { send({ type: "typed", text: e.target.value }); }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            onSubmit(rows[marked]);
+            if (focus && reference) return;
+            if (focus) focus.enter();
+            else onSubmit(rows[marked]);
             return;
           }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -122,6 +128,7 @@ export function BarView({ state, send, onSubmit, onSearch, onNote, onKeep, onAsk
           </>}
         </div>
       )}
+      {focus && reference ? <span role="status">{t("focus.detach")}</span> : focus?.panel}
       {rows.length > 0 && (
         <div className="sugg" role="listbox" aria-label={t("bar.list")}>
           {rows.map((row, i) => (
@@ -280,8 +287,9 @@ export async function takeAsk(client: DeskClient, text: string, send: BarSend, r
   return false;
 }
 
-export function Bar({ client, entries = [], onPull, onChange, onOpenConversation, reference, onRemoveReference, onAsked, onShowCard }: {
+export function Bar({ desk, client, entries = [], onPull, onChange, onOpenConversation, reference, onRemoveReference, onAsked, onShowCard }: {
   client: DeskClient;
+  desk?: DeskView | null;
   entries?: readonly Entry[];
   onPull?: (k: string) => void;
   onChange: () => void;
@@ -295,6 +303,8 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
   const { act } = useDeskAct(onChange);
   const text = "text" in state ? state.text : "";
 
+  const focus = useFocus(client, desk, text, () => { send({ type: "clear" }); }, onChange);
+  const focusing = state.phase === "idle" && focusCommand(text);
   const ask = async () => {
     if (await takeAsk(client, text, send, reference)) onAsked?.();
   };
@@ -347,7 +357,11 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
   return (
     <BarView
       state={state}
-      send={send}
+      focus={focusing ? focus : undefined}
+      send={event => {
+        if (event.type === "typed" || event.type === "clear") focus.reset();
+        send(event);
+      }}
       entries={entries}
       onSubmit={(row) => { void onSubmit(row); }}
       onSearch={() => { void onSearch(); }}
