@@ -2,11 +2,12 @@ import type { Messages } from "./catalog";
 
 export const de: Messages = {
   "evening.title": "Abendbilanz",
-  "evening.missing": "Für den Vergleich fehlt die Morgenübersicht.",
-  "evening.empty": "Keine Aufgaben in der Morgenübersicht.",
+  "evening.missing": "Für den Vergleich fehlt der bestätigte Plan.",
+  "evening.empty": "Keine Aufgaben im bestätigten Plan.",
   "evening.carried": "In die morgige Übersicht übernommen",
   "evening.unavailable": "Aufgabe nicht verfügbar",
   "evening.stale": "Der Tag hat sich geändert. Bitte prüfe die aktuelle Übersicht.",
+  "evening.skipped": "Ausgelassen",
   "evening.handled": "Erledigt",
   "evening.missed": "Verpasst",
   "evening.outstanding": "Offen",

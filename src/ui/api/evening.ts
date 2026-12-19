@@ -7,7 +7,7 @@ export type { EveningReview, EveningRequest, EveningReceipt };
 const count = (value: unknown) => value === null || time(value);
 const rows = arrayOf(shape<NonNullable<EveningReview["intentions"]>[number]>({
   taskId: text, title: value => value === null || text(value),
-  status: oneOf({ handled: true, missed: true, outstanding: true, unknown: true }),
+  status: oneOf({ handled: true, skipped: true, missed: true, outstanding: true, unknown: true }),
   carried: value => typeof value === "boolean",
 }));
 const review = shape<EveningReview>({

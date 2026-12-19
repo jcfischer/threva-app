@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { newRequestId, type DeskClient, type RequestId } from "@desk/client";
 import type { EveningReview } from "@desk/evening";
 import type { DeskView } from "@desk/types";
+import { dateInZone } from "../calendar";
 import { useI18n, type TextKey } from "../i18n";
 
 interface Choice { taskId: string; id: RequestId }
@@ -60,15 +61,17 @@ export function CarryLabel({ id }: { id: string }) {
 export function Evening({ client, desk, enabled, children }: { client: DeskClient; desk?: DeskView | null; enabled: boolean; children: ReactNode }) {
   const [review, setReview] = useState<EveningReview | null>();
   const [revision, setRevision] = useState(0);
+  const day = desk && (desk.myDay?.date ?? dateInZone(desk.generatedAt, desk.timeZone));
+  useLayoutEffect(() => () => { setReview(undefined); }, [client, day, enabled]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !day) return;
     let live = true;
     void client.evening().then(result => {
       if (live) setReview(result.ok ? result.data : result.status === 403 ? undefined : null);
     });
     return () => { live = false; };
-  }, [client, desk?.generatedAt, enabled, revision]);
-  const visible = enabled && desk ? review : undefined;
+  }, [client, day, desk?.generatedAt, enabled, revision]);
+  const visible = enabled && day && review?.day === day ? review : undefined;
   const { t } = useI18n();
   return <Carried.Provider value={new Set(visible?.carryOver.map(row => row.taskId))}>
     {enabled && review === null && <p role="status">{t("evening.failed")}</p>}

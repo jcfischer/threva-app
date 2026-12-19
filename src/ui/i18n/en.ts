@@ -1,10 +1,11 @@
 export const en = {
   "evening.title": "Evening review",
-  "evening.missing": "No morning snapshot is available for comparison.",
-  "evening.empty": "No tasks in the morning snapshot.",
+  "evening.missing": "No confirmed plan is available for comparison.",
+  "evening.empty": "No tasks in the confirmed plan.",
   "evening.carried": "Carried into tomorrow’s briefing",
   "evening.unavailable": "Task unavailable",
   "evening.stale": "The day changed. Check the latest review.",
+  "evening.skipped": "Skipped",
   "evening.handled": "Handled",
   "evening.missed": "Missed",
   "evening.outstanding": "Outstanding",

@@ -4,7 +4,7 @@ import { carryResult, eveningResult, type EveningReview } from "@desk/evening";
 import { createMemoryClient } from "@desk/memory-client";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { Evening } from "../src/ui/day/evening";
-import { DAY, view } from "./fixtures/desk";
+import { DAY, NOW, view } from "./fixtures/desk";
 import { mountDom } from "./fixtures/dom";
 
 const review: EveningReview = {
@@ -12,6 +12,7 @@ const review: EveningReview = {
   intentions: [
     { taskId: "one", title: "Finish draft", status: "outstanding", carried: false },
     { taskId: "two", title: null, status: "unknown", carried: false },
+    { taskId: "routine", title: "Weekly review", status: "skipped", carried: false },
     { taskId: "three", title: "Collect paper", status: "handled", carried: false },
   ],
   carryOver: [{ taskId: "four", title: "Read proof" }],
@@ -50,6 +51,7 @@ test("Day preserves unknown upkeep and retries only the confirmed request", asyn
       dom.root.render(<I18nProvider value={createI18n("en")}><Evening client={client} desk={view({})} enabled>{null}</Evening></I18nProvider>);
     });
     expect(dom.container.textContent).toContain("Helped · 3. Missed · 0.");
+    expect(dom.container.textContent).toContain("Weekly review · Skipped");
     expect(dom.container.textContent).toContain("Upkeep in minutes · Unknown");
     expect(dom.container.textContent?.match(/Read proof/g)).toHaveLength(1);
     expect(dom.container.querySelectorAll("button")).toHaveLength(1);
@@ -61,6 +63,32 @@ test("Day preserves unknown upkeep and retries only the confirmed request", asyn
     await click("Retry same request");
     expect(client.calls[1]?.args[0]).toEqual({ taskId: "one", version: review.version, confirmed: true });
     expect(client.calls[2]?.args).toEqual(client.calls[1]?.args);
+  } finally {
+    await dom.cleanup();
+  }
+});
+
+test("a fresh review is required after Day changes date or recovers from an error", async () => {
+  const dom = mountDom();
+  const client = createMemoryClient();
+  client.seed("evening", { ok: true, data: review });
+  const show = async (enabled: boolean, delta = 0) => {
+    const desk = view({ generatedAt: NOW + delta, timeZone: "Europe/Zurich" });
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("en")}><Evening client={client} desk={desk} enabled={enabled}>{null}</Evening></I18nProvider>);
+    });
+  };
+  try {
+    await show(true);
+    expect(dom.container.textContent).toContain("Read proof");
+    await show(true, 86_400_000);
+    expect(dom.container.textContent).not.toContain("Read proof");
+    await show(true);
+    expect(dom.container.textContent).toContain("Read proof");
+    await show(false);
+    client.evening = () => new Promise(() => {});
+    await show(true);
+    expect(dom.container.textContent).not.toContain("Read proof");
   } finally {
     await dom.cleanup();
   }
