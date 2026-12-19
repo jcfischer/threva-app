@@ -188,6 +188,11 @@ async function refusedSend(page: Page, writes: Write[], width: number, message: 
   assert.equal(await page.getByRole("button", { name: "Open the conversation", exact: true }).count(), 0, "A refused question starts no conversation");
   assert.equal(await input.inputValue(), question, "A refusal keeps the typed question");
   assert.equal(await chip.count(), 1, "A refusal keeps the reference so the person can decide");
+  await Promise.all([page.waitForResponse(response => response.url() === origin + asksPath), input.press("Enter")]);
+  await bar.getByRole("alert").getByText(message, { exact: true }).waitFor();
+  assert.deepEqual(writes.map(write => write.path), [asksPath, asksPath]);
+  assert.deepEqual(writes[1]?.body.reference, writes[0]?.body.reference);
+  assert.equal(writes[1]?.body.localOnly, true);
   await assertFits(page);
   console.log(`${width}px: refusal "${message}" is visible and nothing is opened`);
 }

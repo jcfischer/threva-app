@@ -309,7 +309,7 @@ export function Bar({ client, entries = [], onPull, onChange, onOpenConversation
   const onSubmit = async (row?: Suggestion) => {
     if (!canSubmit(state)) return;
     const next = actFor(row);
-    if (state.phase === "error" && state.reason && !row) return ask();
+    if (state.phase === "error" && state.retryAsk && !row) return ask();
     if (state.phase === "search-error" && !row) return onSearch();
     if (next.kind === "search") return onSearch();
     if (next.kind === "ask") return ask();

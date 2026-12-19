@@ -14,7 +14,7 @@ export type BarState =
   | { phase: "created"; message: string; undo: { id: string; requestId: RequestId } | null }
   | { phase: "talking"; text: string }
   | { phase: "conversation"; text: string; id: string; reference?: AskReferenceView }
-  | { phase: "error"; text: string; message: string | null; reason?: AskRefusalReason };
+  | { phase: "error"; text: string; message: string | null; reason?: AskRefusalReason; retryAsk?: true };
 
 export type BarEvent =
   | { type: "search" }
@@ -90,7 +90,7 @@ export function barReducer(state: BarState, event: BarEvent): BarState {
     case "started":
       return { phase: "conversation", text: textOf(state), id: event.id, ...(event.reference ? { reference: event.reference } : {}) };
     case "failed":
-      return { phase: "error", text: textOf(state), message: event.message, ...(event.reason ? { reason: event.reason } : {}) };
+      return { phase: "error", text: textOf(state), message: event.message, ...(state.phase === "talking" ? { retryAsk: true } : {}), ...(event.reason ? { reason: event.reason } : {}) };
     case "reset":
       return INITIAL;
   }

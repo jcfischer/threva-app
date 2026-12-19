@@ -349,6 +349,17 @@ describe("asking about a Desk card", () => {
     expect(asked).toBe(0);
   });
 
+  test("Enter retries an ask after an unknown refusal without capturing a note", async () => {
+    const wired = wire(() => Response.json({ ok: false, error: "Try again.", refusal: { reason: "future-reason" } }, { status: 409 }));
+    await mountReference(wired.client, () => {});
+    await type("Why before noon?");
+    await enter();
+    await enter();
+    expect(wired.sent).toHaveLength(2);
+    expect(wired.sent[1]?.path).toBe(wired.sent[0]?.path);
+    expect(wired.sent[1]?.body).toMatchObject({ text: "Why before noon?", reference: { card: source, evidence: ["e1"] }, localOnly: true });
+  });
+
   test("each typed refusal reason has English and German text, and an unknown or missing reason falls back to Cortex's text", async () => {
     const reasons = ["evidence-revoked", "evidence-missing", "evidence-unverified", "local-unavailable"] as const;
     const texts = new Set<string>();
