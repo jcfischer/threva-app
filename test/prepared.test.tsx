@@ -12,9 +12,9 @@ const sample: PreparedUpdate = {
   gaps: [],
 };
 
-function render(prepared?: PreparedUpdate) {
+function render(prepared?: PreparedUpdate, timeZone = "UTC") {
   return renderToStaticMarkup(<I18nProvider value={createI18n("en")}><BriefingView
-    view={view({ prepared, timeZone: "UTC" })} now={NOW} queue={[]} onPull={() => {}} />
+    view={view({ prepared, timeZone })} now={NOW} queue={[]} onPull={() => {}} />
   </I18nProvider>);
 }
 
@@ -39,4 +39,11 @@ test("an incomplete comparison does not claim a change, and malformed data leave
   expect(absent).not.toContain("Site visit");
   expect(render({ ...sample, preparedAt: NaN })).toBe(render());
   expect(render({ ...sample, preparedAt: NOW + 100 })).toBe(render());
+});
+
+test("a move between repeated Zurich clock times shows the two offsets", () => {
+  const previousAt = Date.parse("2026-10-25T00:30:00Z");
+  const at = Date.parse("2026-10-25T01:30:00Z");
+  const html = render({ ...sample, changes: [{ ...sample.changes[0], previousAt, at }] }, "Europe/Zurich");
+  expect(html).toMatch(/moved from .*GMT\+02:00 to .*GMT\+01:00/);
 });
