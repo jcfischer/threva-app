@@ -12,7 +12,18 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale, timezoneId: "America/Los_Angeles", serviceWorkers: "block" });
     page.setDefaultTimeout(4000);
     const { desk, outline, preview } = previewFixture();
-    const before = structuredClone(outline);
+    await page.addInitScript(() => {
+      const plans: unknown[] = [];
+      Object.assign(window, { plans });
+      const parse = Object.getOwnPropertyDescriptor(Response.prototype, "json")?.value as (this: Response) => Promise<unknown>;
+      Response.prototype.json = async function (this: Response) {
+        const value: unknown = await parse.call(this);
+        if (this.url && new URL(this.url).pathname === "/api/desk/my-day") plans.push(value);
+        return value;
+      };
+    });
+    const plans = () => page.evaluate(() => (window as Window & { plans?: unknown[] }).plans ?? []);
+    const storage = () => page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) }));
     const errors: string[] = [];
     const reads: string[] = [];
     let status = 200;
@@ -45,6 +56,15 @@ try {
     const grid = page.locator(".week-grid");
     await grid.getByText("Renew permit").waitFor();
     const original = await grid.innerHTML();
+    const before = await storage();
+    const initial = await plans();
+    assert(initial.length > 0);
+    const unchanged = async () => {
+      assert.deepEqual(await storage(), before);
+      const copies = await plans();
+      assert(copies.length >= initial.length);
+      for (const plan of copies) assert.deepEqual(plan, initial[0]);
+    };
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const trigger = button(t("week.preview"));
     const panel = page.locator(".week-preview");
@@ -66,6 +86,7 @@ try {
     await button(t("conversation.back")).press("Enter");
     await focus(draft);
     await button(t("week.hide")).click();
+    await unchanged();
     assert.equal(await draft.count(), 0);
     await page.clock.fastForward(POLL_MS + 100);
     assert.equal(await draft.count(), 0);
@@ -80,7 +101,7 @@ try {
     await panel.getByRole("button", { name: t("time.cancel") }).click();
     await focus(trigger);
     assert.equal(await grid.innerHTML(), original);
-    assert.deepEqual(outline, before);
+    await unchanged();
     await trigger.click();
     await draft.waitFor();
     desk.weekRevision = "b".repeat(64);
