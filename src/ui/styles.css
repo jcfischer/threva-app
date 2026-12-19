@@ -441,6 +441,9 @@ html{color-scheme:light dark}body{margin:0;font-size:14px}[hidden]{display:none!
 .conversation{display:flex;flex-direction:column;gap:14px;max-width:760px;width:100%;margin:0 auto}
 .conversation-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .conversation-head h2{margin:0;font-size:20px;overflow-wrap:anywhere}
+.conversation-linked{background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-wrap:anywhere}
+.conversation-linked li{margin-top:6px}
+.conversation-linked p{margin:2px 0 0;white-space:pre-wrap;color:var(--dim)}
 .conversation-organize{display:flex;gap:8px}
 .conversations{display:flex;flex-direction:column;gap:12px}
 .conversations-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

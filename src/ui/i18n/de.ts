@@ -1232,6 +1232,8 @@ export const de: Messages = {
   "bar.created": "Behalten.",
   "bar.started": "Das Gespräch hat begonnen.",
   "bar.openConversation": "Gespräch öffnen",
+  "conversation.linked": "Verknüpfte Arbeit",
+  "conversation.sourceUnavailable": "Nicht verfügbar",
   "conversation.label": "Gespräch",
   "conversation.back": "Zurück",
   "conversation.opening": "Das Gespräch wird geöffnet…",

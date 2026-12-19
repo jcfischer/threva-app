@@ -1230,6 +1230,8 @@ export const en = {
   "bar.created": "Kept.",
   "bar.started": "The conversation has started.",
   "bar.openConversation": "Open the conversation",
+  "conversation.linked": "Linked work",
+  "conversation.sourceUnavailable": "Unavailable",
   "conversation.label": "Conversation",
   "conversation.back": "Back",
   "conversation.opening": "Opening the conversation…",

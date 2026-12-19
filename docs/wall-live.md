@@ -18,7 +18,7 @@ bun scripts/verify-wall-placement.ts /tmp/threva-placement
 
 Playwright serves synthetic Day and Wall responses on separate origins. The journey checks the Day draft, inline details, keyboard navigation, fullscreen, evidence, privacy, source failure, refresh, revocation and an unsupported capability at both target sizes. The placement check repeats six scenarios in English and German. Run `bun test test/wall-client.test.ts test/wall-acceptance.test.tsx` for late replies, lease expiry and audience changes.
 
-For an additional server check, use only fresh isolated sample stacks running the candidate assets. Supply the Day address explicitly. The current launcher requires Cortex v6.77.0. Enable the dedicated Wall listener on the v1 stack. Use the corresponding historical launcher for an older stack. The legacy stack lacks the Wall directory.
+For an additional server check, use only fresh isolated sample stacks running the candidate assets. Supply the Day address explicitly. The current launcher requires Cortex v6.78.0. Enable the dedicated Wall listener on the v1 stack. Use the corresponding historical launcher for an older stack. The legacy stack lacks the Wall directory.
 
 ```sh
 THREVA_WALL_LIVE=v1 bun run verify:ui wall-live --url http://127.0.0.1:18790/ --out /tmp/threva-v1

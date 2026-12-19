@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { ConversationEntry, ConversationMeta } from "@desk/types";
 import { useI18n, type I18n } from "../i18n";
+import { LinkedWork } from "./linked-work";
 import { FollowTask, canOffer } from "./follow";
 import { Markdown } from "../markdown";
 import { isPending, saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
@@ -112,6 +113,7 @@ export function ConversationScreen({ canFollow, client, id, assistantName, onBac
         <button type="button" className={`btn${archived ? " pri" : ""}`} disabled={c.organizing} onClick={() => { void c.organize({ state: archived ? "current" : "archived" }); }}>{t(archived ? "conversation.restore" : "conversation.archive")}</button>
       </div>
     </header>
+    {!c.readError && conversation.id === id && <LinkedWork sources={c.detail.sources} />}
     {c.organizeFailed && <p className="faint" role="alert">{t("conversation.unorganized")}</p>}
     {readAlert}
     <div className="conversation-stream">

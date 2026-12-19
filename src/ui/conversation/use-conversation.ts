@@ -101,6 +101,8 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
         return;
       }
       const next = read.data;
+      setReadError(null);
+      setDetail(next);
       const signature = signatureOf(next);
       let list: ConversationEntry[] | null = null;
       if (full || signature !== seen) {
@@ -111,8 +113,6 @@ export function useConversation(client: DeskClient, id: string, schedule: Schedu
           seen = signature;
         }
       }
-      setReadError(null);
-      setDetail(next);
       if (list) {
         const recorded = list;
         dispatch({ type: "history", entries: recorded });
