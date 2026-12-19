@@ -60,10 +60,10 @@ try {
   await sample.locator("select").evaluate(select => { select.append(new Option("Balance task · South")); });
   await assert.rejects(checkFollowUp(sample), /Make must be enabled/);
   await controls.close();
-  const results = [];
-  for (const client of ["Threva", "Mission Control"]) {
+  const full = { linkedRecord: true, sourceContext: true, denialNotice: true, task: true, destination: true };
+  for (const [client, width] of [["Threva", 390], ["Threva", 1440], ["Mission Control", 1440]] as const) {
     const mc = client === "Mission Control";
-    const page = await browser.newPage({ serviceWorkers: "block", locale: "en" });
+    const page = await browser.newPage({ serviceWorkers: "block", locale: "en", viewport: { width, height: 844 } });
     page.setDefaultTimeout(3500);
     const errors: string[] = [];
     const reads = new Set<string>();
@@ -104,6 +104,7 @@ try {
     const task = screen.getByRole("button", { name: "Balance task", exact: true });
     const target = screen.getByLabel("What to make");
     const link = screen.locator('a[href="https://example.invalid/project/7"]');
+    await link.waitFor();
     if (mc) await Promise.all([task.waitFor(), target.waitFor()]);
     const attach = screen.getByRole("button", { name: /^(link|attach|add) (a |another )?(source|record)/i });
     assert.equal(await attach.count(), 0);
@@ -118,20 +119,21 @@ try {
       await checkFollowUp(screen);
       assert(reads.has("/api/conversations/capabilities") && reads.has(path + "/proposals") && reads.has("/api/desk/drafts"));
     }
-    results.push(result);
+    if (!mc) {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      assert.equal(await screen.getByText(denied.id, { exact: false }).count(), 0);
+    }
+    assert.deepEqual(result, mc || strict ? full : { ...full, task: false, destination: false });
     await screen.getByRole("button", { name: mc ? "Leave" : "Back", exact: true }).click();
     await page.getByText("Archived", { exact: true }).first().click();
     await open(archived.conversation.title, archivedPath);
     assert(await composer.isDisabled());
     assert(await screen.getByRole("button", { name: "Send", exact: true }).isDisabled());
     assert(await screen.getByRole("button", { name: "Restore", exact: true }).isEnabled());
-    console.log(client, "resumed, archived send disabled", result);
+    console.log(client, width, "resumed, archived send disabled", result);
     assert.deepEqual(errors, []);
     await page.close();
   }
-  assert.deepEqual(results[1], { linkedRecord: true, sourceContext: true, denialNotice: true, task: true, destination: true });
-  if (strict) assert.deepEqual(results[0], results[1]);
-  else assert.deepEqual(results[0], { linkedRecord: false, sourceContext: false, denialNotice: false, task: false, destination: false });
 } finally {
   await browser.close();
 }
