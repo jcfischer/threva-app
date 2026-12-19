@@ -18,7 +18,8 @@ import { QueueView } from "./queue/queue-view";
 import { buildQueue, EMPTY_SESSION, isDevelopmentItem, pin, type Entry, type Session } from "./queue/order";
 import { useDesk, type DeskState } from "./queue/use-desk";
 import { useStartup } from "./queue/use-startup";
-import { supportsEvidenceChecks, supportsOutcomeTrend } from "@desk/desk-version";
+import { DayReceipts } from "./conversation/follow";
+import { supportsMinor, supportsEvidenceChecks, supportsOutcomeTrend } from "@desk/desk-version";
 import type { Startup } from "@desk/startup";
 import { WeekView } from "./week/view";
 import { DevelopmentPage } from "./development/page";
@@ -166,6 +167,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
   const now = Date.now();
   const queue = state.view ? buildQueue(state.view, state.studio, session, now, state.pick) : [];
   const hidden = desk !== null || conversation !== null || settings;
+  const canFollow = startup.state === "ready" && supportsMinor(startup.version ?? "", 25);
   const trendAvailable = startup.state === "ready" && supportsOutcomeTrend(startup.version ?? "");
   const dayOpening = useDayOpening(api.trend, trendAvailable && view === "day", !hidden && state.view !== null);
   const reference = currentReference(queue, attached, startup.state === "ready" && supportsEvidenceChecks(startup.version ?? ""));
@@ -203,6 +205,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "day" && <NotifyControl notifier={notifier} />}
         {view === "day" && desk === null && (
           <Activity mode={hidden ? "hidden" : "visible"}>
+            {canFollow && !hidden && state.view && <DayReceipts client={api} snapshot={state.view.generatedAt} zone={state.view.timeZone} onOpen={setConversation} />}
             <DayView client={api} state={state} session={session} setSession={setSession} now={now} queue={queue} onOpenDesk={slug => { setDesk({ slug, from: "day" }); }} onBriefingOpen={attach} onOpenDevelopment={() => { setView("development"); }} focusRequested={focusDay} onFocused={() => { setFocusDay(false); }} />
           </Activity>
         )}
@@ -221,7 +224,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
         {view === "conversations" && <ConversationsView client={api} assistantName={state.view?.assistantName} active={desk === null && conversation === null} onOpen={id => { setDesk(null); setConversation(id); }} />}
       </div>
       {settings && <SettingsScreen client={api} onChange={state.refresh} onBack={() => { setSettings(false); }} />}
-      {conversation !== null && desk === null && <ConversationScreen client={api} id={conversation} assistantName={state.view?.assistantName} onBack={() => { setConversation(null); }} />}
+      {conversation !== null && desk === null && <ConversationScreen canFollow={canFollow} client={api} id={conversation} assistantName={state.view?.assistantName} onBack={() => { setConversation(null); }} />}
       {desk && <DeskScreen client={api} slug={desk.slug} from={desk.from} state={state} now={now} onBack={() => { setDesk(null); }} />}
     </main>
   );

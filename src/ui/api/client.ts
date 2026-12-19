@@ -1,3 +1,4 @@
+import { followResult, receiptsResult, type FollowRequest, type FollowReceipt, type FollowAnswer } from "./follow";
 import { attentionResult, type AttentionReply, type AttentionRequest } from "./attention";
 import { outcomeTrendResult, type OutcomeTrendRequest, type OutcomeTrendWorkspace } from "./outcome-trend";
 import type { RequestId } from "./request-id";
@@ -55,6 +56,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 const PATHS = {
   desk: "/api/desk",
   placement: "/api/desk/placement",
+  follow: "/api/desk/follow",
   attention: "/api/desk/attention",
   outcomeTrend: "/api/desk/portfolio/outcomes/trend",
   liveWork: "/api/desk/live-work",
@@ -204,6 +206,8 @@ export interface DeskContract {
 export type ContractCalls = () => Call<DeskContract>;
 
 export interface DeskClient {
+  receipts(): Call<{ receipts: FollowReceipt[] }>;
+  follow(input: FollowRequest, requestId: RequestId): Call<FollowAnswer>;
   attention(input: AttentionRequest, requestId: RequestId): Call<AttentionReply>;
   search(query: string): Call<DeskSearchResponse>;
   desk(signal?: AbortSignal): Call<DeskView>;
@@ -251,6 +255,13 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       signal,
     ),
     rules,
+    receipts: async () => receiptsResult(await call<unknown>(fetchImpl, PATHS.follow, {
+      cache: "no-store", mode: "same-origin", redirect: "error",
+    })),
+    follow: async (input, requestId) => followResult(await call<unknown>(fetchImpl, PATHS.follow, {
+      method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
+      headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
+    }), input, requestId),
     attention: async (input, requestId) => attentionResult(await call<unknown>(fetchImpl, PATHS.attention, {
       method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
       headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
