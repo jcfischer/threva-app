@@ -13,17 +13,28 @@ const reasons: Record<DayRow["reason"], TextKey> = {
   stale: "dayOff.stale",
 };
 
-export const DayOrderContext = createContext<DayOrder | undefined>(undefined);
+type PlanStatus = "primary" | "aside";
+export const PlanContext = createContext<ReadonlyMap<string, PlanStatus> | undefined>(undefined);
+
+export function planStatuses(order: DayOrder | undefined) {
+  if (!order) return;
+  const statuses = new Map<string, PlanStatus>();
+  for (const row of order.primary) {
+    if (!row.inspect && row.reason !== "unclassified") statuses.set(row.k, "primary");
+  }
+  for (const row of order.setAside) {
+    if (!row.inspect) statuses.set(row.k, "aside");
+  }
+  return statuses;
+}
 
 export function PlanLabel({ id }: { id: string }) {
   const { t } = useI18n();
-  const order = useContext(DayOrderContext);
-  if (!order) return null;
-  const key = `d:${id}`;
-  const aside = order.setAside.some(row => row.k === key && !row.inspect);
-  const row = order.primary.find(row => row.k === key && !row.inspect);
-  if (!aside && row && row.reason !== "unclassified") return null;
-  return <small className="faint"> · {t(aside ? "dayOff.aside" : "dayOff.unknown")}</small>;
+  const statuses = useContext(PlanContext);
+  if (!statuses) return null;
+  const status = statuses.get(`d:${id}`);
+  if (status === "primary") return null;
+  return <small className="faint"> · {t(status === "aside" ? "dayOff.aside" : "dayOff.unknown")}</small>;
 }
 
 export function DayOff({ order, showAll, toggle, queue, onPull }: {

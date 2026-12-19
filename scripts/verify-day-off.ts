@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { POLL_MS } from "../src/ui/queue/use-desk";
-import { date, sunday } from "../test/fixtures/day-off";
+import { date, sunday, sundayWithRoutineInPlan } from "../test/fixtures/day-off";
 import { item, served } from "../test/fixtures/desk";
 import { blockers } from "../test/fixtures/blocked";
 import { row } from "../test/fixtures/outline";
@@ -110,12 +110,7 @@ try {
     assert.equal((await page.locator("body").innerText()).match(/\bevents\b/g)?.length, 1);
     await checkWidth();
     for (const phase of ["proposed", "started"] as const) {
-      desk = sunday(phase);
-      assert(desk.myDay && desk.dayOff);
-      const routine = desk.dayOff.setAside[0];
-      assert(routine.kind === "task");
-      routine.inPlan = true;
-      desk.myDay.items = [...desk.myDay.items, { task: { id: routine.id, title: routine.title }, areaTitle: "Work" }];
+      desk = sundayWithRoutineInPlan(phase);
       desk.items.push(blockers.setup, { ...blockers.setup, key: "another", title: "Restore workspace", urgency: "now" });
       await page.clock.fastForward(POLL_MS + 100);
       await page.locator(".timeline").getByText("Set aside in Day", { exact: false }).waitFor();

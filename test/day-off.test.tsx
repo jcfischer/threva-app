@@ -4,7 +4,7 @@ import { createI18n, I18nProvider } from "../src/ui/i18n";
 import { DayView } from "../src/ui/app";
 import { dayOrder } from "../src/ui/queue/day-off";
 import { buildQueue, EMPTY_SESSION, pin } from "../src/ui/queue/order";
-import { sunday } from "./fixtures/day-off";
+import { sunday, sundayWithRoutineInPlan } from "./fixtures/day-off";
 import { item } from "./fixtures/desk";
 import { createMemoryClient } from "@desk/memory-client";
 
@@ -90,12 +90,8 @@ test("a proposal stays intact at the first in-plan priority and live interruptio
 
 for (const phase of ["proposed", "started"] as const) {
   test(`day-off preview explains the unchanged ${phase} plan and preserves urgent and unknown cards`, () => {
-    const desk = sunday(phase);
-    if (!desk.myDay || !desk.dayOff) throw new Error("Missing fixture");
-    desk.myDay.items = [...desk.myDay.items, { task: { id: "routine", title: "Sort receipts" }, areaTitle: "Work" }];
-    const routine = desk.dayOff.setAside[0];
-    if (routine?.kind !== "task") throw new Error("Missing routine task");
-    routine.inPlan = true;
+    const desk = sundayWithRoutineInPlan(phase);
+    if (!desk.dayOff) throw new Error("Missing day-off order");
     desk.items.push(item({ key: "urgent", kind: "reminder", urgency: "now" }), item({ key: "unknown", kind: "reminder" }));
     desk.dayOff.setAside.push({ kind: "item", key: "urgent", reason: "stale" }, { kind: "item", key: "unknown", reason: "unclassified" });
     const before = JSON.stringify(desk);
