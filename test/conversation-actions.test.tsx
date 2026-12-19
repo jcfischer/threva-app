@@ -97,6 +97,7 @@ test("draft chooses the exact connection, retries the same request and never del
   await click("Make");
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0].request).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
   expect(writes[0].path).toBe("/api/desk/drafts");
   expect(writes[0].body).toEqual({ capabilityId: "balance.task.create", connectionId: "south", entryId: "last", conversationId: "c-1" });
   expect(button("Make")?.disabled).toBe(true);

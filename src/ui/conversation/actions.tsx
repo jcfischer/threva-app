@@ -21,49 +21,68 @@ function belongs(view: Proposal | undefined, id: string, entryId: string): view 
     typeof task.proposalId === "string" && /^[a-f0-9-]{36}$/.test(task.proposalId);
 }
 
-function Task({ client, id, entryId, title, pending }: Exchange & { pending?: Proposal }) {
+interface Submission {
+  proposalId: string;
+  fields: TaskFields;
+  confirming: boolean;
+}
+
+function useTaskAttempt() {
+  const [proposalId] = useState(newRequestId);
+  const [confirmationId] = useState(newRequestId);
+  const [submission, setSubmission] = useState<Submission>();
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  return { proposalId, confirmationId, submission, setSubmission, busy, setBusy, lock };
+}
+
+type TaskAttempt = ReturnType<typeof useTaskAttempt>;
+
+function Task({ client, id, entryId, title, pending, attempt }: Exchange & { pending?: Proposal; attempt: TaskAttempt }) {
   const { t } = useI18n();
   const api = client.conversations;
   const [areas, setAreas] = useState<Area[]>([]);
-  const [area, setArea] = useState("");
-  const [name, setName] = useState(title);
+  const { submission, setSubmission, busy, setBusy, proposalId, confirmationId, lock } = attempt;
+  const submitted = submission !== undefined;
+  const [area, setArea] = useState(submission?.fields.area ?? "");
+  const [name, setName] = useState(submission?.fields.title ?? title);
   const [view, setView] = useState(pending);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const [proposalId] = useState(newRequestId);
-  const [confirmationId] = useState(newRequestId);
-  const [submitted, setSubmitted] = useState(false);
+
   useEffect(() => {
     if (view) return;
-    const state = { active: true };
+    let active = true;
+    const isActive = () => active;
     void (async () => {
       const result = await api.areas();
-      if (!result.ok) { if (!state.active) return; setError(result.message ?? t("exchange.unavailable")); return; }
+      if (!isActive()) return;
+      if (!result.ok) { setError(result.message ?? t("exchange.unavailable")); return; }
       let choices: Area[] = [];
       if (result.data?.enabled) choices = result.data.areas;
       else if (result.data?.enabled === false) {
         const desk = await client.desk();
         if (desk.ok && desk.data.myDay && Array.isArray(desk.data.areas)) choices = desk.data.areas.map(row => ({ ref: row.id, label: row.label }));
       }
-      if (!state.active) return;
+      if (!isActive()) return;
       if (!Array.isArray(choices) || !choices.length || choices.some(row => !row.ref || typeof row.label !== "string")) { setError(t("exchange.unavailable")); return; }
       setAreas(choices);
     })();
-    return () => { state.active = false; };
+    return () => { active = false; };
   }, [api, client, t, view]);
   const canConfirm = view?.feedback === "proposed" && ready(view.capability) && view.refusal === null &&
     Array.isArray(view.missing) && view.missing.length === 0 && Number.isInteger(view.proposal.revision) && view.proposal.revision > 0 &&
     /^[a-f0-9]{64}$/.test(view.digest) && !!view.proposal.fields.area && !!view.proposal.fields.title;
+  const canPropose = !!name.trim() && areas.some(item => item.ref === area);
   async function submit() {
-    if (lock.current || (view ? !canConfirm : !name.trim() || !areas.some(item => item.ref === area))) return;
+    if (lock.current || (view ? !canConfirm : !canPropose)) return;
     lock.current = true;
     setBusy(true);
-    setSubmitted(true);
+    const fields = view?.proposal.fields ?? { title: name.trim(), area };
+    setSubmission({ proposalId: view?.proposal.proposalId ?? proposalId, fields, confirming: !!view });
     setError("");
     const result = view
       ? await api.confirm(id, view.proposal.proposalId, view.proposal.revision, view.digest, confirmationId)
-      : await api.propose(id, entryId, { title: name.trim(), area }, proposalId);
+      : await api.propose(id, entryId, fields, proposalId);
     setBusy(false);
     lock.current = false;
     if (!result.ok) {
@@ -85,7 +104,7 @@ function Task({ client, id, entryId, title, pending }: Exchange & { pending?: Pr
         {areas.map(item => <option key={item.ref} value={item.ref}>{item.label}</option>)}
       </select></label>
       <p>{t("exchange.permission")}</p>
-      <button type="button" className="btn" disabled={busy || !area || !name.trim()} onClick={() => { void submit(); }}>{t("exchange.propose")}</button>
+      <button type="button" className="btn" disabled={busy || !canPropose} onClick={() => { void submit(); }}>{t("exchange.propose")}</button>
     </>}
     {view && <>
       <p>{view.sentence}</p>
@@ -158,12 +177,18 @@ function Make({ client, id, entryId, targets }: Exchange & { targets: Target[] }
   </>;
 }
 
-export function ExchangeActions(props: Exchange) {
+export function ExchangeActions({ enabled, ...props }: Exchange & { enabled: boolean }) {
+  const attempt = useTaskAttempt();
+  return enabled ? <AvailableActions {...props} attempt={attempt} /> : null;
+}
+
+function AvailableActions({ attempt, ...props }: Exchange & { attempt: TaskAttempt }) {
   const { client, id, entryId } = props;
   const { t } = useI18n();
   const [allowed, setAllowed] = useState(false);
   const [pending, setPending] = useState<Proposal>();
-  const [open, setOpen] = useState<boolean>();
+  const [initial] = useState(attempt.submission);
+  const [open, setOpen] = useState<boolean | undefined>(initial ? true : undefined);
   const [targets, setTargets] = useState<Target[]>([]);
   const [draftNotice, setDraftNotice] = useState("");
   const [notice, setNotice] = useState("");
@@ -180,7 +205,13 @@ export function ExchangeActions(props: Exchange) {
       const capability = caps.data.types.find(item => item.type === "balance-task");
       setAllowed(ready(capability));
       if (!ready(capability)) setNotice(capability?.reason ?? "");
-      setPending(history.data.proposals.find(row => belongs(row, id, entryId) && row.feedback === "proposed"));
+      const existing = history.data.proposals.find(row => belongs(row, id, entryId) &&
+        (initial ? row.proposal.proposalId === initial.proposalId : row.feedback === "proposed"));
+      if (!existing && initial?.confirming) {
+        setAllowed(false);
+        setNotice(t("exchange.unconfirmed"));
+      }
+      setPending(existing);
     });
     void api.targets().then(result => {
       if (!state.active) return;
@@ -190,13 +221,13 @@ export function ExchangeActions(props: Exchange) {
       } else if (!result.ok && result.message) setDraftNotice(result.message);
     });
     return () => { state.active = false; };
-  }, [client, id, entryId, t]);
+  }, [client, id, entryId, initial, t]);
   if (!allowed && !targets.length && !notice && !draftNotice) return null;
   return <section className="exchange-actions" aria-label={t("exchange.group")}>
     {allowed && <button className="btn" type="button" aria-expanded={open ?? false} onClick={() => { setOpen(!open); }}>{t("exchange.task")}</button>}
     {!!targets.length && <Make {...props} targets={targets} />}
     {draftNotice && <span className="faint" role="status">{draftNotice}</span>}
     {notice && <p role="alert">{notice}</p>}
-    {allowed && open !== undefined && <div hidden={!open}><Task {...props} pending={pending} /></div>}
+    {allowed && open !== undefined && <div hidden={!open}><Task {...props} pending={pending} attempt={attempt} /></div>}
   </section>;
 }

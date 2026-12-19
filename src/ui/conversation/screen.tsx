@@ -135,8 +135,9 @@ export function ConversationScreen({ canFollow, client, id, assistantName, onBac
     </div>
     {archived && <p className="faint" role="status">{t("conversation.archived")}</p>}
     {canFollow && !c.readError && conversation.id === id && canOffer(conversation) && <FollowTask key={id} client={client} id={id} />}
-    {conversation.state === "current" && c.currentHistory && !c.sent.length && c.live === null && !c.readError && !c.working && !c.organizing && !c.sending && conversation.id === id && question &&
-      <ExchangeActions key={JSON.stringify([id, question.key])} client={client} id={id} entryId={question.key} title={conversation.title} />}
+    {conversation.id === id && question &&
+      <ExchangeActions key={JSON.stringify([id, question.key])} client={client} id={id} entryId={question.key} title={conversation.title}
+        enabled={conversation.state === "current" && c.currentHistory && !c.sent.length && c.live === null && !c.readError && !c.working && !c.organizing && !c.sending} />}
     <Compose archived={archived} sending={c.sending} onSend={c.send} />
     {c.sendError && <p className="faint" role="alert">{c.sendError.message ?? t("conversation.unsent")}</p>}
   </section>;
