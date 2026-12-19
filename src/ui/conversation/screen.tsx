@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import type { DeskClient } from "@desk/client";
 import type { ConversationEntry, ConversationMeta } from "@desk/types";
 import { useI18n, type I18n } from "../i18n";
+import { FollowTask, canOffer } from "./follow";
 import { Markdown } from "../markdown";
 import { isPending, saidCount, timeout, useConversation, type Schedule, type Sent } from "./use-conversation";
 import { eventSource, type OpenStream } from "./stream";
@@ -69,8 +70,9 @@ function Compose({ archived, sending, onSend }: { archived: boolean; sending: bo
   </div>;
 }
 
-export function ConversationScreen({ client, id, assistantName, onBack, schedule = timeout, openStream = eventSource }: {
+export function ConversationScreen({ canFollow, client, id, assistantName, onBack, schedule = timeout, openStream = eventSource }: {
   client: DeskClient;
+  canFollow?: boolean;
   id: string;
   assistantName?: string | null;
   onBack: () => void;
@@ -128,6 +130,7 @@ export function ConversationScreen({ client, id, assistantName, onBack, schedule
       {c.sent.map(unsentLines)}
     </div>
     {archived && <p className="faint" role="status">{t("conversation.archived")}</p>}
+    {canFollow && !c.readError && conversation.id === id && canOffer(conversation) && <FollowTask key={id} client={client} id={id} />}
     <Compose archived={archived} sending={c.sending} onSend={c.send} />
     {c.sendError && <p className="faint" role="alert">{c.sendError.message ?? t("conversation.unsent")}</p>}
   </section>;

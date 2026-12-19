@@ -339,3 +339,25 @@ test("attention posts exactly the requested intent, rejects mismatched previews 
   expect((await client.attention({ ...request, until: 999 }, newRequestId())).ok).toBe(false);
   expect(await client.attention({ ...request, version: "preview" }, newRequestId())).toMatchObject({ ok: false, status: 409 });
 });
+
+test("follow-up requests send the original confirmation UUID, then read the receipt without writing", async () => {
+  const requestId = newRequestId();
+  const input = { conversationId: crypto.randomUUID(), checkAt: 2000, version: "a".repeat(64) };
+  const receipt = { requestId, conversationId: input.conversationId, checkAt: 2000, taskId: "task", status: "created", verifiedAt: 1500, due: false };
+  const sent: RequestInit[] = [];
+  const client = createClient(async (path, init) => {
+    expect(path).toBe("/api/desk/follow");
+    sent.push(init ?? {});
+    if (sent.length === 1) throw new Error("response lost");
+    return Response.json(init?.method === "POST" ? { receipt } : { receipts: [receipt] });
+  });
+  expect((await client.follow(input, requestId)).ok).toBe(false);
+  expect((await client.follow(input, requestId)).ok).toBe(true);
+  expect((await client.receipts()).ok).toBe(true);
+  for (const call of sent.slice(0, 2)) {
+    expect(new Headers(call.headers).get("X-Request-Id")).toBe(requestId);
+    expect(call.body).toBe(JSON.stringify(input));
+  }
+  expect(sent[2]?.body).toBeUndefined();
+  expect(sent[2]?.method ?? "GET").toBe("GET");
+});
