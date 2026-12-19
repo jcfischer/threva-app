@@ -1,3 +1,4 @@
+import { ActiveFocus } from "./bar/attention";
 import { Activity, useEffect, useMemo, useState } from "react";
 import { createClient, type DeskClient } from "@desk/client";
 import { Bar, type BarReference } from "./bar/bar";
@@ -177,7 +178,7 @@ function Workspace({ api, startup, givenNotifier, initial }: { initial: View; ap
     <main className={`wrap${desk ? " wide" : ""}`}>
       <div className="wrap-body" hidden={hidden}>
         <Header onSettings={() => { setDesk(null); setConversation(null); setSettings(true); }} />
-        <Bar client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }}
+        <Bar desk={state.view} client={api} entries={queue} onPull={pull} onChange={state.refresh} onOpenConversation={id => { setDesk(null); setConversation(id); }}
           reference={reference} onRemoveReference={() => { setAttached(null); }} onAsked={() => { setAttached(null); }}
           onShowCard={key => {
             const target = queue.find(candidate => "item" in candidate && candidate.item.key === key);
@@ -248,6 +249,7 @@ export function DayView({ client, state, session, setSession, now, queue: given,
   const onPull = (k: string) => { setSession(session.pin === k ? session : pin(session, k)); };
   return (
     <PlanContext.Provider value={planStatuses(state.view ? dayOrder(state.view, session.pin) : undefined)}>
+      <ActiveFocus desk={state.view} refresh={state.refresh} />
       <div className="daygrid one">
         <QueueView client={client} state={state} fullQueue={queue} session={session} setSession={setSession} now={now} onOpenDesk={onOpenDesk} onBriefingOpen={onBriefingOpen} focusRequested={focusRequested} onFocused={onFocused} />
         {state.view && <aside className="rail">

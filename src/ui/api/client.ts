@@ -1,3 +1,4 @@
+import { attentionResult, type AttentionReply, type AttentionRequest } from "./attention";
 import { outcomeTrendResult, type OutcomeTrendRequest, type OutcomeTrendWorkspace } from "./outcome-trend";
 import type { RequestId } from "./request-id";
 export { newRequestId, type RequestId } from "./request-id";
@@ -54,6 +55,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 const PATHS = {
   desk: "/api/desk",
   placement: "/api/desk/placement",
+  attention: "/api/desk/attention",
   outcomeTrend: "/api/desk/portfolio/outcomes/trend",
   liveWork: "/api/desk/live-work",
   action: "/api/desk/action",
@@ -202,6 +204,7 @@ export interface DeskContract {
 export type ContractCalls = () => Call<DeskContract>;
 
 export interface DeskClient {
+  attention(input: AttentionRequest, requestId: RequestId): Call<AttentionReply>;
   search(query: string): Call<DeskSearchResponse>;
   desk(signal?: AbortSignal): Call<DeskView>;
   placement(signal?: AbortSignal): Call<PlacementSnapshot>;
@@ -248,6 +251,10 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       signal,
     ),
     rules,
+    attention: async (input, requestId) => attentionResult(await call<unknown>(fetchImpl, PATHS.attention, {
+      method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
+      headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
+    }), input),
     trend: {
       read: async () => outcomeTrendResult(await call<unknown>(fetchImpl, PATHS.outcomeTrend, {
         cache: "no-store", mode: "same-origin", redirect: "error",

@@ -320,3 +320,22 @@ test("keeps the original panel reads independent on an older compatible Desk", a
   expect(liveWork).toEqual({ ok: false, status: 404, message: null });
   expect([desk.ok, studio.ok, myDay.ok]).toEqual([true, true, true]);
 });
+
+test("attention posts exactly the requested intent, rejects mismatched previews and distinguishes stale confirmations", async () => {
+  const id = newRequestId();
+  const request = { phase: "work", until: 1000 } as const;
+  const frame = { ...request, timeZone: "Europe/Zurich", commitments: [], gaps: [], shares: [], held: [] };
+  const reply = { frame, version: "preview", confirmed: false };
+  const calls: { path: string; init?: RequestInit }[] = [];
+  const client = createClient(async (path, init) => {
+    calls.push({ path, init });
+    return calls.length === 3 ? Response.json({}, { status: 409 }) : Response.json(reply);
+  });
+  expect(await client.attention(request, id)).toEqual({ ok: true, data: reply });
+  expect(calls[0].path).toBe("/api/desk/attention");
+  expect(calls[0].init?.method).toBe("POST");
+  expect(new Headers(calls[0].init?.headers).get("X-Request-Id")).toBe(id);
+  expect(calls[0].init?.body).toBe(JSON.stringify(request));
+  expect((await client.attention({ ...request, until: 999 }, newRequestId())).ok).toBe(false);
+  expect(await client.attention({ ...request, version: "preview" }, newRequestId())).toMatchObject({ ok: false, status: 409 });
+});
