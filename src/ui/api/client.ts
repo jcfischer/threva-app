@@ -1,3 +1,4 @@
+import { eveningResult, carryResult, type EveningRequest, type EveningReceipt, type EveningReview } from "./evening";
 import { followResult, receiptsResult, type FollowRequest, type FollowReceipt, type FollowAnswer } from "./follow";
 import { attentionResult, type AttentionReply, type AttentionRequest } from "./attention";
 import { outcomeTrendResult, type OutcomeTrendRequest, type OutcomeTrendWorkspace } from "./outcome-trend";
@@ -56,6 +57,7 @@ function jsonPost<T>(fetchImpl: Fetch, path: string, body: unknown): Promise<Res
 const PATHS = {
   desk: "/api/desk",
   placement: "/api/desk/placement",
+  evening: "/api/desk/evening",
   follow: "/api/desk/follow",
   attention: "/api/desk/attention",
   outcomeTrend: "/api/desk/portfolio/outcomes/trend",
@@ -206,6 +208,8 @@ export interface DeskContract {
 export type ContractCalls = () => Call<DeskContract>;
 
 export interface DeskClient {
+  evening(): Call<EveningReview>;
+  carry(input: EveningRequest, requestId: RequestId): Call<EveningReceipt>;
   receipts(): Call<{ receipts: FollowReceipt[] }>;
   follow(input: FollowRequest, requestId: RequestId): Call<FollowAnswer>;
   attention(input: AttentionRequest, requestId: RequestId): Call<AttentionReply>;
@@ -255,6 +259,13 @@ export function createClient(fetchImpl: Fetch = (input, init) => fetch(input, in
       signal,
     ),
     rules,
+    evening: async () => eveningResult(await call<unknown>(fetchImpl, PATHS.evening, {
+      cache: "no-store", mode: "same-origin", redirect: "error",
+    })),
+    carry: async (input, requestId) => carryResult(await call<unknown>(fetchImpl, PATHS.evening, {
+      method: "POST", cache: "no-store", mode: "same-origin", redirect: "error",
+      headers: { "content-type": "application/json", "X-Request-Id": requestId }, body: JSON.stringify(input),
+    }), input, requestId),
     receipts: async () => receiptsResult(await call<unknown>(fetchImpl, PATHS.follow, {
       cache: "no-store", mode: "same-origin", redirect: "error",
     })),
