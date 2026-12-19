@@ -35,9 +35,12 @@ export function receiptsResult(result: unknown) {
   return checkedResult(result, listing);
 }
 
+export function matchesReceipt(row: FollowReceipt, input: Pick<FollowRequest, "checkAt" | "conversationId">, requestId: string) {
+  return row.requestId === requestId && row.conversationId === input.conversationId && row.checkAt === input.checkAt;
+}
+
 export function followResult(result: unknown, input: FollowRequest, requestId: string) {
   return checkedResult(result, (value): value is FollowAnswer => input.version === undefined
     ? preview(value) && value.preview.checkAt === input.checkAt
-    : confirmation(value) && value.receipt.checkAt === input.checkAt &&
-      value.receipt.requestId === requestId && value.receipt.conversationId === input.conversationId);
+    : confirmation(value) && matchesReceipt(value.receipt, input, requestId));
 }

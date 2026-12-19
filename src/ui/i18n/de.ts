@@ -5,6 +5,7 @@ export const de: Messages = {
   "follow.existing": "Bestehende Aufgabe im Eingang um {at} bestätigt.",
   "follow.due": "Jetzt prüfen. Die Aufgabe im Eingang ist noch unbestätigt.",
   "follow.pending": "Aufgabe unbestätigt. Um {at} erneut prüfen.",
+  "follow.unavailable": "Dieser Beleg ist nicht mehr verfügbar. Prüfe deinen Eingang.",
   "follow.failed": "Aufgaben im Eingang konnten nicht geprüft werden. Erneut versuchen.",
   "follow.open": "Gespräch öffnen",
   "follow.receipts": "Aufgabenbelege",

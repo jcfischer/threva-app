@@ -3,6 +3,7 @@ export const en = {
   "follow.existing": "Existing Inbox task verified at {at}.",
   "follow.due": "Check now. The Inbox task is still unverified.",
   "follow.pending": "Task unverified. Check again at {at}.",
+  "follow.unavailable": "This receipt is no longer available. Check your Inbox.",
   "follow.failed": "Could not check Inbox tasks. Try again.",
   "follow.open": "Open conversation",
   "follow.receipts": "Inbox task receipts",

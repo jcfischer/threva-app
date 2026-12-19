@@ -1,3 +1,4 @@
+import { fakeClock } from "./fixtures/wall-clock";
 import { act } from "react";
 import { createMemoryClient } from "@desk/memory-client";
 import { createI18n, I18nProvider } from "../src/ui/i18n";
@@ -33,7 +34,7 @@ test("an acknowledgement alone cannot verify the result or satisfy a different r
   expect(validReceipt({ requestId, conversationId, checkAt: 2000, status: "unknown", due: true })).toBe(true);
 });
 
-test("a lost confirmation checks Day and retries only on request with the same UUID", async () => {
+test.each([true, false])("lost confirmation retries only by request with the same UUID (receipt available: %s)", async available => {
   const dom = mountDom();
   const client = createMemoryClient();
   const click = async (text: string) => {
@@ -48,7 +49,7 @@ test("a lost confirmation checks Day and retries only on request with the same U
       authority: "my-day", destination: "inbox", existing: false,
     } } };
     if (lost) {
-      client.seed("receipts", { ok: true, data: { receipts: [{ requestId: id, conversationId, checkAt: edit.checkAt, status: "pending", due: false }] } });
+      client.seed("receipts", available ? { ok: true, data: { receipts: [{ requestId: id, conversationId, checkAt: edit.checkAt, status: "pending", due: false }] } } : { ok: false, message: null, status: 0 });
       return { ok: false, message: null, status: 0 };
     }
     return { ok: true, data: { receipt: { ...receipt, requestId: id, checkAt: edit.checkAt, status: "created" } } };
@@ -86,7 +87,14 @@ test("a stale Day still refreshes on return and opens each due receipt separatel
     await act(async () => {
       dom.root.render(<I18nProvider value={createI18n("en")}><DayReceipts client={client} snapshot={1} onOpen={id => opened.push(id)} /></I18nProvider>);
     });
-    expect(dom.container.querySelector("details")).not.toBeNull();
+    const history = dom.container.querySelector("details");
+    if (!history) throw new Error("Missing receipt history");
+    expect(history.querySelectorAll("button")).toHaveLength(0);
+    await act(async () => {
+      history.open = true;
+      history.dispatchEvent(new window.Event("toggle"));
+    });
+    expect(history.querySelectorAll("button")).toHaveLength(2);
     due = true;
     await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
     expect(dom.container.querySelector("details")).toBeNull();
@@ -95,4 +103,48 @@ test("a stale Day still refreshes on return and opens each due receipt separatel
     buttons.forEach(button => button.click());
     expect(opened).toEqual(rows.map(row => row.conversationId));
   } finally { await dom.cleanup(); }
+});
+
+test("conversation rechecks only its receipt at check-back and on return, without resubmitting", async () => {
+  const dom = mountDom();
+  const client = createMemoryClient();
+  const clock = fakeClock(100000);
+  const pending = { conversationId, requestId, checkAt: 0, status: "unknown" as const, due: false };
+  client.seed("follow", (edit, id) => {
+    if (!edit.version) return { ok: true, data: { preview: {
+      version: input.version, title: "Proof", timeZone: "UTC", checkAt: edit.checkAt,
+      authority: "my-day", destination: "inbox", existing: false,
+    } } };
+    Object.assign(pending, { requestId: id, checkAt: edit.checkAt });
+    return { ok: true, data: { receipt: pending } };
+  });
+  const visible = () => act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
+  try {
+    await act(async () => {
+      dom.root.render(<I18nProvider value={createI18n("en")}><FollowTask id={conversationId} client={client} /></I18nProvider>);
+    });
+    for (let i = 0; i < 2; i++) await act(async () => { dom.container.querySelector("button")?.click(); });
+    expect(dom.container.textContent).toContain("Check again at");
+    const verified = { ...receipt, ...pending, status: "created" as const };
+    client.seed("receipts", { ok: true, data: { receipts: [
+      { ...verified, requestId: newRequestId() }, { ...pending, due: true },
+    ] } });
+    await act(async () => { clock.advance(3599999); });
+    expect(client.calls).toHaveLength(2);
+    await act(async () => { clock.advance(1); });
+    expect(dom.container.textContent).toContain("Check now");
+    client.seed("receipts", { ok: false, message: null, status: 0 });
+    await visible();
+    expect(dom.container.textContent).toContain("Could not check");
+    client.seed("receipts", { ok: true, data: { receipts: [verified] } });
+    await visible();
+    expect(dom.container.textContent).toContain("Inbox task verified");
+    client.seed("receipts", { ok: true, data: { receipts: [] } });
+    await visible();
+    expect(dom.container.textContent).toContain("no longer available");
+    expect(client.calls.map(call => call.name)).toEqual(["follow", "follow", "receipts", "receipts", "receipts", "receipts"]);
+  } finally {
+    clock.restore();
+    await dom.cleanup();
+  }
 });
